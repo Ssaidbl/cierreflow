@@ -13,7 +13,8 @@
 | Node.js | v26.13.1 (LTS "Lithium", vía nvm 0.41.0) | ✅ |
 | pnpm | 12.21.0 (vía corepack 0.36.0) | ✅ |
 | Docker | CLI 29.9.3, Compose v5.7.0 (integración WSL de Docker Desktop); el usuario está en el grupo `docker` | ✅ `docker run --rm hello-world` funciona desde la sesión de Claude (comprobado en la sesión 1, 2026-11-17). |
-| Supabase CLI | no instalada | ⏳ Se instalará como `devDependency` del repo en la sesión 1 (no global) |
+| Supabase CLI | 3.2.0 como `devDependency` del repo (no global); se ejecuta con `pnpm supabase` o los scripts `db:*` | ✅ |
+| Playwright (Chromium) | Navegador descargado en `~/.cache/ms-playwright` | ⚠️ Faltan librerías del sistema (`libnspr4`, `libnss3`, `libnssutil3`, `libasound2`); requieren `sudo` (ver `PROGRESS.md`, sesión 1) |
 
 ## 2. Vista general
 
@@ -67,7 +68,10 @@ Las versiones vienen de `npm view <paquete> version` y los rangos de `npm view <
 | vitest | 5.1.0 | Peer Vite `^8`. Para el Worker se usa **`@cloudflare/vitest-plugin` 1.8.4** (peer `vitest ^4.1 \|\| ^5`), que sustituye a `@cloudflare/vitest-pool-workers`; este último solo admite vitest 4. |
 | @playwright/test | 1.65.1 | Node ≥20. Los navegadores se descargan en la carpeta del usuario; puede pedir dependencias del sistema con `sudo` (te lo diré si pasa). |
 | libphonenumber-js | 1.13.16 | Normaliza teléfonos a E.164 (+52) en el cliente. |
-| Tipos del Worker | `wrangler types` | La documentación recomienda `wrangler types` en lugar de `@cloudflare/workers-types`. Genera `worker-configuration.d.ts` con `--env-interface CloudflareBindings`, para no chocar con el `Env` de Hono. |
+| Añadidas por `shadcn init` (sesión 1) | `cn` 0.5.2 (MIT, de shadcn: sustituye a clsx + tailwind-merge), `class-variance-authority` 0.7.1 (Apache-2.0), `lucide-react` 1.73.0 (ISC), `tw-animate-css` 1.4.0 (MIT), `@fontsource-variable/geist` 5.3.0 (OFL-1.1) | Licencias revisadas con `npm view`. `shadcn` 4.23.0 queda en `devDependencies` (CLI y CSS de build). |
+| Herramientas de lint (sesión 1) | `@eslint/js` 10.0.1 (peer `eslint ^10`), `eslint-plugin-react-refresh` 0.5.8 (peer `eslint ^9 \|\| ^10`), `eslint-config-prettier` 10.1.8, `globals` 17.14.0, `@types/node` 26.6.6 | Peers comprobados con `npm view` el 2026-11-17. |
+| `compatibility_date` del Worker | `2026-11-16` | No puede ser posterior a lo que soporta el `workerd` instalado (1.20261116.1 en wrangler; 1.20261117.1 en `@cloudflare/vitest-plugin`). |
+| Tipos del Worker | `wrangler types` | La documentación recomienda `wrangler types` en lugar de `@cloudflare/workers-types`. Genera `worker-configuration.d.ts` con `--env-interface CloudflareBindings`, para no chocar con el `Env` de Hono. Se versiona en Git y se regenera con `pnpm cf-typegen` tras cambiar `wrangler.jsonc`. |
 
 ## 4. Decisiones técnicas que salen de la documentación
 
@@ -79,7 +83,7 @@ Las versiones vienen de `npm view <paquete> version` y los rangos de `npm view <
 6. **Cabeceras de seguridad de los estáticos** en `public/_headers`, porque el middleware de Hono no ve las respuestas de estáticos.
 7. **Flujo de Auth en la SPA:** sesión en `localStorage` (por defecto) y `onAuthStateChange` para reaccionar a `SIGNED_IN`, `SIGNED_OUT`, `PASSWORD_RECOVERY` y `TOKEN_REFRESHED`. **Flujo PKCE** (decisión del usuario, 2026-11-17). Si el enlace del correo se abre en otro navegador, falta el `code_verifier` y el intercambio falla: la SPA muestra un mensaje claro ("Abre el enlace en el mismo navegador donde lo pediste, o solicita uno nuevo").
 8. **Supabase local:** `[analytics] enabled = false`, porque en Windows Analytics exige exponer el daemon de Docker en `tcp://localhost:2375`, que no queremos. Correos de prueba en Mailpit (`http://127.0.0.1:54324`). Puertos: API 54321, DB 54322, Studio 54323.
-9. **Versión de Postgres local:** la documentación dice que el `major_version` por defecto es 15, pero hay reportes de 17. Se fija la que escriba `supabase init` en la sesión 1 y se anota aquí. El diseño necesita Postgres ≥15 (`on delete set null (columna)` en FK compuestas).
+9. **Versión de Postgres local:** `supabase init` (CLI 3.2.0) escribió `major_version = 17`; la imagen es `postgres:17.12.0.000` (comprobado con `select version()` en la sesión 1). El diseño necesita Postgres ≥15 (`on delete set null (columna)` en FK compuestas).
 10. **Versión desfasada tras un despliegue:** una pestaña con HTML viejo puede pedir JS que ya no existe. Mitigación: si falla la carga de un chunk, la SPA recarga la página una vez.
 
 ## 5. Límites de los planes gratuitos que nos afectan
@@ -147,6 +151,8 @@ Las versiones vienen de `npm view <paquete> version` y los rangos de `npm view <
   | Imgproxy (transformación de imágenes) | ❌ Desactivado | `[storage.image_transformation] enabled = false` |
   | Realtime | ❌ Desactivado | `[realtime] enabled = false` |
   | Edge Runtime | ❌ Desactivado | `[edge_runtime] enabled = false` |
+
+  **Comprobado en la sesión 1 (2026-11-17):** `pnpm db:status` lista como detenidos realtime, storage, imgproxy, edge runtime, analytics, vector y pooler; corren 7 contenedores (db, auth, rest, kong, studio, pg_meta, inbucket/Mailpit). Uso de RAM de WSL con todo arriba: ~1.9 GiB de 7.6 GiB. En `[auth]` se ajustaron `site_url = http://localhost:5173` y los redirects de `pnpm dev` (5173) y `pnpm preview` (4173).
 
   Para volver a activar un servicio cuando una sesión lo necesite (p. ej. Storage para logos o avatares), se cambia la clave en `config.toml` y se anota aquí. Si algún día falta memoria, la opción es subir el límite de WSL en `%UserProfile%\.wslconfig` (`[wsl2] memory=10GB`), en Windows.
 

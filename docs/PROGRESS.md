@@ -48,3 +48,31 @@
 18. Desarrollo 100 % local con costo $0. Supabase Pro se presupuesta con clientes reales.
 19. Proveedor SMTP de producción: se decide en la sesión 9.
 20. LFPDPPP: entregable aparte antes del lanzamiento. → `ROADMAP.md`, "Pendientes previos a producción".
+
+## Sesión 1 — Esqueleto del proyecto y herramientas (2026-11-17)
+
+**Estado: 7 de 8 criterios cumplidos. Falta el criterio 5 (E2E) por librerías del sistema que requieren `sudo`.**
+
+**Docker:** `docker run --rm hello-world` → `Hello from Docker!`. `id` ya muestra el grupo `docker` (el reinicio de la sesión lo resolvió).
+
+**Hecho**
+- `git init` (rama `main`) y `.gitignore` (incluye `.dev.vars*`, `.env*`, `supabase/.temp`).
+- `package.json` con versiones exactas de ARCHITECTURE §3 (verificadas otra vez con `npm view` el 2026-11-17; sin cambios), `packageManager: pnpm@12.21.0`, `engines.node >=26.13.0 <27`. `pnpm-workspace.yaml` con `allowBuilds` (esbuild, supabase, workerd) y `saveExact: true`.
+- Frontend: Vite 8 + React 19 + TS 6 strict + Tailwind v4 + shadcn (`radix-nova`, `neutral`), alias `@/`, React Router 8 en modo data. Página de inicio con "CierreFlow" y "Próximamente: registro e inicio de sesión"; cualquier otra ruta muestra "No encontramos esta página".
+- Worker: Hono con `basePath('/api/v1')`, `GET /health`, 404 y 500 en JSON en español, `secureHeaders`. `wrangler.jsonc` con assets SPA, `run_worker_first: ["/api/*"]`, binding `ASSETS`. Tipos con `pnpm cf-typegen` (`CloudflareBindings`).
+- Calidad: ESLint (typescript-eslint con tipos, react-hooks, react-refresh, prettier), Prettier, Vitest 5 con dos proyectos (`unit` en Node y `worker` en workerd con `@cloudflare/vitest-plugin`), Playwright contra `pnpm build && pnpm preview`.
+- Supabase local: `supabase init` (Postgres 17); en `config.toml` se desactivaron realtime, storage, imgproxy, edge runtime y analytics, `auto_expose_new_tables = false`, `site_url` y redirects a los puertos 5173/4173.
+- Scripts: `dev`, `build`, `preview`, `typecheck`, `lint`, `format`, `format:check`, `test`, `test:watch`, `test:e2e`, `cf-typegen`, `db:start`, `db:stop`, `db:status`, `db:reset`, `db:test`, `db:types`.
+
+**Criterios de aceptación (comprobados el 2026-11-17)**
+1. ✅ `rm -rf node_modules && pnpm install --frozen-lockfile` → código 0, 0 líneas con `warn`/`peer`/`ERR_`.
+2. ✅ `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` → código 0 los cuatro (ESLint revisa 13 archivos; una prueba con `any` confirmó que las reglas se aplican).
+3. ✅ Con `pnpm dev`: `/api/v1/health` → `HTTP 200 {"status":"ok"}`; `/app/x` → `HTTP 200` con el HTML de la SPA. También con `pnpm preview` (build de producción en workerd): mismos resultados.
+4. ✅ Vitest del Worker: `/api/v1/health` = 200 + JSON, cabeceras `nosniff` y `SAMEORIGIN`, `/api/v1/nope` = 404 en JSON (5 pruebas en total, 5 pasan).
+5. ❌ **Prueba E2E escrita pero no ejecutable todavía:** Chromium no arranca por `libnspr4.so: cannot open shared object file`. `ldd` indica que faltan `libnspr4.so`, `libnss3.so`, `libnssutil3.so` y `libasound.so.2`. Instalarlas requiere `sudo` (contraseña) y es una instalación en el sistema: queda pendiente de autorización del usuario.
+6. ✅ `pnpm db:start` levanta 7 contenedores; `pnpm db:status` muestra la API en `http://127.0.0.1:54321` y los servicios desactivados como detenidos. `GET /auth/v1/health` → 200.
+7. ✅ `grep -r "sb_secret_" dist/` → sin coincidencias (código 1). Tampoco hay `service_role` en `dist/client`.
+8. ✅ Commits hechos (ver `git log`); `git status` limpio al cierre.
+
+**Pendiente**
+- Instalar las dependencias del sistema de Chromium y correr `pnpm test:e2e` (criterio 5).
