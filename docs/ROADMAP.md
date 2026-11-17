@@ -13,7 +13,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 - Documentos `ARCHITECTURE.md`, `DATABASE.md`, `SECURITY.md` y `ROADMAP.md`.
 - Sin código de la aplicación.
 
-## Sesión 1 — Esqueleto del proyecto y herramientas
+## Sesión 1 — Esqueleto del proyecto y herramientas ✅
 **Backlog**
 - `git init`, `.gitignore` (incluye `.dev.vars`, `.env*.local`, `supabase/.temp`).
 - `package.json`:

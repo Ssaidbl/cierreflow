@@ -14,7 +14,7 @@
 | pnpm | 12.21.0 (vía corepack 0.36.0) | ✅ |
 | Docker | CLI 29.9.3, Compose v5.7.0 (integración WSL de Docker Desktop); el usuario está en el grupo `docker` | ✅ `docker run --rm hello-world` funciona desde la sesión de Claude (comprobado en la sesión 1, 2026-11-17). |
 | Supabase CLI | 3.2.0 como `devDependency` del repo (no global); se ejecuta con `pnpm supabase` o los scripts `db:*` | ✅ |
-| Playwright (Chromium) | Navegador descargado en `~/.cache/ms-playwright` | ⚠️ Faltan librerías del sistema (`libnspr4`, `libnss3`, `libnssutil3`, `libasound2`); requieren `sudo` (ver `PROGRESS.md`, sesión 1) |
+| Playwright (Chromium) | Navegador descargado en `~/.cache/ms-playwright` | ✅ Librerías del sistema (`libnspr4`, `libnss3`, `libnssutil3`, `libasound2`) instaladas por el usuario con `sudo`; `pnpm test:e2e` funciona |
 
 ## 2. Vista general
 

@@ -51,7 +51,7 @@
 
 ## Sesión 1 — Esqueleto del proyecto y herramientas (2026-11-17)
 
-**Estado: 7 de 8 criterios cumplidos. Falta el criterio 5 (E2E) por librerías del sistema que requieren `sudo`.**
+**Estado: ✅ cerrada. 8 de 8 criterios cumplidos** (el criterio 5 se cerró después de que el usuario instaló las librerías del sistema de Chromium).
 
 **Docker:** `docker run --rm hello-world` → `Hello from Docker!`. `id` ya muestra el grupo `docker` (el reinicio de la sesión lo resolvió).
 
@@ -69,10 +69,13 @@
 2. ✅ `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` → código 0 los cuatro (ESLint revisa 13 archivos; una prueba con `any` confirmó que las reglas se aplican).
 3. ✅ Con `pnpm dev`: `/api/v1/health` → `HTTP 200 {"status":"ok"}`; `/app/x` → `HTTP 200` con el HTML de la SPA. También con `pnpm preview` (build de producción en workerd): mismos resultados.
 4. ✅ Vitest del Worker: `/api/v1/health` = 200 + JSON, cabeceras `nosniff` y `SAMEORIGIN`, `/api/v1/nope` = 404 en JSON (5 pruebas en total, 5 pasan).
-5. ❌ **Prueba E2E escrita pero no ejecutable todavía:** Chromium no arranca por `libnspr4.so: cannot open shared object file`. `ldd` indica que faltan `libnspr4.so`, `libnss3.so`, `libnssutil3.so` y `libasound.so.2`. Instalarlas requiere `sudo` (contraseña) y es una instalación en el sistema: queda pendiente de autorización del usuario.
+5. ✅ `pnpm test:e2e` → 2 de 2 pruebas pasan contra el build de producción (`vite build && vite preview`): la página de inicio muestra "CierreFlow" y `/app/x` responde 200 con la página de no encontrado.
+   - Primer intento: Chromium no arrancaba (`libnspr4.so: cannot open shared object file`; según `ldd` faltaban `libnspr4`, `libnss3`, `libnssutil3` y `libasound2`).
+   - El usuario instaló las dependencias del sistema con `sudo`; `ldd` ya no reporta librerías faltantes.
 6. ✅ `pnpm db:start` levanta 7 contenedores; `pnpm db:status` muestra la API en `http://127.0.0.1:54321` y los servicios desactivados como detenidos. `GET /auth/v1/health` → 200.
 7. ✅ `grep -r "sb_secret_" dist/` → sin coincidencias (código 1). Tampoco hay `service_role` en `dist/client`.
 8. ✅ Commits hechos (ver `git log`); `git status` limpio al cierre.
 
-**Pendiente**
-- Instalar las dependencias del sistema de Chromium y correr `pnpm test:e2e` (criterio 5).
+**Verificación final (después de instalar las librerías):** `pnpm typecheck`, `lint`, `test` (5/5), `build`, `format:check` y `test:e2e` (2/2) → código 0; `grep -r "sb_secret_" dist/` sin coincidencias; Supabase local corriendo con los servicios desactivados detenidos.
+
+**Pendiente:** nada de la sesión 1. Siguiente: sesión 2.
