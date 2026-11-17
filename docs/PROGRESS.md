@@ -79,3 +79,23 @@
 **Verificación final (después de instalar las librerías):** `pnpm typecheck`, `lint`, `test` (5/5), `build`, `format:check` y `test:e2e` (2/2) → código 0; `grep -r "sb_secret_" dist/` sin coincidencias; Supabase local corriendo con los servicios desactivados detenidos.
 
 **Pendiente:** nada de la sesión 1. Siguiente: sesión 2.
+
+## Decisiones del usuario antes de la sesión 2 (2026-11-17)
+
+Aceptó las 11 recomendaciones de la revisión de pendientes, con dos cambios en la matriz de roles:
+1. Un solo owner por organización; se cambia con `transfer_ownership`.
+2. Un admin solo invita como member; el owner, como admin o member.
+3. Límite de miembros: 3 personas incluido el owner; las invitaciones vigentes cuentan al invitar y se revalida al aceptar.
+4. Máximo 2 organizaciones como owner por usuario.
+5. En el MVP solo se edita el embudo por defecto; no se muestra "Crear embudo".
+6. El límite de 200 oportunidades activas se valida al crear, restaurar y reabrir.
+7. No hay borrado de la propia cuenta en el MVP.
+8. Contraseñas: mínimo 8 caracteres, con letras y números.
+9. El valor de una oportunidad es sin IVA ("Valor sin IVA (MXN)").
+10. Las opciones de origen del contacto se conservan.
+11. Repositorio remoto privado en GitHub: lo crea el usuario o lo autoriza.
+- **Cambio 1:** borrar tareas: un member solo las que creó; owner y admin, cualquiera.
+- **Cambio 2:** quitar miembros: un admin solo quita members; solo el owner quita admins.
+- Pidió pruebas pgTAP de ambos cambios en la sesión 2 → `tasks` se adelanta a la sesión 2.
+
+Documentos actualizados: `CLAUDE.md` (matriz de roles), `SECURITY.md` (§3, §4 y pruebas 21, 22, 24 y 35–38), `DATABASE.md` (§3.4, §3.5, §3.8, §3.10, §3.12, §4 y §7), `ROADMAP.md` y `ARCHITECTURE.md` §8.

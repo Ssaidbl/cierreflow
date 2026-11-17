@@ -105,11 +105,15 @@ No pertenece a una organización: un usuario puede estar en varias.
 - Índices:
   - PK `(organization_id, user_id)`.
   - `(user_id)`, para "mis organizaciones" y para las funciones de RLS.
-  - Parcial `(organization_id) where role = 'owner'`, para validar al último owner.
+- **Exactamente un owner** por organización (decisión del usuario, 2026-11-17):
+  - máximo uno: restricción de exclusión `exclude using btree (organization_id with =) where (role = 'owner') deferrable initially immediate` (se comprueba al final de cada sentencia, para que `transfer_ownership` pueda intercambiar los roles en un solo `update`);
+  - mínimo uno: trigger `private.ensure_owner_remains` (`after update`/`after delete`, por sentencia, `security definer`), que falla si la organización sigue existiendo y se quedó sin owner. Por eso el owner no puede salir ni ser quitado, y tampoco se puede borrar su cuenta (decisión del usuario: no hay borrado de cuenta en el MVP).
 - Triggers:
-  - `private.ensure_owner_remains`: antes de `delete`/`update`, impide que la organización se quede sin owner.
-  - `private.prevent_immutable_changes`.
-- `role` solo cambia con `change_member_role` / `transfer_ownership`.
+  - `private.ensure_owner_remains` (ver arriba).
+  - `private.enforce_plan_limits`: antes de `insert`, falla si la organización ya tiene `plans.max_members` miembros (3 en `free`, **incluido el owner**).
+  - `private.prevent_immutable_changes` (`organization_id`, `user_id`, `invited_by`, `created_at`).
+- `role` solo cambia con `change_member_role` (admin ↔ member) o `transfer_ownership`.
+- Quitar miembros: el owner quita admins y members; un admin solo quita members; cualquiera, excepto el owner, puede salir (decisión del usuario, 2026-11-17).
 
 ### 3.5 `organization_invitations`
 
@@ -137,7 +141,14 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Se acepta con la RPC `accept_invitation(token)`. Verifica:
   - que el hash coincida;
   - que la invitación no haya expirado ni se haya revocado;
-  - que el correo **confirmado** del usuario autenticado coincida con `email_normalized`.
+  - que el correo **confirmado** del usuario autenticado coincida con `email_normalized`;
+  - que el usuario no sea ya miembro;
+  - que no se rebase el límite de miembros (lo vuelve a comprobar el trigger de `organization_members`).
+- Quién invita a qué rol (decisión del usuario, 2026-11-17): el owner invita como `admin` o `member`; un admin **solo como `member`**.
+- Límite de miembros: `create_invitation` cuenta miembros **más invitaciones vigentes** (sin aceptar, sin revocar y sin vencer) y falla si llegan a `max_members`. Así no se pueden repartir más enlaces que lugares.
+- Si ya hay una invitación vencida para el mismo correo, `create_invitation` la revoca y crea otra; si hay una vigente, falla con un mensaje claro.
+- Trigger `private.protect_invitation`: no se puede deshacer una revocación ni revocar una invitación ya aceptada; las columnas distintas de `revoked_at`, `accepted_at` y `accepted_by` son inmutables.
+- El `token_hash` nunca se devuelve a la interfaz (`SELECT` por columnas, sin `token_hash`) ni se guarda en `audit_logs`.
 
 ### 3.6 `organization_settings` (1:1 con `organizations`)
 
@@ -199,6 +210,8 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - UQ parcial `(organization_id) where is_default`: como máximo un embudo por defecto.
   - `(organization_id, position)`.
 - Trigger: no se puede borrar el embudo por defecto ni un embudo con oportunidades (la FK de `leads` es `restrict`).
+- `is_default` solo lo pone `create_organization`; no tiene privilegio de `INSERT` ni `UPDATE`.
+- **En el MVP solo existe el embudo por defecto** (decisión del usuario, 2026-11-17): se renombra y se editan sus etapas y colores, pero la interfaz no muestra "Crear embudo". `enforce_plan_limits` rechaza un segundo embudo (`max_pipelines = 1`).
 
 ### 3.9 `pipeline_stages` (etapas)
 
@@ -238,7 +251,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `pipeline_id` | uuid | NN. FK compuesta `(organization_id, pipeline_id)` → `pipelines(organization_id, id) on delete restrict` |
 | `stage_id` | uuid | NN. FK compuesta `(pipeline_id, stage_id)` → `pipeline_stages(pipeline_id, id) on delete restrict`. Garantiza que la etapa pertenece al embudo. |
 | `title` | text | NN, `char_length between 1 and 150` |
-| `value` | numeric(14,2) | NN, default 0, `>= 0` |
+| `value` | numeric(14,2) | NN, default 0, `>= 0`. **Sin IVA** (decisión del usuario, 2026-11-17); la interfaz lo etiqueta "Valor sin IVA (MXN)". |
 | `expected_close_date` | date | null |
 | `next_follow_up_at` | timestamptz | null |
 | `owner_id` | uuid | null. FK compuesta a `organization_members on delete set null (owner_id)` |
@@ -311,6 +324,9 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - `(organization_id, contact_id)`.
   - `(organization_id, lead_id)`.
 - **Tarea vencida:** `status = 'pending' and due_at < now()`.
+- **Se adelanta a la sesión 2** (decisión del usuario, 2026-11-17: las pruebas de borrado de tareas van en esa sesión). En la sesión 2 se crea sin `contact_id` ni `lead_id`; la sesión 6 los agrega con una migración nueva, junto con `task_assignments`.
+- `completed_at` y `completed_by` los pone el trigger `private.set_task_completion` cuando `status` cambia a `done` (y los limpia si deja de serlo); no tienen privilegio de escritura.
+- Borrado: owner y admin borran cualquier tarea; un member solo las que creó (decisión del usuario, 2026-11-17).
 
 ### 3.13 `task_assignments` (responsables de una tarea, N:M)
 
@@ -392,7 +408,7 @@ Son `security definer` para leer `organization_members` sin volver a disparar su
 
 | RPC | Seguridad | Qué hace |
 | --- | --- | --- |
-| `create_organization(name text)` → uuid | definer | Crea en una transacción: organización, membresía `owner`, `organization_settings`, suscripción `free` y embudo por defecto con 6 etapas. Requiere `auth.uid()`. |
+| `create_organization(name text)` → uuid | definer | Crea en una transacción: organización, membresía `owner`, `organization_settings`, suscripción `free` y embudo por defecto con 6 etapas. Requiere `auth.uid()`. Falla si el usuario ya es owner de **2 organizaciones** (decisión del usuario, 2026-11-17; ser miembro de otras no cuenta). |
 | `create_invitation(org_id, email, role)` → text | **invoker** | Genera un token aleatorio, guarda su hash y devuelve el token una sola vez (para armar el enlace). La RLS de `organization_invitations` decide si el usuario puede invitar. |
 | `get_invitation(token text)` | definer | Con un token válido devuelve el nombre de la organización, el rol y el estado. Sirve para la pantalla "Te invitaron a…". |
 | `accept_invitation(token text)` → uuid | definer | Valida la invitación y crea la membresía. |
@@ -409,7 +425,7 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `set_updated_at` | todas las que tienen `updated_at` | invoker |
 | `prevent_immutable_changes` | todas las que tienen `organization_id` | invoker |
 | `handle_new_user` / sincronizar correo | `auth.users` | definer (escribe en `public.profiles`) |
-| `ensure_owner_remains` | `organization_members` | invoker |
+| `ensure_owner_remains` | `organization_members` | **definer**, por sentencia (ver §3.4 y `SECURITY.md` §3) |
 | `on_lead_stage_change` | `leads` | invoker; registra la actividad con `private.log_stage_change` (definer), porque nadie puede insertar `stage_change` directamente |
 | `set_deleted_by` | `contacts`, `leads` | invoker; pone o limpia `deleted_by` cuando cambia `deleted_at` |
 | `prevent_contact_delete_with_active_leads` | `contacts` | invoker; rechaza el borrado lógico si hay oportunidades activas, con un mensaje propio |
@@ -417,7 +433,9 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `validate_timezone` | `organization_settings` | invoker |
 | `audit_row_change` | tablas auditadas | definer |
 | `record_usage_event` | `contacts`, `leads`, `organization_members`, `tasks` | definer |
-| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización) |
+| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Miembros y embudos desde la sesión 2; contactos y oportunidades en su sesión. En `leads` se valida al crear, **al restaurar** (`deleted_at` → null) y **al reabrir** (de etapa `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). |
+| `protect_invitation` | `organization_invitations` | invoker |
+| `set_task_completion` | `tasks` | invoker |
 
 ## 5. Diagrama ER
 
@@ -576,8 +594,19 @@ Antes eran dudas abiertas; quedaron resueltas así:
 3. **Planes:** solo `free` en el MVP, con 3 miembros, 500 contactos, 200 oportunidades activas y 1 embudo. Precios e IVA se definen cuando haya cobro.
 4. **Borrar la organización:** no se permite en el MVP.
 5. **Contacto con oportunidades activas:** no se puede borrar (lógicamente) mientras tenga oportunidades activas. Lo impide el trigger `private.prevent_contact_delete_with_active_leads`, y la interfaz muestra un mensaje claro ("Este contacto tiene oportunidades abiertas. Ciérralas o elimínalas antes de eliminar el contacto.").
-6. **Borrar tareas:** cualquier miembro.
+6. **Borrar tareas:** ~~cualquier miembro~~ → sustituida por la decisión 20.
 7. **Notas (actividades):** las edita solo su autor; las borra el autor, el Owner o un Admin. Las de tipo `stage_change` nunca se editan ni se borran.
 8. **`leads.contact_id`:** obligatorio.
 9. **Retención de `audit_logs`:** 12 meses y después se purga.
 10. **Orden de tarjetas en el Kanban:** sin orden manual; se ordenan por próximo seguimiento, con las vencidas primero.
+11. **Owner:** exactamente uno por organización; se cambia con `transfer_ownership`.
+12. **Invitaciones por rol:** el owner invita como admin o member; un admin solo como member.
+13. **Límite de miembros:** 3 personas incluido el owner; las invitaciones vigentes cuentan al invitar y se vuelve a validar al aceptar.
+14. **Organizaciones por usuario:** máximo 2 donde sea owner; ser miembro de otras no cuenta.
+15. **Embudos:** en el MVP solo se edita el embudo por defecto; no se muestra "Crear embudo".
+16. **Límite de oportunidades activas:** se valida al crear, al restaurar y al reabrir.
+17. **Borrar la propia cuenta:** no en el MVP; se atiende como solicitud de cancelación dentro del entregable LFPDPPP.
+18. **Valor de la oportunidad:** sin IVA, con la etiqueta "Valor sin IVA (MXN)".
+19. **Origen del contacto:** se conservan las opciones actuales; se separarán Facebook, Instagram y Google cuando haya usuarios reales.
+20. **Borrar tareas:** owner y admin cualquiera; un member solo las que creó (cambia la decisión 6).
+21. **Quitar miembros:** el owner quita admins y members; un admin solo members.

@@ -51,12 +51,18 @@ Reglas para todas las sesiones (de CLAUDE.md):
   - tablas anteriores, sus triggers (`updated_at`, inmutables, último owner, `handle_new_user`, auditoría) y GRANTs;
   - RPC `create_organization`, `change_member_role`, `transfer_ownership`, `create_invitation`, `get_invitation` y `accept_invitation`.
 - `audit_logs` y `usage_events` (tablas y triggers genéricos).
+- **Agregado por decisión del usuario (2026-11-17):**
+  - `tasks` se adelanta (sin `contact_id` ni `lead_id`, que llegan en la sesión 6) para probar el borrado: un member solo borra las tareas que creó; owner y admin, cualquiera;
+  - quitar miembros: un admin solo quita members; el owner quita admins y members;
+  - exactamente un owner por organización;
+  - un admin solo invita como member;
+  - límites: 3 miembros (contando invitaciones vigentes al invitar), 1 embudo, máximo 2 organizaciones como owner por usuario.
 - `seed.sql` con la Org A, la Org B y los usuarios de prueba `@example.com`.
 - `pnpm db:types` genera `src/types/database.ts`.
 
 **Criterios de aceptación**
 1. `pnpm supabase db reset` aplica todas las migraciones y la seed sin errores.
-2. `pnpm supabase test db`: todas las pruebas de SECURITY §6 de las tablas de esta sesión pasan (≥ 60 aserciones), 0 fallos.
+2. `pnpm supabase test db`: todas las pruebas de SECURITY §6 de las tablas de esta sesión pasan (≥ 60 aserciones), 0 fallos. Incluye las pruebas 21, 22 (quitar miembros) y 35 (borrar tareas), 36, 37 y 38 (límites).
 3. Prueba meta: el 100 % de las tablas de `public` tiene RLS y las 4 operaciones cubiertas o denegadas explícitamente.
 4. `create_organization` crea exactamente 1 organización, 1 owner, 1 configuración, 1 suscripción `free`, 1 embudo y 6 etapas (verificado con pgTAP).
 5. El Security Advisor o lint de la base de datos local no reporta problemas de severidad alta.
@@ -74,9 +80,10 @@ Reglas para todas las sesiones (de CLAUDE.md):
 1. E2E: un usuario nuevo se registra, confirma su correo (con el enlace leído desde Mailpit), crea su organización y llega a `/app/<id>` en menos de 6 pasos.
 2. E2E: con el usuario de la Org A, abrir `/app/<orgB>` muestra "No tienes acceso" y la red no devuelve datos de la Org B.
 3. E2E: cerrar sesión y volver atrás redirige a `/login`.
-4. Formularios con validación en línea (Zod). Los errores de Supabase se muestran en español y sin códigos técnicos.
-5. Todo el flujo se completa solo con el teclado (prueba E2E con `keyboard.press`).
-6. Pruebas unitarias de los esquemas Zod de autenticación con cobertura ≥ 90 % de líneas en `features/auth/schemas`.
+4. Contraseñas de mínimo 8 caracteres con letras y números (decisión del usuario, 2026-11-17), en `config.toml` y en el esquema Zod.
+5. Formularios con validación en línea (Zod). Los errores de Supabase se muestran en español y sin códigos técnicos.
+6. Todo el flujo se completa solo con el teclado (prueba E2E con `keyboard.press`).
+7. Pruebas unitarias de los esquemas Zod de autenticación con cobertura ≥ 90 % de líneas en `features/auth/schemas`.
 
 ## Sesión 4 — Contactos
 **Backlog**
@@ -104,7 +111,8 @@ Reglas para todas las sesiones (de CLAUDE.md):
 - Contactos: trigger `prevent_contact_delete_with_active_leads` (depende de `leads`) y mensaje claro en la interfaz.
 - Orden de las tarjetas: por próximo seguimiento, vencidas primero; sin orden manual.
 - Kanban con arrastrar y soltar, que también funcione con teclado y en móvil (columnas con scroll horizontal y "Mover a…").
-- Detalle de la oportunidad, ganar o perder (con motivo), valores en MXN con `Intl`.
+- Detalle de la oportunidad, ganar o perder (con motivo), valores en MXN con `Intl`. El campo se etiqueta "Valor sin IVA (MXN)".
+- `enforce_plan_limits` en `leads`: al crear, restaurar y reabrir (200 activas).
 - Indicador de "pendiente".
 
 **Criterios de aceptación**
@@ -116,7 +124,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 
 ## Sesión 6 — Actividades y tareas
 **Backlog**
-- Migraciones y pruebas de `activities`, `tasks` y `task_assignments`.
+- Migraciones y pruebas de `activities` y `task_assignments`; migración que agrega `contact_id` y `lead_id` a `tasks` (la tabla se creó en la sesión 2).
 - Historial (timeline) en el contacto y en la oportunidad.
 - Tareas: crear, asignar a miembros, completar.
 - Vistas "Mis tareas", "Vencidas" y "Próximas".
@@ -132,7 +140,8 @@ Reglas para todas las sesiones (de CLAUDE.md):
 **Backlog**
 - Miembros: lista, invitar (enlace para copiar y compartir a mano, sin correo en el MVP; decisión del usuario, 2026-11-17), aceptar la invitación, cambiar el rol, quitar, salir y transferir la propiedad.
 - Datos del negocio (RFC, dirección).
-- Editor de embudos y etapas (crear, renombrar, reordenar, colores).
+- Editor del embudo por defecto y sus etapas (renombrar, crear y borrar etapas, reordenar, colores). Sin "Crear embudo" en el MVP (decisión del usuario, 2026-11-17).
+- En "Invitar", un admin solo ve la opción de rol "Member".
 
 **Criterios de aceptación**
 1. pgTAP: pruebas 16 y 20–28 de SECURITY §6 en verde.
@@ -188,6 +197,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 Registrados por decisión del usuario el 2026-11-17. Ninguno bloquea el MVP local, pero **todos** deben resolverse antes de lanzar con clientes reales.
 
 - **LFPDPPP — entregable aparte:** aviso de privacidad, proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición) y purga física programada de lo borrado lógicamente.
+- **Repositorio remoto:** hoy el código solo existe en el WSL del usuario. Recomendación aceptada (2026-11-17): repositorio privado en GitHub (gratis). Lo crea el usuario o me autoriza a crearlo; no se hace push sin pedirlo.
 - **CAPTCHA en registro e inicio de sesión:** sin CAPTCHA en el MVP; se decide antes de producción.
 - **Supabase Pro:** se presupuesta cuando haya clientes reales (la pausa a los 7 días y la falta de backups del plan Free no son aceptables en producción).
 - **Planes de pago:** precios, IVA y cobro se definen cuando haya cobro. En el MVP solo existe el plan `free`.

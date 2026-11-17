@@ -238,3 +238,6 @@ Antes eran dudas abiertas; quedaron resueltas así:
 5. **Costo:** desarrollo 100 % local, con costo $0. Supabase Pro se presupuesta cuando haya clientes reales.
 6. **CAPTCHA:** no en el MVP; se decide antes de producción.
 7. **Git:** el usuario ya configuró `user.name`, `user.email` e `init.defaultBranch=main`.
+8. **Contraseñas:** mínimo 8 caracteres, con letras y números (`[auth] minimum_password_length = 8`, `password_requirements = "letters_digits"`; se aplica en la sesión 3). La protección contra contraseñas filtradas solo existe en Supabase Pro.
+9. **Borrar la propia cuenta:** no en el MVP. Se atiende como solicitud de cancelación (LFPDPPP).
+10. **Repositorio remoto:** privado en GitHub cuando el usuario lo cree o lo autorice.

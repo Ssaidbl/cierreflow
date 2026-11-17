@@ -56,14 +56,16 @@ Ya están tomadas. No las cambies sin preguntar.
 | Capacidad | Owner | Admin | Member |
 | --- | --- | --- | --- |
 | Ver y editar contactos, oportunidades y tareas | Sí | Sí | Sí |
+| Borrar tareas | Cualquiera | Cualquiera | Solo las que creó |
 | Borrar contactos y oportunidades | Sí | Sí | No |
 | Editar datos del negocio y embudos | Sí | Sí | No |
-| Invitar y quitar miembros | Sí | Sí (excepto Owners) | No |
+| Invitar miembros | Sí (como Admin o Member) | Solo como Member | No |
+| Quitar miembros | Admins y Members | Solo Members | No |
 | Cambiar roles y transferir la propiedad | Sí | No | No |
 | Ver el plan y su uso | Sí | Sí | No |
 | Cambiar el plan | Sí | No | No |
 
-Siempre debe existir al menos un Owner por organización.
+Cada organización tiene **exactamente un Owner**; para cambiarlo se transfiere la propiedad. Cualquier miembro, excepto el Owner, puede salir de la organización.
 
 ### Localización
 - Interfaz en español de México. Código, nombres de tablas y commits en inglés.

@@ -40,10 +40,12 @@ Todas llevan `set search_path = ''`, nombres totalmente calificados (`public.x`,
 | `private.handle_new_user` (trigger en `auth.users`) | Se ejecuta en el contexto de Supabase Auth, que no tiene privilegios en `public.profiles`. |
 | `private.audit_row_change`, `private.record_usage_event`, `private.log_stage_change` | Escriben en `audit_logs`, `usage_events` y `activities` (tipo `stage_change`). Ningún usuario tiene política de inserción ahí, a propósito: así no pueden falsificar la bitácora. |
 | `private.enforce_plan_limits` | Necesita leer `organization_subscriptions` y `plans`, que un member no puede ver, y contar todas las filas de la organización. |
-| `public.create_organization` | Inserta en `organization_members` y `organization_subscriptions`, donde el usuario no tiene permiso de inserción. Garantiza que el creador quede como owner y que todo se cree en una sola transacción. |
+| `private.ensure_owner_remains` | Trigger por sentencia que comprueba, al terminar un `update` o `delete` en `organization_members`, que la organización sigue teniendo su owner. Tiene que leer la organización y sus miembros aunque quien ejecuta ya no sea miembro (p. ej. el owner que intenta salirse): con `invoker`, la RLS le ocultaría la organización y el owner podría irse. Solo lanza un error; no devuelve datos. |
+| `private.audit_row_change` en el `delete` en cascada | Igual que el resto de la bitácora; además omite el registro cuando la organización ya no existe (borrado en cascada desde `organizations`), para no romper la FK de `audit_logs`. |
+| `public.create_organization` | Inserta en `organization_members` y `organization_subscriptions`, donde el usuario no tiene permiso de inserción. Garantiza que el creador quede como owner, que no sea owner de más de 2 organizaciones (decisión del usuario, 2026-11-17) y que todo se cree en una sola transacción. |
 | `public.accept_invitation` | Inserta la membresía tras validar token, expiración, revocación y correo confirmado. |
 | `public.get_invitation` | Necesita leer `organization_invitations` y `organizations` para alguien que todavía no es miembro (incluido `anon`). Con un token válido devuelve solo el nombre del negocio, el rol y la vigencia; con uno inválido no devuelve nada. Aprobado el 2026-11-17. |
-| `public.change_member_role`, `public.transfer_ownership` | Cambian `role`, columna sin privilegio de `UPDATE` para nadie. Validan internamente que quien llama sea owner de **esa** organización. |
+| `public.change_member_role`, `public.transfer_ownership` | Cambian `role`, columna sin privilegio de `UPDATE` para nadie. Validan internamente que quien llama sea owner de **esa** organización. `change_member_role` nunca asigna ni quita el rol `owner`: eso solo lo hace `transfer_ownership`, que intercambia los dos roles en una sola sentencia. |
 
 Las funciones `invoker` (`create_invitation`, `reorder_pipeline_stages` y los demás triggers) respetan la RLS del usuario y no necesitan justificación.
 
@@ -85,14 +87,14 @@ Notación:
 | select | M | Miembros (ven a todo el equipo) |
 | insert | — (RPC `create_organization`, `accept_invitation`) | Nadie directo |
 | update | — (RPC `change_member_role`, `transfer_ownership`) | Nadie directo |
-| delete | `O or (OA and role <> 'owner') or user_id = uid`, más el trigger `ensure_owner_remains` | Owner quita a cualquiera; Admin quita admins y members; cualquiera puede salir; nunca el último owner |
+| delete | `O or (private.has_org_role(organization_id, array['admin']) and role = 'member') or user_id = uid`, más el trigger `ensure_owner_remains` | Owner quita a admins y members; **Admin solo quita members** (decisión del usuario, 2026-11-17); cualquiera, excepto el owner, puede salir |
 
 ### `organization_invitations`
 | Op. | Regla | Quién |
 | --- | --- | --- |
 | select | OA | Owner, Admin |
-| insert | with check `OA and invited_by = uid and role in ('admin','member')` (vía RPC invoker `create_invitation`, que genera el token) | Owner, Admin |
-| update | using y with check OA; solo la columna `revoked_at` | Owner, Admin |
+| insert | with check `OA and invited_by = uid and (role = 'member' or O)` (vía RPC invoker `create_invitation`, que genera el token). `INSERT` solo en las columnas `organization_id`, `email`, `role` y `token_hash`: la vigencia y el estado no se pueden fijar a mano. | Owner invita como admin o member; **Admin solo como member** (decisión del usuario, 2026-11-17) |
+| update | using y with check OA; solo la columna `revoked_at`. Un trigger impide deshacer una revocación o revocar una invitación ya aceptada. | Owner, Admin |
 | delete | OA | Owner, Admin |
 
 ### `organization_settings`
@@ -138,7 +140,7 @@ Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_co
 | select | M | Miembros |
 | insert | with check `M and created_by = uid` | Miembros |
 | update | using y with check M | Miembros |
-| delete | M | Cualquier miembro (decisión del usuario, 2026-11-17) |
+| delete | `M and (created_by = uid or OA)` | Owner y Admin borran cualquiera; **un member solo las que creó** (decisión del usuario, 2026-11-17) |
 
 ### `task_assignments`
 | Op. | Regla | Quién |
@@ -212,10 +214,10 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 18. `member_a` no puede hacer borrado lógico de contactos ni oportunidades, ni ver los borrados. `admin_a` sí puede borrar, ver y restaurar.
 19. Nadie puede borrar físicamente contactos ni oportunidades.
 20. `member_a` no puede editar `organizations`, `organization_settings`, `pipelines` ni `pipeline_stages`. `admin_a` sí.
-21. `member_a` no puede invitar. `admin_a` invita como `admin` o `member`; invitar como `owner` falla por el check.
-22. `admin_a` no puede quitar a `owner_a`; sí puede quitar a `member_a`. `owner_a` puede quitar a `admin_a`.
+21. `member_a` no puede invitar. `admin_a` invita como `member`, pero **no** como `admin`. `owner_a` invita como `admin` o `member`. Invitar como `owner` falla por el check.
+22. `admin_a` no puede quitar a `owner_a` **ni a otro admin**; sí puede quitar a `member_a`. `owner_a` puede quitar a un admin y a un member. `admin_a` y `member_a` pueden salir por su cuenta.
 23. `change_member_role`: falla si la llama `admin_a` o `member_a`; funciona con `owner_a`; falla si `owner_a` la usa sobre la Org B.
-24. No se puede quitar ni degradar al último owner, ni que este salga de la organización. `transfer_ownership` deja al destino como owner y al anterior como admin.
+24. No se puede quitar ni degradar al owner, ni que este salga de la organización. Nunca hay dos owners (restricción de exclusión). `transfer_ownership` deja al destino como owner y al anterior como admin.
 25. `member_a` no puede cambiar su propio `role` con un `UPDATE` directo.
 
 **RPC e invitaciones**
@@ -241,7 +243,10 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 32. Un teléfono que no está en E.164 es rechazado.
 33. No se puede borrar la etapa `won` ni la `lost`, ni el embudo por defecto.
 34. `admin_a` no puede borrar lógicamente un contacto con oportunidades activas; sí puede cuando todas están ganadas, perdidas o borradas.
-35. Un member puede borrar tareas de su organización; una nota solo la edita su autor y la borran el autor, `owner_a` o `admin_a`.
+35. Tareas: `member_a` borra una tarea que él creó, pero no una creada por `admin_a`; `admin_a` y `owner_a` borran cualquiera. Notas: solo las edita su autor y las borran el autor, `owner_a` o `admin_a`.
+36. Límite de miembros del plan (3, incluido el owner): `create_invitation` falla si miembros + invitaciones vigentes llegan a 3; `accept_invitation` vuelve a validar.
+37. Un usuario no puede ser owner de más de 2 organizaciones: la tercera llamada a `create_organization` falla.
+38. Límite de embudos del plan (1): `admin_a` no puede crear un segundo embudo.
 
 **Fuera de pgTAP**
 - Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.
@@ -260,7 +265,7 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 | Manipular `:orgId` en la URL | La RLS devuelve 0 filas; la interfaz muestra "No tienes acceso". Prueba E2E. |
 | Robo o reutilización del token de invitación | Solo se guarda su hash SHA-256; expira en 7 días; es de un solo uso; exige que el correo confirmado coincida. |
 | Enumerar usuarios por correo | La invitación no revela si el correo ya tiene cuenta; los mensajes de login y recuperación son genéricos. |
-| Organización sin owner | Trigger `ensure_owner_remains`, más las pruebas 22 a 24. |
+| Organización sin owner o con dos | Restricción de exclusión (máximo un owner), trigger `ensure_owner_remains` (mínimo uno) y las pruebas 22 a 24. |
 | Escalada de rol | `role` sin privilegio de `UPDATE`; solo cambia por RPC que valida al owner; invitaciones limitadas a `admin`/`member`. |
 | Registros masivos o abuso del plan gratuito | Límites de Auth de Supabase y confirmación de correo obligatoria. **Sin CAPTCHA en el MVP** (decisión del usuario, 2026-11-17); se decide antes de producción (Turnstile es gratuito). |
 | Datos personales (Ley Federal de Protección de Datos Personales en Posesión de los Particulares, LFPDPPP) | Lo borrado lógicamente sigue en la base de datos. Antes de producción: aviso de privacidad, purga física programada de lo borrado y proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición). **Entregable aparte, obligatorio antes del lanzamiento** (decisión del usuario, 2026-11-17; ver `ROADMAP.md`). |
