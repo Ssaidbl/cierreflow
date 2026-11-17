@@ -1,0 +1,193 @@
+# Roadmap del MVP
+
+> Estado: **aprobado por el usuario el 2026-11-17** (sesiones 1 a 9).
+
+Reglas para todas las sesiones (de CLAUDE.md):
+
+- Una sesión no está terminada si falla alguno de estos comandos: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm supabase test db` (si se tocó SQL) o `pnpm build`.
+- Al cerrar cada módulo, además, `pnpm test:e2e`.
+- Cada criterio "pasa" se acompaña del comando y su salida en el reporte de la sesión.
+- Si la sesión toca la base de datos, las pruebas pgTAP de acceso se escriben **antes** de la implementación.
+
+## Sesión 0 — Auditoría y diseño ✅
+- Documentos `ARCHITECTURE.md`, `DATABASE.md`, `SECURITY.md` y `ROADMAP.md`.
+- Sin código de la aplicación.
+
+## Sesión 1 — Esqueleto del proyecto y herramientas
+**Backlog**
+- `git init`, `.gitignore` (incluye `.dev.vars`, `.env*.local`, `supabase/.temp`).
+- `package.json`:
+  - versiones exactas de ARCHITECTURE §3;
+  - `packageManager: pnpm@12.21.0`;
+  - `engines.node`;
+  - `allowBuilds` (`supabase`, `workerd`, `esbuild`).
+- Vite + React + TS strict + Tailwind v4 + shadcn (`--base radix`), con alias `@/`.
+- `worker/index.ts` con Hono, `basePath('/api/v1')`, `GET /health`, `secureHeaders`.
+- `wrangler.jsonc` con assets SPA y `run_worker_first: ["/api/*"]`. Tipos con `wrangler types`.
+- ESLint (typescript-eslint, react-hooks), Prettier, Vitest 5 (+ `@cloudflare/vitest-plugin` para el Worker), Playwright.
+- `pnpm supabase init`; `config.toml` con `auto_expose_new_tables = false`, `[analytics] enabled = false` y `[local_smtp]`.
+- Scripts: `dev`, `build`, `preview`, `typecheck`, `lint`, `format`, `test`, `test:e2e`, `db:start`, `db:reset`, `db:test`, `db:types`.
+
+**Criterios de aceptación**
+1. `pnpm install` en limpio termina sin errores ni peer warnings no resueltos.
+2. `pnpm typecheck`, `pnpm lint`, `pnpm test` y `pnpm build` terminan con código de salida 0.
+3. Con `pnpm dev`:
+   - `curl -s localhost:5173/api/v1/health` responde `200` y `{"status":"ok"}`;
+   - `curl -s localhost:5173/app/x` responde `200` con el HTML de la SPA.
+4. Prueba Vitest del Worker: `/api/v1/health` = 200 y una ruta inexistente `/api/v1/nope` = 404 en JSON.
+5. Prueba E2E: la página de inicio carga y muestra el nombre "CierreFlow".
+6. `pnpm supabase start` (excluyendo servicios, ver ARCHITECTURE §6) levanta y `pnpm supabase status` muestra la API en `:54321`.
+7. `grep -r "sb_secret_" dist/` no encuentra nada.
+8. Primer commit hecho; `git status` limpio.
+
+## Sesión 2 — Base de datos: núcleo multiempresa
+**Backlog**
+- Primero, pruebas pgTAP para:
+  - `profiles`, `plans`, `organizations`, `organization_members`, `organization_settings`, `organization_subscriptions`, `organization_invitations`, `pipelines` y `pipeline_stages`;
+  - las pruebas meta 1–5 de SECURITY §6.
+- Migraciones:
+  - esquema `private` y funciones auxiliares;
+  - revocación de privilegios por defecto;
+  - tablas anteriores, sus triggers (`updated_at`, inmutables, último owner, `handle_new_user`, auditoría) y GRANTs;
+  - RPC `create_organization`, `change_member_role`, `transfer_ownership`, `create_invitation`, `get_invitation` y `accept_invitation`.
+- `audit_logs` y `usage_events` (tablas y triggers genéricos).
+- `seed.sql` con la Org A, la Org B y los usuarios de prueba `@example.com`.
+- `pnpm db:types` genera `src/types/database.ts`.
+
+**Criterios de aceptación**
+1. `pnpm supabase db reset` aplica todas las migraciones y la seed sin errores.
+2. `pnpm supabase test db`: todas las pruebas de SECURITY §6 de las tablas de esta sesión pasan (≥ 60 aserciones), 0 fallos.
+3. Prueba meta: el 100 % de las tablas de `public` tiene RLS y las 4 operaciones cubiertas o denegadas explícitamente.
+4. `create_organization` crea exactamente 1 organización, 1 owner, 1 configuración, 1 suscripción `free`, 1 embudo y 6 etapas (verificado con pgTAP).
+5. El Security Advisor o lint de la base de datos local no reporta problemas de severidad alta.
+
+## Sesión 3 — Autenticación, onboarding y layout
+**Backlog**
+- Registro, inicio de sesión, cierre de sesión, recuperación de contraseña y confirmación de correo (Mailpit en local).
+- Rutas protegidas.
+- "Crear tu negocio" (RPC `create_organization`).
+- Selector de organización.
+- Layout `/app/:orgId` con sidebar, menú móvil y "No tienes acceso" si el usuario no es miembro.
+- `QueryClient`, toasts con sonner, skeletons, `ErrorBoundary`.
+
+**Criterios de aceptación**
+1. E2E: un usuario nuevo se registra, confirma su correo (con el enlace leído desde Mailpit), crea su organización y llega a `/app/<id>` en menos de 6 pasos.
+2. E2E: con el usuario de la Org A, abrir `/app/<orgB>` muestra "No tienes acceso" y la red no devuelve datos de la Org B.
+3. E2E: cerrar sesión y volver atrás redirige a `/login`.
+4. Formularios con validación en línea (Zod). Los errores de Supabase se muestran en español y sin códigos técnicos.
+5. Todo el flujo se completa solo con el teclado (prueba E2E con `keyboard.press`).
+6. Pruebas unitarias de los esquemas Zod de autenticación con cobertura ≥ 90 % de líneas en `features/auth/schemas`.
+
+## Sesión 4 — Contactos
+**Backlog**
+- Migración y pruebas pgTAP de `contacts`.
+- Listado con búsqueda, paginación (25 por página) y orden.
+- Crear, editar y ver detalle.
+- Normalización de teléfonos (+52) con libphonenumber-js.
+- Aviso de duplicado antes de guardar y traducción del error `23505`.
+- Borrado lógico y restauración (solo Owner/Admin).
+- Estado vacío con llamada a la acción.
+
+**Criterios de aceptación**
+1. pgTAP:
+   - pruebas 9, 12–15, 17–19, 31 y 32 de SECURITY §6 para `contacts`, en verde;
+   - un member no puede borrar;
+   - un correo duplicado con otras mayúsculas falla.
+2. Pruebas unitarias de normalización: `"55 1234 5678"` → `"+525512345678"`, `"+1 415 555 0100"` → `"+14155550100"`, `"123"` → error.
+3. E2E: crear, editar, buscar, borrar (admin) y restaurar un contacto. Con el usuario member el botón "Eliminar" no aparece.
+4. E2E: capturar un correo ya existente muestra la advertencia antes de guardar.
+5. Con 1,000 contactos de seed, el listado responde en menos de 300 ms en local (medido con `explain analyze` de la consulta).
+
+## Sesión 5 — Embudos y oportunidades (Kanban)
+**Backlog**
+- Migraciones y pruebas de `leads` y del trigger de cambio de etapa.
+- Contactos: trigger `prevent_contact_delete_with_active_leads` (depende de `leads`) y mensaje claro en la interfaz.
+- Orden de las tarjetas: por próximo seguimiento, vencidas primero; sin orden manual.
+- Kanban con arrastrar y soltar, que también funcione con teclado y en móvil (columnas con scroll horizontal y "Mover a…").
+- Detalle de la oportunidad, ganar o perder (con motivo), valores en MXN con `Intl`.
+- Indicador de "pendiente".
+
+**Criterios de aceptación**
+1. pgTAP: prueba 15 (etapa de otro embudo, contacto de otra organización), prueba 30 (`stage_change` exactamente una vez), prueba 34 (contacto con oportunidades activas) y pruebas de borrado lógico, en verde.
+2. Unitarias: las funciones "activa", "pendiente" y "venta registrada" coinciden con las definiciones de CLAUDE.md, con al menos 8 casos.
+3. E2E: mover una tarjeta de "Nuevo" a "Ganado" con el mouse **y** con el teclado actualiza la columna y registra `won_at`.
+4. E2E en un viewport de 390×844: el Kanban se puede usar y mover una tarjeta con "Mover a…" funciona.
+5. Los montos se muestran como `$12,500.00` (formato es-MX, MXN).
+
+## Sesión 6 — Actividades y tareas
+**Backlog**
+- Migraciones y pruebas de `activities`, `tasks` y `task_assignments`.
+- Historial (timeline) en el contacto y en la oportunidad.
+- Tareas: crear, asignar a miembros, completar.
+- Vistas "Mis tareas", "Vencidas" y "Próximas".
+- Fechas en `America/Mexico_City`.
+
+**Criterios de aceptación**
+1. pgTAP: asignar una tarea a un usuario de otra organización falla; prueba 35 (un member borra tareas; un member no edita ni borra la nota de otro; owner/admin sí la borran); `stage_change` no se puede falsificar.
+2. Unitarias: "tarea vencida" con 6 casos de borde (sin fecha, `done`, `cancelled`, vence hace 1 minuto, vence dentro de 1 minuto, cambio de día en CDMX).
+3. E2E: crear una tarea con vencimiento ayer la muestra en "Vencidas"; completarla la quita de ahí.
+4. E2E: una nota agregada aparece arriba en el historial con la fecha en formato es-MX.
+
+## Sesión 7 — Equipo y configuración
+**Backlog**
+- Miembros: lista, invitar (enlace para copiar y compartir a mano, sin correo en el MVP; decisión del usuario, 2026-11-17), aceptar la invitación, cambiar el rol, quitar, salir y transferir la propiedad.
+- Datos del negocio (RFC, dirección).
+- Editor de embudos y etapas (crear, renombrar, reordenar, colores).
+
+**Criterios de aceptación**
+1. pgTAP: pruebas 16 y 20–28 de SECURITY §6 en verde.
+2. E2E: el owner invita a un correo nuevo; ese usuario se registra con el enlace y queda como member; un admin no ve la opción "Cambiar rol".
+3. E2E: intentar quitar al único owner muestra un mensaje claro y no lo quita.
+4. E2E: reordenar etapas persiste el nuevo orden después de recargar.
+5. Un RFC inválido se rechaza en la interfaz y en la base de datos (check).
+
+## Sesión 8 — Panel, plan y uso
+**Backlog**
+- Dashboard:
+  - ventas registradas del mes (suma y conteo);
+  - oportunidades activas y pendientes;
+  - tareas vencidas;
+  - embudo por etapa.
+- "Plan y uso" (Owner/Admin): límites y consumo. "Cambiar plan" muestra "Próximamente".
+- Triggers `enforce_plan_limits` con mensajes claros.
+- Bitácora de auditoría visible para Owner/Admin.
+- **Pendiente movido aquí por decisión del usuario (2026-11-17): rate limiting del Worker.**
+  - Confirmar en la documentación si el binding de Rate Limiting de Cloudflare existe en el plan Free.
+  - Elegir el mecanismo: binding, Durable Objects o solo los límites de Supabase Auth.
+  - Aplicarlo a `/api/v1/*`.
+  - Sin crear recursos en la nube sin autorización.
+
+**Criterios de aceptación**
+1. Pruebas que comparan cada métrica del dashboard contra una consulta SQL independiente sobre la seed: diferencia 0.
+2. pgTAP: al superar `max_contacts` del plan, `insert` falla con un mensaje propio; un member no ve plan, uso ni bitácora.
+3. E2E: un member no ve el menú "Plan y uso"; un admin sí, y no puede cambiar el plan.
+4. Una cotización enviada (etapa abierta) **no** suma a las ventas registradas (prueba explícita).
+5. Rate limiting: queda documentada en ARCHITECTURE la fuente sobre su disponibilidad en Free. Si se implementa, una prueba de Vitest del Worker comprueba que, al superar el límite configurado, `/api/v1/*` responde `429` con un mensaje en español.
+
+## Sesión 9 — Endurecimiento y preparación del despliegue
+**Backlog**
+- Revisión de seguridad completa (`/security-review`).
+- CSP y cabeceras en `_headers` (el rate limiting se resuelve en la sesión 8).
+- Accesibilidad (axe en E2E); rendimiento de la RLS con `explain analyze` sobre 10k filas.
+- `docs/DEPLOYMENT.md` y `docs/API.md`.
+- Elegir el proveedor SMTP de producción (decisión del usuario: se decide en esta sesión).
+- Mecanismo de purga de `audit_logs` a 12 meses.
+- Lista de lo que hace falta de tu parte para producción (cuentas, SMTP, dominio, plan Pro).
+- **Sin desplegar** sin tu autorización.
+
+**Criterios de aceptación**
+1. `pnpm test:e2e` completo en verde, con 0 violaciones axe "serious" o "critical" en las 8 pantallas principales.
+2. Las consultas de los listados principales con 10,000 filas por organización usan índices (sin `Seq Scan` sobre la tabla completa) y tardan menos de 50 ms en local.
+3. `curl -I` a `/` y a `/api/v1/health` muestra CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy` y `frame-ancestors 'none'`.
+4. `pnpm audit --prod` sin vulnerabilidades altas ni críticas.
+5. La revisión de seguridad termina con 0 hallazgos altos abiertos.
+6. `DEPLOYMENT.md` permite que una persona sin contexto despliegue a staging siguiendo los pasos (revisado por ti).
+
+## Pendientes previos a producción (fuera de las sesiones 1 a 9)
+
+Registrados por decisión del usuario el 2026-11-17. Ninguno bloquea el MVP local, pero **todos** deben resolverse antes de lanzar con clientes reales.
+
+- **LFPDPPP — entregable aparte:** aviso de privacidad, proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición) y purga física programada de lo borrado lógicamente.
+- **CAPTCHA en registro e inicio de sesión:** sin CAPTCHA en el MVP; se decide antes de producción.
+- **Supabase Pro:** se presupuesta cuando haya clientes reales (la pausa a los 7 días y la falta de backups del plan Free no son aceptables en producción).
+- **Planes de pago:** precios, IVA y cobro se definen cuando haya cobro. En el MVP solo existe el plan `free`.

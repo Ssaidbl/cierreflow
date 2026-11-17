@@ -1,0 +1,234 @@
+# Arquitectura
+
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §8). Documentación y npm consultados el **2026-11-17**.
+> Las versiones se fijarán exactas (sin `^`) en `package.json` durante la sesión 1. Si para entonces hay versiones nuevas, se vuelve a comprobar la compatibilidad antes de cambiarlas.
+
+## 1. Entorno de desarrollo auditado (2026-11-17)
+
+| Elemento | Valor | Estado |
+| --- | --- | --- |
+| Sistema | Ubuntu 26.04.1 LTS sobre WSL2 (kernel 6.6.87.2-microsoft-standard-WSL2), distro `Ubuntu` | ✅ |
+| CPU / RAM / disco en WSL | 16 núcleos / 7.6 GiB (laptop con 16 GB; WSL usa ~8 GB) / 954 GB libres | ✅ Con los servicios desactivados de §6 |
+| Git | 2.53.0; `user.name`, `user.email` e `init.defaultBranch=main` configurados por el usuario | ✅ |
+| Node.js | v26.13.1 (LTS "Lithium", vía nvm 0.41.0) | ✅ |
+| pnpm | 12.21.0 (vía corepack 0.36.0) | ✅ |
+| Docker | CLI 29.9.3, Compose v5.7.0 (integración WSL de Docker Desktop); el usuario está en el grupo `docker` | ✅ `docker run --rm hello-world` funciona desde la sesión de Claude (comprobado en la sesión 1, 2026-11-17). |
+| Supabase CLI | no instalada | ⏳ Se instalará como `devDependency` del repo en la sesión 1 (no global) |
+
+## 2. Vista general
+
+```mermaid
+flowchart LR
+  B[Navegador<br/>SPA React] -- "supabase-js + llave publicable + JWT<br/>(CRUD con RLS)" --> S[(Supabase<br/>Postgres + Auth)]
+  B -- "GET /, /app/*, /assets/*" --> W[Cloudflare Worker]
+  B -- "/api/v1/* + Bearer JWT" --> W
+  W -- "estáticos (gratis, sin ejecutar el Worker)" --> A[Workers Static Assets]
+  W -- "getClaims(JWT) y llave secreta solo tras verificar" --> S
+```
+
+- **Un Worker** (`worker/index.ts`, Hono) con `assets`:
+  - `not_found_handling: "single-page-application"`;
+  - `run_worker_first: ["/api/*"]`;
+  - `binding: "ASSETS"`.
+
+  Solo `/api/*` ejecuta el Worker. El resto (HTML, JS, CSS y las rutas de la SPA) se sirve como estático, y esas peticiones son gratuitas e ilimitadas.
+- **CRUD:** el navegador habla directamente con Supabase. La RLS protege todo.
+- **Worker:** solo hace lo que necesita secretos o lógica de servidor. En el MVP: `GET /api/v1/health`, y más adelante administración o webhooks.
+- **Organización activa** en la URL: `/app/:orgId/...`.
+
+## 3. Versiones elegidas y compatibilidad
+
+Las versiones vienen de `npm view <paquete> version` y los rangos de `npm view <paquete> peerDependencies engines`, ambos consultados el 2026-11-17.
+
+| Paquete | Versión | Por qué esta versión / compatibilidad |
+| --- | --- | --- |
+| Node.js | 26.13.1 LTS | Cumple todos los `engines`: react-router `>=22.22`, vitest `^22.12 \|\| ^24 \|\| >=26`, wrangler `>=22.12`, supabase-js `>=22`, @vitejs/plugin-react `>=22.12`. |
+| pnpm | 12.21.0 | Fijado con `packageManager` en `package.json`. pnpm 10+ bloquea los scripts `postinstall`; hay que aprobar en `pnpm-workspace.yaml` (`allowBuilds`) `supabase` (descarga su binario), `workerd` y `esbuild`. |
+| **typescript** | **6.0.3** (no 7.0.2) | `typescript-eslint` 8.73.0 exige `typescript >=4.8.4 <6.1.0`. TypeScript 7 (versión nativa) aún no tiene API programática y Microsoft recomienda que las herramientas que la necesitan sigan en 6.0. |
+| react / react-dom | 19.3.1 | react-router 8 exige `>=19.2.7`. TanStack Query (`^18 \|\| ^19`) y RHF (`^19`) son compatibles. |
+| @types/react / @types/react-dom | 19.3.0 | Compatibles con react-router 8, que exige `>=19.2.0`. |
+| vite | 8.3.8 | Con Rolldown/Oxc. Es compatible con @cloudflare/vite-plugin (`^6.1 \|\| ^7 \|\| ^8`), @tailwindcss/vite (`… \|\| ^8`), vitest 5 (`… \|\| ^8`) y @vitejs/plugin-react 6 (`^8`). |
+| @vitejs/plugin-react | 6.3.0 | Requiere Vite 8. No usa Babel. |
+| @cloudflare/vite-plugin | 1.70.0 (v1 estable) | Peer `wrangler ^4.163.0`. La v2 está en beta (`cf deploy`, `cloudflare.config.ts`) y **no se usa**. |
+| wrangler | 4.164.0 | Cumple el peer del plugin. `run_worker_first` con patrones requiere wrangler ≥4.20. |
+| hono | 4.13.19 | Sin peers. Middleware `cors` y `secureHeaders` incluidos. |
+| tailwindcss / @tailwindcss/vite | 4.3.5 | Tailwind v4 sin `tailwind.config.js`. Navegadores mínimos: Chrome 111, Safari 16.4, Firefox 128. |
+| shadcn (CLI) | 4.23.0 | Desde julio de 2026, `init` usa **Base UI** por defecto. Por la decisión del stack (Radix) se inicializa con `--base radix`, **estilo Nova y color base neutral** (decisión del usuario, 2026-11-17). Los componentes importan del paquete unificado `radix-ui` (1.8.1). Formularios con el componente `Field` + `Controller` de RHF; el antiguo `Form` ya no aparece en la documentación. Notificaciones con `sonner` 2.0.8. |
+| react-router | 8.5.1 | Modo **data** (`createBrowserRouter` y `RouterProvider` desde `react-router/dom`). `react-router-dom` ya no existe en v8. ESM-only. |
+| @tanstack/react-query | 5.108.0 | Peer React `^18 \|\| ^19`. |
+| react-hook-form | 7.92.0 | Peer React `^19`. |
+| @hookform/resolvers | 7.0.7 | Peer `zod ^3.25 \|\| ^4`, `react-hook-form ^7.55`. Import: `@hookform/resolvers/zod`. |
+| zod | 4.6.7 | Zod 4: `z.email()`, opción `error` en vez de `message`. |
+| @supabase/supabase-js | 2.119.0 | Node ≥22. Soporta llaves `sb_publishable_` / `sb_secret_` y `auth.getClaims()`. |
+| supabase (CLI) | 3.2.0 | **v3 (salió el 2026-11-02):** los comandos apuntan a local por defecto, `--local` ya no hace falta, `[inbucket]` pasa a llamarse `[local_smtp]` (Mailpit). Se instala en el repo y se ejecuta con `pnpm supabase`. |
+| eslint | 10.15.0 | Compatible con typescript-eslint (`^10`) y eslint-plugin-react-hooks 7.1.1. |
+| typescript-eslint | 8.73.0 | Ver la fila de TypeScript. |
+| prettier | 3.10.1 | — |
+| vitest | 5.1.0 | Peer Vite `^8`. Para el Worker se usa **`@cloudflare/vitest-plugin` 1.8.4** (peer `vitest ^4.1 \|\| ^5`), que sustituye a `@cloudflare/vitest-pool-workers`; este último solo admite vitest 4. |
+| @playwright/test | 1.65.1 | Node ≥20. Los navegadores se descargan en la carpeta del usuario; puede pedir dependencias del sistema con `sudo` (te lo diré si pasa). |
+| libphonenumber-js | 1.13.16 | Normaliza teléfonos a E.164 (+52) en el cliente. |
+| Tipos del Worker | `wrangler types` | La documentación recomienda `wrangler types` en lugar de `@cloudflare/workers-types`. Genera `worker-configuration.d.ts` con `--env-interface CloudflareBindings`, para no chocar con el `Env` de Hono. |
+
+## 4. Decisiones técnicas que salen de la documentación
+
+1. **Tablas no expuestas por defecto.** Supabase anunció que las tablas nuevas ya no se exponen solas en la Data API; sin `GRANT`, la API devuelve el error `42501`. El calendario de despliegue en la nube no es claro: un mantenedor dijo el 2026-10-27 que se había retrasado. Por eso **cada migración incluye sus `GRANT` explícitos** y `config.toml` declara `[api] auto_expose_new_tables = false`. Así el resultado es el mismo con cualquiera de los dos comportamientos. *Confirmado por el usuario el 2026-11-17.*
+2. **Funciones ejecutables por `PUBLIC` por defecto.** Se revoca y se otorga explícitamente, incluidas las funciones auxiliares de RLS (si no, las políticas fallan).
+3. **Verificación del JWT en el Worker** con `supabase.auth.getClaims(jwt)`, que funciona con llaves simétricas y asimétricas (ver SECURITY §5).
+4. **Llaves nuevas.** El frontend usa `sb_publishable_…` y el Worker `sb_secret_…`. La llave secreta no es un JWT: va en la cabecera `apikey`, y Supabase la rechaza si la petición viene de un navegador. Las llaves heredadas anon/service_role se retiran a fines de 2026 y no se usan.
+5. **Secretos locales del Worker** en `.dev.vars` (en `.gitignore`), con `secrets.required` en `wrangler.jsonc`. Las variables `VITE_*` del frontend van en `.env.local`. **No se usa `.env` para el Worker**, para no mezclar valores públicos y secretos.
+6. **Cabeceras de seguridad de los estáticos** en `public/_headers`, porque el middleware de Hono no ve las respuestas de estáticos.
+7. **Flujo de Auth en la SPA:** sesión en `localStorage` (por defecto) y `onAuthStateChange` para reaccionar a `SIGNED_IN`, `SIGNED_OUT`, `PASSWORD_RECOVERY` y `TOKEN_REFRESHED`. **Flujo PKCE** (decisión del usuario, 2026-11-17). Si el enlace del correo se abre en otro navegador, falta el `code_verifier` y el intercambio falla: la SPA muestra un mensaje claro ("Abre el enlace en el mismo navegador donde lo pediste, o solicita uno nuevo").
+8. **Supabase local:** `[analytics] enabled = false`, porque en Windows Analytics exige exponer el daemon de Docker en `tcp://localhost:2375`, que no queremos. Correos de prueba en Mailpit (`http://127.0.0.1:54324`). Puertos: API 54321, DB 54322, Studio 54323.
+9. **Versión de Postgres local:** la documentación dice que el `major_version` por defecto es 15, pero hay reportes de 17. Se fija la que escriba `supabase init` en la sesión 1 y se anota aquí. El diseño necesita Postgres ≥15 (`on delete set null (columna)` en FK compuestas).
+10. **Versión desfasada tras un despliegue:** una pestaña con HTML viejo puede pedir JS que ya no existe. Mitigación: si falla la carga de un chunk, la SPA recarga la página una vez.
+
+## 5. Límites de los planes gratuitos que nos afectan
+
+### 5.1 Cloudflare Workers Free (consultado 2026-11-17)
+
+| Límite | Free | Cuándo nos afecta | Fuente |
+| --- | --- | --- | --- |
+| Peticiones al Worker | 100,000/día; al pasarlo, error 1027 (o 429 en rutas `run_worker_first`) hasta medianoche UTC. **No cobra**: falla. | Solo cuentan `/api/*`; los estáticos son gratis e ilimitados. | [limits](https://developers.cloudflare.com/workers/platform/limits/) (actualizada 2026-11-13), [static assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) |
+| CPU por petición | 10 ms | Verificar el JWT + 1–2 llamadas a Supabase cabe. Procesar archivos grandes o criptografía pesada no. | limits |
+| Subpeticiones | 50 por petición | Sin impacto en el MVP | limits |
+| Memoria | 128 MB | Sin impacto | limits |
+| Tamaño del Worker | 64 MiB sin comprimir (antes eran 3 MB en Free) | Sin impacto | limits |
+| Variables + secrets | 64 por Worker, 5 KB cada una | Sin impacto | limits |
+| Archivos estáticos | 20,000 por versión, 25 MiB cada uno | Sin impacto | limits |
+| Rate Limiting binding | La documentación **no indica** si está en Free | Rate limiting de la API | [rate-limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
+| Plan Paid | Desde **5 USD/mes**: 10 M peticiones y 30 M CPU-ms al mes | — | [pricing](https://developers.cloudflare.com/workers/platform/pricing/) |
+
+**Nos obligaría a pagar Cloudflare:**
+
+- más de 100,000 llamadas diarias a `/api/*`;
+- un endpoint que necesite más de 10 ms de CPU;
+- un rate limiting estricto, si el binding no estuviera disponible en Free.
+
+**No hay que activar "Workers Caching"**: con él, incluso los estáticos en caché se cobran por petición.
+
+### 5.2 Supabase Free (consultado 2026-11-17)
+
+| Límite | Free | Cuándo nos afecta | Fuente |
+| --- | --- | --- | --- |
+| Proyectos activos | 2 (sumando todas las organizaciones donde seas Owner o Admin; los pausados no cuentan) | Staging + producción = 2. El desarrollo es local y no cuenta. | [pricing](https://supabase.com/pricing), [billing](https://supabase.com/docs/guides/platform/billing-on-supabase) |
+| Base de datos | 500 MB por proyecto | Bitácoras (`audit_logs`, `usage_events`) y borrado lógico | pricing |
+| Egress | 5 GB + 5 GB en caché | Listados grandes sin paginar | pricing |
+| Usuarios activos al mes (MAU) | 50,000 | Lejano | pricing |
+| Pausa | Tras **7 días sin actividad** | **Inaceptable en producción** | pricing |
+| Backups | **Ninguno automático** | **Inaceptable en producción** con datos de clientes | pricing |
+| Retención de logs | 1 día | Investigar incidentes | pricing |
+| Peticiones a la API | Ilimitadas | — | pricing |
+| SMTP integrado | Solo envía a correos del equipo de la organización de Supabase, **2 correos/hora**, sin SLA. Con SMTP propio, 30/hora por defecto (ampliable). | **Bloquea en producción:** confirmación de registro, recuperación de contraseña e invitaciones por correo | [auth-smtp](https://supabase.com/docs/guides/auth/auth-smtp) |
+| Rate limits de Auth | Registro e inicio de sesión: 30 peticiones por 5 min por IP | Pruebas E2E contra la nube (no aplica en local) | [rate-limits](https://supabase.com/docs/guides/auth/rate-limits) |
+| Plan Pro | Desde **25 USD/mes** (incluye 10 USD de cómputo): sin pausa, backups diarios (7 días), 8 GB de disco, 100k MAU, 250 GB de egress, tope de gasto activado por defecto | — | pricing |
+
+**Nos obligaría a pagar Supabase:**
+
+- **tener clientes reales en producción**, por la pausa a los 7 días y la falta de backups (para producción, Pro es prácticamente obligatorio);
+- más de 2 proyectos en la nube;
+- más de 500 MB de datos.
+
+**Nos obligaría a crear otra cuenta externa:** el SMTP propio para producción. Hay proveedores con plan gratuito, pero requiere tu autorización.
+
+## 6. Desarrollo local: requisitos
+
+- **Docker Desktop** con la integración WSL activada para la distro `Ubuntu` (hecho el 2026-11-17).
+- **RAM — decisión del usuario (2026-11-17):** Supabase recomienda "al menos 7 GB" para levantar todos los servicios, y WSL tiene ~8 GB de una laptop de 16 GB. Al inicializar Supabase local en la sesión 1, los servicios que todavía no usamos se desactivan **en `supabase/config.toml`**. Así un `pnpm supabase start` normal ya los omite, sin depender de banderas `-x`.
+
+  | Servicio | Estado | Clave en `config.toml` (se confirmará contra el archivo que genere `supabase init` v3) |
+  | --- | --- | --- |
+  | Postgres | ✅ Activo | `[db]` |
+  | Auth (GoTrue) | ✅ Activo | `[auth]` |
+  | REST (PostgREST) | ✅ Activo | `[api]` (+ `auto_expose_new_tables = false`) |
+  | Studio (+ postgres-meta) | ✅ Activo | `[studio]` |
+  | Buzón de correos de prueba (Mailpit) | ✅ Activo | `[local_smtp]` (antes `[inbucket]`) |
+  | Analytics (logflare, vector) | ❌ Desactivado | `[analytics] enabled = false` |
+  | Storage | ❌ Desactivado | `[storage] enabled = false` |
+  | Imgproxy (transformación de imágenes) | ❌ Desactivado | `[storage.image_transformation] enabled = false` |
+  | Realtime | ❌ Desactivado | `[realtime] enabled = false` |
+  | Edge Runtime | ❌ Desactivado | `[edge_runtime] enabled = false` |
+
+  Para volver a activar un servicio cuando una sesión lo necesite (p. ej. Storage para logos o avatares), se cambia la clave en `config.toml` y se anota aquí. Si algún día falta memoria, la opción es subir el límite de WSL en `%UserProfile%\.wslconfig` (`[wsl2] memory=10GB`), en Windows.
+
+## 7. Enlaces consultados (2026-11-17)
+
+**Cloudflare**
+- https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/
+- https://developers.cloudflare.com/workers/static-assets/binding/
+- https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
+- https://developers.cloudflare.com/workers/configuration/compatibility-flags/
+- https://developers.cloudflare.com/workers/vite-plugin/
+- https://developers.cloudflare.com/workers/vite-plugin/get-started/
+- https://developers.cloudflare.com/workers/vite-plugin/tutorial/
+- https://developers.cloudflare.com/workers/vite-plugin/reference/static-assets/
+- https://developers.cloudflare.com/workers/vite-plugin/reference/secrets/
+- https://developers.cloudflare.com/workers/vite-plugin/v2-beta/
+- https://developers.cloudflare.com/workers/configuration/secrets/
+- https://developers.cloudflare.com/workers/languages/typescript/
+- https://developers.cloudflare.com/workers/testing/
+- https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/
+- https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
+- https://developers.cloudflare.com/workers/platform/limits/
+- https://developers.cloudflare.com/workers/platform/pricing/
+- https://developers.cloudflare.com/workers/databases/third-party-integrations/supabase/
+
+**Hono**
+- https://github.com/honojs/website/blob/main/docs/getting-started/cloudflare-workers.md
+- https://github.com/honojs/website/blob/main/docs/api/routing.md
+- https://github.com/honojs/website/blob/main/docs/guides/testing.md
+- https://github.com/honojs/website/blob/main/docs/middleware/builtin/secure-headers.md
+- https://github.com/honojs/website/blob/main/docs/middleware/builtin/jwt.md
+
+**Supabase**
+- https://supabase.com/docs/guides/local-development/cli/getting-started
+- https://supabase.com/docs/guides/local-development/cli/migrating-to-v3
+- https://supabase.com/docs/guides/local-development/cli/config
+- https://supabase.com/docs/reference/cli/introduction
+- https://supabase.com/docs/guides/database/testing
+- https://supabase.com/docs/guides/api/api-keys
+- https://supabase.com/docs/guides/api/securing-your-api
+- https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically
+- https://github.com/supabase/cli/issues/7286
+- https://github.com/supabase/cli/releases/tag/v3.0.0
+- https://supabase.com/docs/guides/auth/signing-keys
+- https://supabase.com/docs/reference/javascript/auth-getclaims
+- https://supabase.com/docs/guides/auth/sessions/pkce-flow
+- https://supabase.com/docs/guides/auth/sessions/implicit-flow
+- https://supabase.com/docs/guides/auth/redirect-urls
+- https://supabase.com/docs/reference/javascript/auth-onauthstatechange
+- https://supabase.com/docs/guides/database/postgres/row-level-security
+- https://supabase.com/docs/guides/auth/auth-smtp
+- https://supabase.com/docs/guides/auth/rate-limits
+- https://supabase.com/docs/guides/platform/billing-on-supabase
+- https://supabase.com/pricing
+
+**Frontend**
+- https://ui.shadcn.com/docs/installation/vite
+- https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default
+- https://ui.shadcn.com/docs/changelog/2026-03-cli-v4
+- https://ui.shadcn.com/docs/components-json
+- https://ui.shadcn.com/docs/forms/react-hook-form
+- https://ui.shadcn.com/docs/dark-mode/vite
+- https://ui.shadcn.com/docs/components/radix/sidebar
+- https://ui.shadcn.com/docs/components/radix/sonner
+- https://tailwindcss.com/docs/installation/using-vite
+- https://tailwindcss.com/docs/compatibility
+- https://reactrouter.com/changelog
+- https://reactrouter.com/start/modes
+- https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/
+- https://typescript-eslint.io/users/dependency-versions/
+- https://vite.dev/blog/announcing-vite8
+- https://vite.dev/guide/migration
+- https://zod.dev/v4
+
+## 8. Decisiones de arquitectura del usuario (2026-11-17)
+
+Antes eran dudas abiertas; quedaron resueltas así:
+
+1. **Auth:** flujo PKCE, con un mensaje claro si el enlace se abre en otro navegador (ver §4.7).
+2. **Rate limiting:** se resuelve en la sesión 8 (ver ROADMAP).
+3. **shadcn:** estilo Nova, color base neutral y primitivas Radix (`--base radix`).
+4. **SMTP de producción:** el proveedor se decide en la sesión 9. En local basta Mailpit.
+5. **Costo:** desarrollo 100 % local, con costo $0. Supabase Pro se presupuesta cuando haya clientes reales.
+6. **CAPTCHA:** no en el MVP; se decide antes de producción.
+7. **Git:** el usuario ya configuró `user.name`, `user.email` e `init.defaultBranch=main`.

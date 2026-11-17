@@ -1,0 +1,269 @@
+# Seguridad — diseño
+
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17). Complementa a `docs/DATABASE.md`.
+
+## 1. Modelo de amenazas (resumen)
+
+| Actor | Qué no debe poder hacer |
+| --- | --- |
+| Visitante sin sesión (`anon`) | Leer o escribir cualquier tabla. |
+| Usuario autenticado sin membresía (`outsider`) | Ver o tocar datos de cualquier organización. |
+| Miembro de la organización A | Ver o tocar datos de B; escalar su propio rol; hacer acciones de admin/owner en A. |
+| Admin de A | Quitar o degradar owners; cambiar roles; cambiar el plan. |
+| Atacante con XSS en el navegador | Obtener la llave secreta (no existe en el frontend). Con el JWT robado solo obtiene lo que ese usuario puede hacer. |
+| Desarrollador o agente con un descuido | Crear una tabla sin RLS o una función `security definer` insegura sin que las pruebas lo detecten. |
+
+Principio: **la base de datos es la frontera de seguridad.** La interfaz oculta botones por comodidad, pero toda regla se aplica con RLS, privilegios, constraints, triggers o RPC.
+
+## 2. Roles de Postgres y privilegios
+
+| Rol | Uso | Privilegios en `public` |
+| --- | --- | --- |
+| `anon` | Peticiones sin sesión | **Ninguno** sobre tablas. Solo `EXECUTE` en `get_invitation(token)`, para mostrar la pantalla "Te invitaron a…" antes de iniciar sesión (aprobado el 2026-11-17). Solo responde con un token válido y devuelve únicamente el nombre del negocio, el rol y la vigencia. |
+| `authenticated` | Usuario con sesión (frontend con la llave publicable) | `SELECT/INSERT/UPDATE/DELETE` solo donde haya política. `UPDATE` otorgado **por columna**: nunca incluye `id`, `organization_id`, `created_by`, `created_at`, `role`, `deleted_by`, `email` (en `profiles`) ni columnas calculadas. |
+| `service_role` / llave secreta | Solo el Worker (secret de Cloudflare) | Ignora la RLS. Se usa únicamente para operaciones de servidor (webhooks de pagos futuros, tareas administrativas). Nunca para CRUD de usuarios. |
+
+Medidas en la primera migración:
+
+- `revoke all on all tables in schema public from anon, authenticated;` y luego `GRANT` explícito tabla por tabla.
+- `alter default privileges in schema public revoke all on tables from anon, authenticated;` y lo mismo para funciones y secuencias. Así una tabla nueva no queda expuesta por accidente.
+- `revoke execute on all functions in schema public from public, anon;` y `GRANT` explícito a `authenticated` en cada RPC.
+- `alter table ... enable row level security;` en **todas** las tablas de `public`. Una prueba pgTAP falla si alguna no la tiene.
+
+## 3. Funciones `security definer` y su justificación
+
+Todas llevan `set search_path = ''`, nombres totalmente calificados (`public.x`, `extensions.digest`), validan `(select auth.uid()) is not null` cuando aplica y tienen `EXECUTE` revocado a `public`/`anon`.
+
+| Función | Por qué necesita `definer` |
+| --- | --- |
+| `private.is_org_member`, `private.has_org_role`, `private.shares_org_with` | Leen `organization_members` desde las políticas. Con `invoker`, la política de `organization_members` se llamaría a sí misma (recursión) y además sería más lenta. Solo devuelven `boolean` sobre el usuario actual. |
+| `private.handle_new_user` (trigger en `auth.users`) | Se ejecuta en el contexto de Supabase Auth, que no tiene privilegios en `public.profiles`. |
+| `private.audit_row_change`, `private.record_usage_event`, `private.log_stage_change` | Escriben en `audit_logs`, `usage_events` y `activities` (tipo `stage_change`). Ningún usuario tiene política de inserción ahí, a propósito: así no pueden falsificar la bitácora. |
+| `private.enforce_plan_limits` | Necesita leer `organization_subscriptions` y `plans`, que un member no puede ver, y contar todas las filas de la organización. |
+| `public.create_organization` | Inserta en `organization_members` y `organization_subscriptions`, donde el usuario no tiene permiso de inserción. Garantiza que el creador quede como owner y que todo se cree en una sola transacción. |
+| `public.accept_invitation` | Inserta la membresía tras validar token, expiración, revocación y correo confirmado. |
+| `public.get_invitation` | Necesita leer `organization_invitations` y `organizations` para alguien que todavía no es miembro (incluido `anon`). Con un token válido devuelve solo el nombre del negocio, el rol y la vigencia; con uno inválido no devuelve nada. Aprobado el 2026-11-17. |
+| `public.change_member_role`, `public.transfer_ownership` | Cambian `role`, columna sin privilegio de `UPDATE` para nadie. Validan internamente que quien llama sea owner de **esa** organización. |
+
+Las funciones `invoker` (`create_invitation`, `reorder_pipeline_stages` y los demás triggers) respetan la RLS del usuario y no necesitan justificación.
+
+## 4. Políticas por tabla
+
+Notación:
+
+- **M** = `private.is_org_member(organization_id)`.
+- **OA** = `private.has_org_role(organization_id, array['owner','admin'])`.
+- **O** = `private.has_org_role(organization_id, array['owner'])`.
+- **uid** = `(select auth.uid())`.
+- Todas las políticas son `to authenticated`. "—" significa que no hay política y la operación está denegada.
+
+### `profiles`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | `id = uid or private.shares_org_with(id)` | Su propio perfil y los de compañeros de alguna organización |
+| insert | — (trigger) | Nadie |
+| update | using y with check `id = uid`; columnas `full_name`, `avatar_url` | Cada usuario, solo el suyo |
+| delete | — (cascada desde `auth.users`) | Nadie |
+
+### `plans`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | `is_active` | Todo usuario autenticado |
+| insert / update / delete | — | Nadie (solo migraciones o la llave secreta) |
+
+### `organizations`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | `private.is_org_member(id)` | Miembros |
+| insert | — (RPC `create_organization`) | Cualquier usuario autenticado, vía RPC |
+| update | using y with check `private.has_org_role(id, array['owner','admin'])`; solo columnas de datos del negocio | Owner, Admin |
+| delete | — | Nadie en el MVP (decisión del usuario, 2026-11-17) |
+
+### `organization_members`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | M | Miembros (ven a todo el equipo) |
+| insert | — (RPC `create_organization`, `accept_invitation`) | Nadie directo |
+| update | — (RPC `change_member_role`, `transfer_ownership`) | Nadie directo |
+| delete | `O or (OA and role <> 'owner') or user_id = uid`, más el trigger `ensure_owner_remains` | Owner quita a cualquiera; Admin quita admins y members; cualquiera puede salir; nunca el último owner |
+
+### `organization_invitations`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | OA | Owner, Admin |
+| insert | with check `OA and invited_by = uid and role in ('admin','member')` (vía RPC invoker `create_invitation`, que genera el token) | Owner, Admin |
+| update | using y with check OA; solo la columna `revoked_at` | Owner, Admin |
+| delete | OA | Owner, Admin |
+
+### `organization_settings`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | M | Miembros |
+| insert | — (RPC) | Nadie directo |
+| update | using y with check OA | Owner, Admin |
+| delete | — (cascada) | Nadie |
+
+### `contacts` y `leads` (misma estructura)
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | `(M and deleted_at is null) or OA` | Miembros ven los activos; Owner y Admin también ven los borrados (para restaurar) |
+| insert | with check `M and created_by = uid and deleted_at is null` | Todos los miembros |
+| update (1) | using `M and deleted_at is null`, with check `M and deleted_at is null` | Members: editan, pero no pueden borrar ni restaurar |
+| update (2) | using OA, with check OA | Owner, Admin: editan, borran (`deleted_at = now()`) y restauran (`deleted_at = null`) |
+| delete | — (no hay borrado físico por la API) | Nadie |
+
+`deleted_by` lo pone un trigger cuando `deleted_at` cambia; no es editable.
+
+Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_contact_delete_with_active_leads` lo rechaza con un mensaje propio (decisión del usuario, 2026-11-17).
+
+### `pipelines` y `pipeline_stages`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | M | Miembros |
+| insert | with check OA (`pipelines` además `created_by = uid`) | Owner, Admin |
+| update | using y with check OA | Owner, Admin |
+| delete | OA, más los triggers de integridad y las FK `restrict` | Owner, Admin |
+
+### `activities`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | M | Miembros |
+| insert | with check `M and created_by = uid and type <> 'stage_change'` | Miembros (`stage_change` solo por trigger) |
+| update | using y with check `M and created_by = uid and type <> 'stage_change'` | Solo el autor (decisión del usuario, 2026-11-17) |
+| delete | `(created_by = uid or OA) and M and type <> 'stage_change'` | El autor, Owner, Admin (decisión del usuario, 2026-11-17) |
+
+### `tasks`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | M | Miembros |
+| insert | with check `M and created_by = uid` | Miembros |
+| update | using y with check M | Miembros |
+| delete | M | Cualquier miembro (decisión del usuario, 2026-11-17) |
+
+### `task_assignments`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | M | Miembros |
+| insert | with check `M and assigned_by = uid`. La FK compuesta exige que el asignado sea miembro de la misma organización. | Miembros |
+| update | — | Nadie (se borra y se vuelve a crear) |
+| delete | M | Miembros |
+
+### `organization_subscriptions`, `usage_events`, `audit_logs`
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | OA | Owner, Admin ("Ver el plan y su uso") |
+| insert / update / delete | — | Nadie por la API. Los escriben triggers `definer`, la RPC `create_organization` o la llave secreta. |
+
+"Cambiar el plan" (solo Owner) no existe en el MVP: la interfaz muestra "Próximamente". Cuando exista, irá por el Worker, que verificará que quien llama es owner antes de usar la llave secreta.
+
+## 5. Worker (`/api/v1/...`)
+
+- **Autenticación:** el frontend envía `Authorization: Bearer <JWT de Supabase>`. El Worker lo verifica con `supabase.auth.getClaims(jwt)`:
+  - con llaves asimétricas, valida localmente contra el JWKS (`/auth/v1/.well-known/jwks.json`);
+  - con llaves simétricas, consulta al servidor de Auth.
+
+  Así funciona igual en local y en la nube. La configuración de llaves asimétricas en la CLI local solo está documentada en GitHub, no en la documentación oficial. Además se revisan `aud = authenticated` y `exp`. Nunca se confía en `user_metadata`. La alternativa `hono/jwk` queda descartada mientras no se confirme que en local funcionan las llaves asimétricas.
+- **Autorización:** cuando una ruta recibe `organization_id`, el Worker consulta la membresía con el JWT del usuario (cliente de Supabase con la llave publicable más ese JWT, sujeto a RLS). Solo usa la llave secreta después de haber verificado el rol.
+- **Secretos:** solo como secrets de Cloudflare (`wrangler secret put`), y en local en `.dev.vars`, que está en `.gitignore`. El frontend solo recibe `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
+- **Cabeceras:**
+  - En las respuestas de la API, el middleware `secureHeaders` de Hono.
+  - En los estáticos, un archivo `public/_headers` con CSP, `X-Content-Type-Options`, `Referrer-Policy` y `frame-ancestors 'none'`.
+- **CORS:** mismo origen. La API solo acepta el dominio propio; no se habilita `*`.
+- **Rate limiting:** el binding de Rate Limiting de Cloudflare es aproximado y su disponibilidad en el plan Free no está documentada. **Pendiente para la sesión 8** (decisión del usuario, 2026-11-17). Mientras tanto aplican los límites propios de Supabase Auth.
+
+## 6. Pruebas de acceso cruzado (pgTAP, `supabase/tests/`)
+
+Escenario fijo en cada archivo de prueba:
+
+- **Org A:** `owner_a`, `admin_a` y `member_a`.
+- **Org B:** `owner_b`.
+- **Sin membresía:** `outsider`.
+- **Sin sesión:** `anon`.
+
+Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
+
+**Meta (estructura)**
+1. Todas las tablas de `public` tienen `relrowsecurity = true`.
+2. Cada tabla tiene exactamente las políticas documentadas (`policies_are`).
+3. `anon` no tiene privilegios sobre ninguna tabla de `public` (`table_privs_are`).
+4. `authenticated` no tiene `UPDATE` sobre `organization_id`, `created_by`, `role`, `deleted_by` ni `profiles.email` (`column_privs_are`).
+5. Ninguna función `security definer` de `public` o `private` tiene `search_path` vacío o ausente en `proconfig`.
+6. El esquema `private` no está en la lista de esquemas expuestos de `supabase/config.toml` (prueba de integración).
+
+**Lectura cruzada**
+7. `anon`: 0 filas o error de permiso en cada tabla.
+8. `outsider`: 0 filas en todas las tablas de organización; solo ve su propio perfil y los planes.
+9. `member_a`: 0 filas de la Org B en cada tabla (contacts, leads, pipelines, pipeline_stages, activities, tasks, task_assignments, organization_members, organization_settings, organizations).
+10. `member_a` no ve el perfil de `owner_b`; sí ve el de `admin_a`.
+11. `member_a` ve 0 filas en `organization_subscriptions`, `usage_events`, `audit_logs` y `organization_invitations`. `admin_a` ve solo las de la Org A.
+
+**Escritura cruzada**
+12. `member_a` no puede insertar en ninguna tabla con `organization_id` de la Org B (error 42501).
+13. `member_a` no puede actualizar ni borrar filas de la Org B (0 filas afectadas).
+14. `member_a` no puede cambiar el `organization_id` de un contacto propio (error de privilegio de columna y trigger).
+15. FK compuestas:
+    - oportunidad de A con contacto de B → violación de FK;
+    - oportunidad con una etapa de otro embudo → violación de FK;
+    - tarea de A asignada a `owner_b` → violación de FK.
+16. `member_a` no puede insertarse en `organization_members` de la Org B ni de la Org A.
+17. Insertar con `created_by` de otro usuario → error de RLS.
+
+**Roles dentro de la Org A**
+18. `member_a` no puede hacer borrado lógico de contactos ni oportunidades, ni ver los borrados. `admin_a` sí puede borrar, ver y restaurar.
+19. Nadie puede borrar físicamente contactos ni oportunidades.
+20. `member_a` no puede editar `organizations`, `organization_settings`, `pipelines` ni `pipeline_stages`. `admin_a` sí.
+21. `member_a` no puede invitar. `admin_a` invita como `admin` o `member`; invitar como `owner` falla por el check.
+22. `admin_a` no puede quitar a `owner_a`; sí puede quitar a `member_a`. `owner_a` puede quitar a `admin_a`.
+23. `change_member_role`: falla si la llama `admin_a` o `member_a`; funciona con `owner_a`; falla si `owner_a` la usa sobre la Org B.
+24. No se puede quitar ni degradar al último owner, ni que este salga de la organización. `transfer_ownership` deja al destino como owner y al anterior como admin.
+25. `member_a` no puede cambiar su propio `role` con un `UPDATE` directo.
+
+**RPC e invitaciones**
+26. `create_organization`: falla con `anon`. Con un usuario válido crea la organización, la membresía owner, la configuración, la suscripción free y el embudo con 6 etapas.
+27. `accept_invitation` falla con:
+    - un token inválido;
+    - una invitación expirada;
+    - una invitación revocada;
+    - una invitación ya usada;
+    - un correo distinto al invitado;
+    - un correo sin confirmar.
+
+    Con una invitación válida crea la membresía con el rol de la invitación.
+28. `get_invitation` no revela nada sin un token válido.
+
+**Integridad**
+29. Nadie puede insertar, actualizar ni borrar en `plans`, `organization_subscriptions`, `usage_events` ni `audit_logs`.
+30. Una actividad `stage_change` no se puede crear, editar ni borrar a mano. Mover una oportunidad de etapa genera exactamente una.
+31. Duplicados:
+    - el mismo correo con otras mayúsculas en la misma organización falla;
+    - el mismo correo en otra organización está permitido;
+    - un contacto borrado libera su correo y teléfono.
+32. Un teléfono que no está en E.164 es rechazado.
+33. No se puede borrar la etapa `won` ni la `lost`, ni el embudo por defecto.
+34. `admin_a` no puede borrar lógicamente un contacto con oportunidades activas; sí puede cuando todas están ganadas, perdidas o borradas.
+35. Un member puede borrar tareas de su organización; una nota solo la edita su autor y la borran el autor, `owner_a` o `admin_a`.
+
+**Fuera de pgTAP**
+- Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.
+- Prueba de build (Vitest o script): el bundle de `dist/client` no contiene `sb_secret_`, `service_role` ni el valor de ningún secret.
+- E2E (Playwright): un usuario de la Org A que abre `/app/<orgB>/contacts` ve "No tienes acceso" y no ve ningún dato.
+
+## 7. Riesgos conocidos y mitigación
+
+| Riesgo | Mitigación |
+| --- | --- |
+| Tabla nueva sin RLS o expuesta por los privilegios por defecto | `alter default privileges ... revoke`, más las pruebas meta 1 a 4, más los avisos del Security Advisor de Supabase en la revisión. |
+| `security definer` con `search_path` manipulable | `set search_path = ''`, nombres calificados, prueba meta 5 y justificación obligatoria en §3. |
+| Recursión o lentitud de la RLS | Funciones auxiliares `definer` y `stable`; `(select auth.uid())`; índices con `organization_id` como primer campo; revisar `explain analyze` con datos de volumen en la sesión 9. |
+| Fuga de la llave secreta | Solo en secrets del Worker; `.dev.vars` en `.gitignore`; prueba de build; antes de cada commit, `git diff --cached` revisado contra patrones `sb_secret_`. |
+| XSS que roba el JWT de `localStorage` | Sin `dangerouslySetInnerHTML`; CSP estricta en `_headers`; dependencias auditadas (`pnpm audit`). Aun con el JWT robado, la RLS limita el daño a ese usuario. |
+| Manipular `:orgId` en la URL | La RLS devuelve 0 filas; la interfaz muestra "No tienes acceso". Prueba E2E. |
+| Robo o reutilización del token de invitación | Solo se guarda su hash SHA-256; expira en 7 días; es de un solo uso; exige que el correo confirmado coincida. |
+| Enumerar usuarios por correo | La invitación no revela si el correo ya tiene cuenta; los mensajes de login y recuperación son genéricos. |
+| Organización sin owner | Trigger `ensure_owner_remains`, más las pruebas 22 a 24. |
+| Escalada de rol | `role` sin privilegio de `UPDATE`; solo cambia por RPC que valida al owner; invitaciones limitadas a `admin`/`member`. |
+| Registros masivos o abuso del plan gratuito | Límites de Auth de Supabase y confirmación de correo obligatoria. **Sin CAPTCHA en el MVP** (decisión del usuario, 2026-11-17); se decide antes de producción (Turnstile es gratuito). |
+| Datos personales (Ley Federal de Protección de Datos Personales en Posesión de los Particulares, LFPDPPP) | Lo borrado lógicamente sigue en la base de datos. Antes de producción: aviso de privacidad, purga física programada de lo borrado y proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición). **Entregable aparte, obligatorio antes del lanzamiento** (decisión del usuario, 2026-11-17; ver `ROADMAP.md`). |
+| Crecimiento de `audit_logs` y `usage_events` (500 MB gratis) | Diff solo de las columnas cambiadas, sin `notes`; purga a 12 meses. |
+| Rate limiting aproximado en el Worker | Aceptable para el MVP; si hace falta un límite estricto, Durable Objects. |
+| Exportación CSV con inyección de fórmulas | Cuando exista la exportación, escapar los valores que empiezan con `=`, `+`, `-`, `@`. |
