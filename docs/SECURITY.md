@@ -252,7 +252,7 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 
 **Fuera de pgTAP**
 - Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.
-- Prueba de build (Vitest o script): el bundle de `dist/client` no contiene `sb_secret_`, `service_role` ni el valor de ningún secret.
+- Prueba de build: `pnpm check:secrets` (sesión 3) revisa `dist/client` buscando llaves secretas reales, JWT y los valores de `.dev.vars`. Se comprobó que detecta una llave plantada a propósito (código 1).
 - E2E (Playwright): un usuario de la Org A que abre `/app/<orgB>/contacts` ve "No tienes acceso" y no ve ningún dato.
 
 ## 7. Riesgos conocidos y mitigación
@@ -262,7 +262,10 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 | Tabla nueva sin RLS o expuesta por los privilegios por defecto | `alter default privileges ... revoke`, más las pruebas meta 1 a 4, más los avisos del Security Advisor de Supabase en la revisión. |
 | `security definer` con `search_path` manipulable | `set search_path = ''`, nombres calificados, prueba meta 5 y justificación obligatoria en §3. |
 | Recursión o lentitud de la RLS | Funciones auxiliares `definer` y `stable`; `(select auth.uid())`; índices con `organization_id` como primer campo; revisar `explain analyze` con datos de volumen en la sesión 9. |
-| Fuga de la llave secreta | Solo en secrets del Worker; `.dev.vars` en `.gitignore`; prueba de build; antes de cada commit, `git diff --cached` revisado contra patrones `sb_secret_`. |
+| Fuga de la llave secreta | Solo en secrets del Worker; `.dev.vars` en `.gitignore`; `vite.config.ts` falla si una `VITE_*` contiene `sb_secret_`; `pnpm check:secrets` sobre el build; antes de cada commit, `git diff --cached` revisado contra patrones `sb_secret_`. |
+| Enumerar cuentas desde el frontend (sesión 3) | Registro y recuperación muestran el mismo mensaje exista o no la cuenta ("Revisa tu correo", "Si hay una cuenta con ese correo…"). Login: "El correo o la contraseña no son correctos." |
+| Redirección abierta con `?next=` (sesión 3) | `safeNextPath` solo acepta rutas que empiezan con `/` (no `//`, `/\` ni caracteres de control). Pruebas unitarias en `tests/unit/safe-redirect.test.ts`. |
+| Mensajes técnicos al usuario (sesión 3) | `toUserMessage` traduce los códigos de Auth y de Postgres. Solo los errores `P0001`/`22023` de nuestras funciones SQL muestran su texto, que ya está en español; un `42501` de RLS nunca muestra el texto en inglés. |
 | XSS que roba el JWT de `localStorage` | Sin `dangerouslySetInnerHTML`; CSP estricta en `_headers`; dependencias auditadas (`pnpm audit`). Aun con el JWT robado, la RLS limita el daño a ese usuario. |
 | Manipular `:orgId` en la URL | La RLS devuelve 0 filas; la interfaz muestra "No tienes acceso". Prueba E2E. |
 | Robo o reutilización del token de invitación | Solo se guarda su hash SHA-256; expira en 7 días; es de un solo uso; exige que el correo confirmado coincida. |

@@ -67,7 +67,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 4. `create_organization` crea exactamente 1 organización, 1 owner, 1 configuración, 1 suscripción `free`, 1 embudo y 6 etapas (verificado con pgTAP).
 5. El Security Advisor o lint de la base de datos local no reporta problemas de severidad alta.
 
-## Sesión 3 — Autenticación, onboarding y layout
+## Sesión 3 — Autenticación, onboarding y layout ✅
 **Backlog**
 - Registro, inicio de sesión, cierre de sesión, recuperación de contraseña y confirmación de correo (Mailpit en local).
 - Rutas protegidas.

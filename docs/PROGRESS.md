@@ -161,3 +161,68 @@ Documentos actualizados: `CLAUDE.md` (matriz de roles), `SECURITY.md` (§3, §4 
 **Verificación general:** `pnpm typecheck`, `lint`, `test` (12/12), `build`, `format:check` y `test:e2e` (2/2) → código 0; `grep -rE "sb_secret_|service_role" dist/` sin coincidencias.
 
 **Pendiente:** nada de la sesión 2. Siguiente: sesión 3 (autenticación, onboarding y layout).
+
+## Sesión 3 — Autenticación, onboarding y layout (2026-11-17)
+
+**Estado: ✅ cerrada. 7 de 7 criterios del ROADMAP cumplidos, y los 6 puntos del prompt de la sesión.**
+
+**Hecho**
+- **Auth** (Supabase, flujo PKCE):
+  - registro con nombre;
+  - confirmación de correo obligatoria (Mailpit en local, correos en español);
+  - inicio y cierre de sesión;
+  - recuperación de contraseña;
+  - página `/auth/confirmar`, que canjea el código del enlace y explica qué hacer si el enlace venció o se abrió en otro navegador.
+- **Contraseñas:** mínimo 8 caracteres, con letras y números, en `config.toml` y en Zod (mismas reglas que Supabase: las letras con acento no cuentan).
+- **Formularios:** React Hook Form + Zod, validación en línea, estados de carga y errores de Supabase traducidos (`src/lib/errors.ts`).
+- **Rutas:** sin sesión → `/login?next=…`; con sesión y sin negocio → "Crear tu negocio"; `/app` lleva al último negocio usado.
+- **"Crear tu negocio":** nombre, sector, ciudad, estado y teléfono (normalizado a E.164). Usa la RPC `create_organization` y luego un `update` permitido al owner. Redirige a `/app/:orgId`.
+- **Layout `/app/:orgId`:**
+  - sidebar con selector de negocio (rol de cada uno; "Crear otro negocio" se desactiva al llegar a 2 propios) y menú de cuenta (perfil, cerrar sesión);
+  - en el celular, el menú se abre con un botón;
+  - los módulos futuros aparecen como "Próximamente", sin enlace;
+  - el panel no muestra cifras inventadas.
+- **"No tienes acceso":** el negocio se busca solo entre las membresías propias, así que nunca se pide a la base un negocio ajeno.
+- **Mi perfil:** editar el nombre, ver el correo y cambiar la contraseña.
+- **Base de la app:** QueryClient, toasts (sonner), skeletons, página de error global y carga diferida de la parte autenticada.
+- **Herramientas:**
+  - `pnpm env:local` genera `.env.local` desde Supabase local;
+  - `pnpm check:secrets` revisa que el build no tenga secretos;
+  - `pnpm test:coverage`.
+
+**Criterios de aceptación (comprobados el 2026-11-17)**
+1. ✅ E2E `onboarding.spec.ts`: registro → enlace leído de Mailpit → crear negocio → `/app/<id>` en 3 pasos. Además: panel → cerrar sesión → atrás → volver a entrar y ver el mismo negocio.
+2. ✅ E2E `organization-access.spec.ts`: `owner.b` abre `/app/<id de Taller Demo A>` y ve "No tienes acceso". Ninguna respuesta de `/rest/v1/` contiene el id ni el nombre de la Org A.
+3. ✅ Cerrar sesión y presionar "atrás" lleva a `/login?next=…` (en la misma E2E).
+4. ✅ Política de contraseñas en `config.toml` y en Zod. Contra la API: `solamenteletras` → `weak_password`; `abc12` → `weak_password`; un usuario sin confirmar → `email_not_confirmed`.
+5. ✅ Validación en línea y errores en español: E2E `home.spec.ts` (errores de campo y credenciales inválidas, sin `invalid_credentials` en pantalla) y pruebas unitarias de `toUserMessage`.
+6. ✅ Todo el flujo con el teclado (`keyboard.press` / `keyboard.type`), comprobando en cada paso qué campo tiene el foco.
+7. ✅ Cobertura de `src/features/auth/schemas.ts`: **100 % de líneas y de ramas** (`pnpm test:coverage`, umbral configurado en 90 %).
+
+**E2E (12 pruebas)**
+- Inicio, 404, redirección sin sesión, validación en línea, error de credenciales.
+- Alta completa con teclado.
+- Acceso entre negocios.
+- Recuperación de contraseña.
+- Enlace abierto en otro navegador (PKCE).
+- Enlace vencido o incompleto.
+- Menú en el celular (390×844).
+- Edición del perfil.
+- **Estabilidad:** 5 corridas completas seguidas, 12/12 en cada una.
+
+**Errores encontrados y resueltos**
+- **Bug de UX real:** con `mode: 'onTouched'`, el campo vacío con autofoco mostraba "Escribe tu correo." al perder el foco. Eso empujaba el enlace "¿Olvidaste tu contraseña?" justo al hacer clic, y el clic se perdía. Ahora un campo vacío que nadie llenó no se valida al perder el foco, y el login valida al enviar.
+- **Bug de UX real:** quien todavía no tenía negocio no podía cerrar sesión; se agregó la opción en "Crear tu negocio".
+- **Historial al cerrar sesión:** con `replace`, "atrás" no regresaba a la ruta protegida; ahora regresa y la guarda redirige a `/login`.
+- **Teléfonos:** `+52 1 55…` (el "1" antiguo de celular) se rechazaba; ahora se acepta y se normaliza.
+- **Pruebas E2E intermitentes, corregidas en las propias pruebas:**
+  - Radix `Select` ignora teclas durante unos milisegundos al abrir y devuelve el foco con retraso; la prueba ahora verifica el foco antes de cada tecla;
+  - el login y la recuperación tienen un campo "Correo" y la prueba escribía antes de que cambiara la pantalla; ahora espera el título.
+  - Para diagnosticar se activaron capturas de pantalla en los fallos.
+- **Falso positivo de `grep sb_secret_ dist/`:** supabase-js contiene ese prefijo en su código. Se sustituyó por `pnpm check:secrets`, que busca llaves reales y se probó con una llave plantada.
+- **Bundle de 1 MB (315 KB comprimidos):** la parte autenticada se carga bajo demanda; la carga inicial quedó en unos 212 KB comprimidos.
+- **Interrupción de la sesión:** WSL se reinició y Docker Desktop quedó apagado. Se abrió Docker Desktop, se encendió Supabase local y se reinició la base local (`db:reset`) antes de las pruebas finales.
+
+**Verificación final, en orden:** `pnpm typecheck` 0 · `pnpm lint` 0 · `pnpm test` 69/69 · `pnpm test:coverage` 0 · `supabase test db` 268/268 · `pnpm build` 0 · `pnpm format:check` 0 · `pnpm test:e2e` 12/12 · `pnpm check:secrets` "Sin secretos en dist/client".
+
+**Pendiente:** nada de la sesión 3. Siguiente: sesión 4 (contactos).
