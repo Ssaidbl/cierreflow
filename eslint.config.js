@@ -15,6 +15,8 @@ export default defineConfig([
     '.wrangler',
     'worker-configuration.d.ts',
     'supabase',
+    // Generado con `pnpm db:types`; no se edita a mano.
+    'src/types/database.ts',
   ]),
   {
     files: ['**/*.{ts,tsx}'],

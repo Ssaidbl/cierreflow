@@ -24,7 +24,7 @@
     "db:status": "supabase status",
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
-    "db:types": "supabase gen types typescript > src/types/database.ts"
+    "db:types": "supabase gen types typescript > src/types/database.ts && prettier --write --log-level warn src/types/database.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
