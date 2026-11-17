@@ -1,9 +1,84 @@
 import { createBrowserRouter } from 'react-router'
 
+import { RootLayout } from '@/app/root-layout'
 import { HomePage } from '@/app/routes/home-page'
 import { NotFoundPage } from '@/app/routes/not-found-page'
+import { RouteErrorPage } from '@/app/routes/route-error-page'
+import { FullPageLoader } from '@/components/shared/full-page-loader'
+import { RequireAuth, RequireGuest } from '@/features/auth/guards'
+import { AuthCallbackPage } from '@/features/auth/routes/auth-callback-page'
+import { ForgotPasswordPage } from '@/features/auth/routes/forgot-password-page'
+import { LoginPage } from '@/features/auth/routes/login-page'
+import { SignupPage } from '@/features/auth/routes/signup-page'
 
+// La parte autenticada se carga bajo demanda (`lazy`): la pantalla de inicio de sesión no descarga
+// el sidebar, los selectores ni la librería de teléfonos.
 export const router = createBrowserRouter([
-  { path: '/', element: <HomePage /> },
-  { path: '*', element: <NotFoundPage /> },
+  {
+    element: <RootLayout />,
+    errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <FullPageLoader />,
+    children: [
+      { path: '/', element: <HomePage /> },
+      // Enlaces de los correos (confirmación y recuperación): con o sin sesión.
+      { path: '/auth/confirmar', element: <AuthCallbackPage /> },
+      {
+        element: <RequireGuest />,
+        children: [
+          { path: '/login', element: <LoginPage /> },
+          { path: '/registro', element: <SignupPage /> },
+          { path: '/recuperar', element: <ForgotPasswordPage /> },
+        ],
+      },
+      {
+        element: <RequireAuth />,
+        children: [
+          {
+            path: '/restablecer',
+            lazy: async () => ({
+              Component: (await import('@/features/auth/routes/reset-password-page'))
+                .ResetPasswordPage,
+            }),
+          },
+          {
+            path: '/app',
+            lazy: async () => ({
+              Component: (await import('@/features/organizations/routes/app-index-page'))
+                .AppIndexPage,
+            }),
+          },
+          {
+            path: '/app/nuevo',
+            lazy: async () => ({
+              Component: (await import('@/features/organizations/routes/create-organization-page'))
+                .CreateOrganizationPage,
+            }),
+          },
+          {
+            path: '/app/:orgId',
+            lazy: async () => ({
+              Component: (await import('@/features/organizations/routes/organization-layout'))
+                .OrganizationLayout,
+            }),
+            children: [
+              {
+                index: true,
+                lazy: async () => ({
+                  Component: (await import('@/features/organizations/routes/dashboard-page'))
+                    .DashboardPage,
+                }),
+              },
+              {
+                path: 'perfil',
+                lazy: async () => ({
+                  Component: (await import('@/features/profile/routes/profile-page')).ProfilePage,
+                }),
+              },
+            ],
+          },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
 ])

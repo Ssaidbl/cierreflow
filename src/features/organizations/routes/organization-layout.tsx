@@ -1,0 +1,71 @@
+import { useEffect } from 'react'
+import { Outlet, useParams } from 'react-router'
+
+import { AppSidebar } from '@/components/layout/app-sidebar'
+import { ErrorState } from '@/components/shared/error-state'
+import { Separator } from '@/components/ui/separator'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  LAST_ORGANIZATION_KEY,
+  useMyOrganizations,
+  type OrganizationOutletContext,
+} from '@/features/organizations/hooks'
+import { NoAccessPage } from '@/features/organizations/routes/no-access-page'
+import { writeLocal } from '@/lib/storage'
+
+function AppShellSkeleton() {
+  return (
+    <div className="flex min-h-svh" aria-busy="true" aria-label="Cargando tu negocio">
+      <div className="hidden w-64 flex-col gap-3 border-r p-3 md:flex">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="mt-4 h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+      <div className="flex flex-1 flex-col gap-4 p-6">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * /app/:orgId. Solo muestra el negocio si está entre las membresías del usuario; si no,
+ * "No tienes acceso". La lista viene de las membresías propias, así que nunca se consulta
+ * una organización ajena.
+ */
+export function OrganizationLayout() {
+  const { orgId } = useParams()
+  const organizations = useMyOrganizations()
+  const organization = organizations.data?.find((item) => item.id === orgId)
+
+  useEffect(() => {
+    if (organization) writeLocal(LAST_ORGANIZATION_KEY, organization.id)
+  }, [organization])
+
+  if (organizations.isPending) return <AppShellSkeleton />
+  if (organizations.isError) {
+    return <ErrorState error={organizations.error} onRetry={() => void organizations.refetch()} />
+  }
+  if (!organization) return <NoAccessPage />
+
+  const context: OrganizationOutletContext = { organization, organizations: organizations.data }
+
+  return (
+    <SidebarProvider>
+      <AppSidebar organization={organization} organizations={organizations.data} />
+      <SidebarInset>
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 h-4" />
+          <span className="truncate text-sm text-muted-foreground">{organization.name}</span>
+        </header>
+        <div className="flex-1 p-4 md:p-8">
+          <Outlet context={context} />
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}

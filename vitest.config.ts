@@ -4,6 +4,15 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
+    coverage: {
+      provider: 'v8',
+      include: ['src/features/**/schemas.ts', 'src/lib/{errors,phone,safe-redirect}.ts'],
+      reporter: ['text'],
+      // ROADMAP sesión 3, criterio 7: ≥ 90 % de líneas en los esquemas de autenticación.
+      thresholds: {
+        'src/features/auth/schemas.ts': { lines: 90 },
+      },
+    },
     projects: [
       {
         // Pruebas unitarias del frontend y utilidades compartidas (Node).
