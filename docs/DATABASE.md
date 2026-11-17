@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). Ninguna migración existe todavía.
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. Faltan `contacts`, `leads`, `activities` y `task_assignments` (sesiones 4 a 6).
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -148,7 +148,9 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Límite de miembros: `create_invitation` cuenta miembros **más invitaciones vigentes** (sin aceptar, sin revocar y sin vencer) y falla si llegan a `max_members`. Así no se pueden repartir más enlaces que lugares.
 - Si ya hay una invitación vencida para el mismo correo, `create_invitation` la revoca y crea otra; si hay una vigente, falla con un mensaje claro.
 - Trigger `private.protect_invitation`: no se puede deshacer una revocación ni revocar una invitación ya aceptada; las columnas distintas de `revoked_at`, `accepted_at` y `accepted_by` son inmutables.
-- El `token_hash` nunca se devuelve a la interfaz (`SELECT` por columnas, sin `token_hash`) ni se guarda en `audit_logs`.
+- El `token_hash` nunca se devuelve a la interfaz (`SELECT` por columnas, sin `token_hash`) ni se guarda en `audit_logs`. Consecuencia para el frontend: `select=*` sobre esta tabla falla; hay que listar las columnas.
+- `create_invitation` guarda el correo ya normalizado (minúsculas, sin espacios). El token son 32 bytes aleatorios (`extensions.gen_random_bytes`) en hexadecimal; el hash es `sha256` de Postgres.
+- `check (accepted_at is null or revoked_at is null)`: una invitación no puede estar aceptada y cancelada a la vez.
 
 ### 3.6 `organization_settings` (1:1 con `organizations`)
 
@@ -222,7 +224,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `pipeline_id` | uuid | NN. FK compuesta `(organization_id, pipeline_id)` → `pipelines(organization_id, id) on delete cascade` |
 | `name` | text | NN, `char_length between 1 and 60`; UQ `(pipeline_id, name)` |
 | `stage_type` | text | NN, default `'open'`, `check (stage_type in ('open','won','lost'))` |
-| `position` | integer | NN, `>= 0`; UQ `(pipeline_id, position) deferrable initially deferred`, para reordenar en una sola transacción |
+| `position` | integer | NN, `>= 0`; UQ `(pipeline_id, position) deferrable initially immediate`: se comprueba al final de cada sentencia, así que reordenar con un solo `UPDATE` funciona y el error llega en la misma petición. Una RPC de reordenamiento puede diferirla con `set constraints`. (Cambio de la sesión 2: antes decía `initially deferred`.) |
 | `color` | text | null, `check (color ~ '^#[0-9a-fA-F]{6}$')` |
 | `created_at`, `updated_at` | timestamptz | NN |
 
@@ -423,8 +425,8 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | Trigger | Tablas | Tipo |
 | --- | --- | --- |
 | `set_updated_at` | todas las que tienen `updated_at` | invoker |
-| `prevent_immutable_changes` | todas las que tienen `organization_id` | invoker |
-| `handle_new_user` / sincronizar correo | `auth.users` | definer (escribe en `public.profiles`) |
+| `prevent_immutable_changes` | todas las que tienen `organization_id`, más `profiles` | invoker. Recibe la lista de columnas inmutables. Única excepción: deja que la FK `on delete set null` ponga `null` en `created_by`/`invited_by` cuando la cuenta referida ya no existe (si no, borrar una cuenta fallaría; lo detectó la prueba 24 en la sesión 2). |
+| `handle_new_user` / `sync_profile_email` | `auth.users` | definer (escribe en `public.profiles`). El nombre viene de `raw_user_meta_data.full_name`, recortado a 120 caracteres: solo es un nombre para mostrar, nunca da permisos. |
 | `ensure_owner_remains` | `organization_members` | **definer**, por sentencia (ver §3.4 y `SECURITY.md` §3) |
 | `on_lead_stage_change` | `leads` | invoker; registra la actividad con `private.log_stage_change` (definer), porque nadie puede insertar `stage_change` directamente |
 | `set_deleted_by` | `contacts`, `leads` | invoker; pone o limpia `deleted_by` cuando cambia `deleted_at` |
@@ -582,8 +584,9 @@ Se omiten del diagrama las FK `created_by`, `deleted_by`, `invited_by`, `assigne
 ## 6. Datos semilla (`supabase/seed.sql`, solo local y pruebas)
 
 - El plan `free` **no** va en la seed: lo crea una migración (ver §3.2).
-- Usuarios `owner.a@example.com`, `admin.a@example.com`, `member.a@example.com`, `owner.b@example.com` y `outsider@example.com`.
-- Organizaciones "Taller Demo A" y "Taller Demo B", con contactos, oportunidades y tareas de prueba.
+- Usuarios `owner.a@example.com`, `admin.a@example.com`, `member.a@example.com`, `owner.b@example.com` y `outsider@example.com`, con identidad de correo para poder iniciar sesión. Contraseña (solo local): `CierreFlow-Demo-2026`.
+- Organizaciones "Taller Demo A" (con owner, admin y member: llega al límite de 3) y "Taller Demo B", creadas con la RPC `create_organization`, y tareas de prueba. Los contactos y oportunidades de prueba llegan en las sesiones 4 y 5.
+- Las pruebas pgTAP **no** dependen de la seed: crean sus propios usuarios (`test.*@example.com`, UUID `f…`) dentro de una transacción que se deshace.
 
 ## 7. Decisiones del usuario (2026-11-17)
 

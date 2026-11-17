@@ -37,7 +37,7 @@ Todas llevan `set search_path = ''`, nombres totalmente calificados (`public.x`,
 | Función | Por qué necesita `definer` |
 | --- | --- |
 | `private.is_org_member`, `private.has_org_role`, `private.shares_org_with` | Leen `organization_members` desde las políticas. Con `invoker`, la política de `organization_members` se llamaría a sí misma (recursión) y además sería más lenta. Solo devuelven `boolean` sobre el usuario actual. |
-| `private.handle_new_user` (trigger en `auth.users`) | Se ejecuta en el contexto de Supabase Auth, que no tiene privilegios en `public.profiles`. |
+| `private.handle_new_user`, `private.sync_profile_email` (triggers en `auth.users`) | Se ejecutan en el contexto de Supabase Auth, que no tiene privilegios en `public.profiles`. |
 | `private.audit_row_change`, `private.record_usage_event`, `private.log_stage_change` | Escriben en `audit_logs`, `usage_events` y `activities` (tipo `stage_change`). Ningún usuario tiene política de inserción ahí, a propósito: así no pueden falsificar la bitácora. |
 | `private.enforce_plan_limits` | Necesita leer `organization_subscriptions` y `plans`, que un member no puede ver, y contar todas las filas de la organización. |
 | `private.ensure_owner_remains` | Trigger por sentencia que comprueba, al terminar un `update` o `delete` en `organization_members`, que la organización sigue teniendo su owner. Tiene que leer la organización y sus miembros aunque quien ejecuta ya no sea miembro (p. ej. el owner que intenta salirse): con `invoker`, la RLS le ocultaría la organización y el owner podría irse. Solo lanza un error; no devuelve datos. |
@@ -164,7 +164,7 @@ Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_co
   - con llaves asimétricas, valida localmente contra el JWKS (`/auth/v1/.well-known/jwks.json`);
   - con llaves simétricas, consulta al servidor de Auth.
 
-  Así funciona igual en local y en la nube. La configuración de llaves asimétricas en la CLI local solo está documentada en GitHub, no en la documentación oficial. Además se revisan `aud = authenticated` y `exp`. Nunca se confía en `user_metadata`. La alternativa `hono/jwk` queda descartada mientras no se confirme que en local funcionan las llaves asimétricas.
+  Así funciona igual en local y en la nube. **Comprobado en la sesión 2 (2026-11-17):** la CLI local 3.2.0 ya firma los JWT de usuario con llave asimétrica (cabecera `alg` = `ES256`), así que `getClaims` validará contra el JWKS también en local. Además se revisan `aud = authenticated` y `exp`. Nunca se confía en `user_metadata`. La alternativa `hono/jwk` queda descartada mientras no se confirme que en local funcionan las llaves asimétricas.
 - **Autorización:** cuando una ruta recibe `organization_id`, el Worker consulta la membresía con el JWT del usuario (cliente de Supabase con la llave publicable más ese JWT, sujeto a RLS). Solo usa la llave secreta después de haber verificado el rol.
 - **Secretos:** solo como secrets de Cloudflare (`wrangler secret put`), y en local en `.dev.vars`, que está en `.gitignore`. El frontend solo recibe `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
 - **Cabeceras:**
@@ -247,6 +247,8 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 36. Límite de miembros del plan (3, incluido el owner): `create_invitation` falla si miembros + invitaciones vigentes llegan a 3; `accept_invitation` vuelve a validar.
 37. Un usuario no puede ser owner de más de 2 organizaciones: la tercera llamada a `create_organization` falla.
 38. Límite de embudos del plan (1): `admin_a` no puede crear un segundo embudo.
+
+**Dónde están (sesión 2):** `supabase/tests/database/`: `001_meta` (1–5), `010_read_isolation` (7–11), `020_write_isolation` (12–17, 20, 25, 29), `030_members_and_roles` (22–24), `040_invitations` (21, 27, 28, 36), `050_organizations_and_pipelines` (26, 33, 37, 38), `060_tasks` (35, parte de tareas) y `070_audit_and_usage`. La prueba meta 6 está en `tests/config/supabase-config.test.ts` (Vitest). Las pruebas de `contacts`, `leads` y `activities` (9, 15, 18, 19, 30–32, 34 y la parte de notas de 35) llegan con esas tablas.
 
 **Fuera de pgTAP**
 - Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.

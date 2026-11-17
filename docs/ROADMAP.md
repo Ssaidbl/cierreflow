@@ -40,7 +40,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 7. `grep -r "sb_secret_" dist/` no encuentra nada.
 8. Primer commit hecho; `git status` limpio.
 
-## Sesión 2 — Base de datos: núcleo multiempresa
+## Sesión 2 — Base de datos: núcleo multiempresa ✅
 **Backlog**
 - Primero, pruebas pgTAP para:
   - `profiles`, `plans`, `organizations`, `organization_members`, `organization_settings`, `organization_subscriptions`, `organization_invitations`, `pipelines` y `pipeline_stages`;

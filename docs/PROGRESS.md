@@ -99,3 +99,65 @@ Aceptó las 11 recomendaciones de la revisión de pendientes, con dos cambios en
 - Pidió pruebas pgTAP de ambos cambios en la sesión 2 → `tasks` se adelanta a la sesión 2.
 
 Documentos actualizados: `CLAUDE.md` (matriz de roles), `SECURITY.md` (§3, §4 y pruebas 21, 22, 24 y 35–38), `DATABASE.md` (§3.4, §3.5, §3.8, §3.10, §3.12, §4 y §7), `ROADMAP.md` y `ARCHITECTURE.md` §8.
+
+## Sesión 2 — Base de datos: núcleo multiempresa (2026-11-17)
+
+**Estado: ✅ cerrada. 5 de 5 criterios cumplidos.**
+
+**Orden de trabajo:** primero las pruebas pgTAP. Se ejecutaron sin migraciones y fallaron como se esperaba: `schema "private" does not exist`, `function public.create_organization(unknown) does not exist`. Después se escribieron las migraciones.
+
+**Hecho**
+- 8 migraciones (`supabase/migrations/20261117170000…170700`):
+  - base: esquema `private` y revocación de privilegios por defecto;
+  - `profiles` y `plans` (plan `free` con 3 miembros, 500 contactos, 200 oportunidades activas y 1 embudo);
+  - `organizations` y `organization_members`: exactamente un owner (restricción de exclusión y trigger `ensure_owner_remains`) y funciones auxiliares de RLS;
+  - `organization_settings`, `organization_subscriptions` y `organization_invitations`;
+  - `pipelines` y `pipeline_stages`, con su integridad (no se borra el embudo principal, las etapas won/lost ni la última etapa abierta);
+  - `tasks` (adelantada por decisión del usuario);
+  - `audit_logs`, `usage_events` y `enforce_plan_limits` (miembros y embudos);
+  - RPC: `create_organization`, `change_member_role`, `transfer_ownership`, `create_invitation`, `get_invitation` y `accept_invitation`.
+- Cambios de la matriz de roles pedidos por el usuario:
+  - un member solo borra las tareas que creó (política `tasks_delete`);
+  - un admin solo quita members (política `organization_members_delete`).
+- `supabase/seed.sql`: 5 usuarios `@example.com` que pueden iniciar sesión, "Taller Demo A" y "Taller Demo B", y tareas de prueba.
+- `pnpm db:types` genera `src/types/database.ts` (formateado con Prettier; excluido de ESLint por ser generado).
+- La prueba meta 6 (`private` no expuesto, servicios desactivados) está en Vitest: `tests/config/supabase-config.test.ts`.
+
+**Criterios de aceptación (comprobados el 2026-11-17)**
+1. ✅ `pnpm db:reset` aplica las 8 migraciones y `Seeding data from supabase/seed.sql...` sin errores (código 0).
+2. ✅ `pnpm exec supabase test db`: **8 archivos, 268 aserciones, `Result: PASS`**, con y sin la seed cargada.
+   - Por archivo: meta 27, lectura 47, escritura 46, miembros 41, invitaciones 42, organizaciones y embudos 32, tareas 21, auditoría 12.
+   - Incluye las pruebas de los dos cambios del usuario (archivos 030 y 060) y las pruebas 21, 36, 37 y 38.
+   - **Pruebas de mutación:** al relajar a propósito `tasks_delete`, `organization_members_delete` y `organization_invitations_insert`, sus pruebas fallan (después se restauró con `db:reset`).
+3. ✅ Las pruebas meta comprueban:
+   - que las 12 tablas tienen RLS;
+   - que cada tabla tiene exactamente sus políticas (`policies_are`);
+   - que toda operación con privilegio para `authenticated` tiene su política;
+   - que `anon` no tiene ningún privilegio sobre tablas;
+   - que ninguna columna protegida tiene `UPDATE`;
+   - que todas las funciones fijan `search_path = ''`.
+4. ✅ `create_organization` crea 1 organización, 1 owner, 1 configuración, 1 suscripción `free` activa, 1 embudo y 6 etapas, en orden y con su tipo (archivo 050).
+5. ✅ `supabase db lint -s public,private` → `No schema errors found`. `supabase db advisors --level warn --fail-on warn` → `No issues found` (código 0). Con `--level info` solo aparecen 16 avisos `unused_index`, normales en una base sin tráfico.
+
+**Comprobación de punta a punta con la API real** (Auth + PostgREST, llave publicable):
+- `member.a` ve solo "Taller Demo A" y sus 3 tareas;
+- `owner.b` ve solo "Taller Demo B";
+- `outsider` → `[]`;
+- `member.a` en `organization_subscriptions` → `[]`;
+- `anon` en `organizations` → `42501`;
+- `get_invitation` con un token falso → `[]`;
+- llamar al esquema `private` → `PGRST106 Invalid schema`.
+
+**Errores encontrados y resueltos**
+- **Bug de diseño detectado por las pruebas:** borrar una cuenta fallaba. La FK `created_by … on delete set null` chocaba con el trigger de columnas inmutables, y `accepted_by` con `protect_invitation`. Ambos triggers ahora permiten **solo** ese paso a `null` cuando la cuenta ya no existe. Se agregaron pruebas para ambos casos.
+- En un trigger `BEFORE`, la columna generada `email_normalized` llega vacía en `NEW`, así que se excluye al comparar.
+- Pruebas mal escritas, corregidas:
+  - `has_any_column_privilege` no acepta `DELETE`;
+  - faltaba cerrar sesión antes de un `insert` de preparación;
+  - `array_agg(... order by 1)` ordenaba por una constante.
+- Los fixtures chocaban con los usuarios de la seed; ahora tienen UUID y correos propios.
+- Las migraciones se corrigieron en su lugar porque aún no estaban en Git ni aplicadas fuera de la base local de esta sesión.
+
+**Verificación general:** `pnpm typecheck`, `lint`, `test` (12/12), `build`, `format:check` y `test:e2e` (2/2) → código 0; `grep -rE "sb_secret_|service_role" dist/` sin coincidencias.
+
+**Pendiente:** nada de la sesión 2. Siguiente: sesión 3 (autenticación, onboarding y layout).
