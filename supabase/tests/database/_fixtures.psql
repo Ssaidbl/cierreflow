@@ -1,0 +1,81 @@
+-- Escenario común de las pruebas de acceso (docs/SECURITY.md §6).
+-- Se incluye con `\ir _fixtures.psql` dentro de la transacción de cada prueba,
+-- así que todo se deshace con el `rollback` final.
+--
+--   Org A: owner_a, admin_a, member_a
+--   Org B: owner_b
+--   outsider: usuario autenticado sin membresía
+--   anon: sin sesión
+--
+-- Variables de psql disponibles después de incluirlo:
+--   :'owner_a' :'admin_a' :'member_a' :'owner_b' :'outsider'
+--   :'org_a' :'org_b' :'pipeline_a' :'pipeline_b'
+--   :'stage_a_new' :'stage_a_won' :'stage_a_lost' :'stage_b_new'
+
+create extension if not exists pgtap with schema extensions;
+
+\set owner_a  'faaaaaaa-0000-4000-8000-000000000001'
+\set admin_a  'faaaaaaa-0000-4000-8000-000000000002'
+\set member_a 'faaaaaaa-0000-4000-8000-000000000003'
+\set owner_b  'fbbbbbbb-0000-4000-8000-000000000001'
+\set outsider 'fccccccc-0000-4000-8000-000000000001'
+
+-- Cambiar de identidad. `set_config('role', …)` funciona desde cualquier rol
+-- porque la sesión pertenece a `postgres`.
+create function pg_temp.login_as(p_user uuid) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_user, 'role', 'authenticated', 'aud', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+end $$;
+
+create function pg_temp.login_anon() returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  perform set_config('role', 'anon', true);
+end $$;
+
+create function pg_temp.logout() returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('role', 'postgres', true);
+end $$;
+
+grant execute on function pg_temp.login_as(uuid), pg_temp.login_anon(), pg_temp.logout()
+  to anon, authenticated;
+
+-- Usuarios (el trigger handle_new_user crea sus perfiles).
+insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select u.id::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+       u.email, now(), '{"provider":"email","providers":["email"]}', json_build_object('full_name', u.name),
+       now(), now()
+from (values
+  (:'owner_a',  'test.owner.a@example.com',  'Owner A'),
+  (:'admin_a',  'test.admin.a@example.com',  'Admin A'),
+  (:'member_a', 'test.member.a@example.com', 'Member A'),
+  (:'owner_b',  'test.owner.b@example.com',  'Owner B'),
+  (:'outsider', 'test.outsider@example.com', 'Outsider')
+) as u(id, email, name);
+
+-- Organizaciones creadas con la RPC real, como lo haría cada owner.
+select pg_temp.login_as(:'owner_a');
+select public.create_organization('Org A') as org_a \gset
+select pg_temp.login_as(:'owner_b');
+select public.create_organization('Org B') as org_b \gset
+select pg_temp.logout();
+
+-- Equipo de la Org A (en la app esto ocurre con accept_invitation).
+insert into public.organization_members (organization_id, user_id, role, invited_by) values
+  (:'org_a', :'admin_a', 'admin', :'owner_a'),
+  (:'org_a', :'member_a', 'member', :'owner_a');
+
+select id as pipeline_a from public.pipelines where organization_id = :'org_a' \gset
+select id as pipeline_b from public.pipelines where organization_id = :'org_b' \gset
+select id as stage_a_new from public.pipeline_stages where pipeline_id = :'pipeline_a' and position = 0 \gset
+select id as stage_a_won from public.pipeline_stages where pipeline_id = :'pipeline_a' and stage_type = 'won' \gset
+select id as stage_a_lost from public.pipeline_stages where pipeline_id = :'pipeline_a' and stage_type = 'lost' \gset
+select id as stage_b_new from public.pipeline_stages where pipeline_id = :'pipeline_b' and position = 0 \gset
