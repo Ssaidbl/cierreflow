@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cierreflow",
+  "main": "worker/index.ts",
+  // No debe ser posterior a la fecha que soporta el workerd instalado.
+  "compatibility_date": "2026-11-16",
+  "assets": {
+    // Las rutas de la SPA (p. ej. /app/:orgId) devuelven index.html.
+    "not_found_handling": "single-page-application",
+    // Solo /api/* ejecuta el Worker; los estáticos se sirven sin invocarlo.
+    "run_worker_first": ["/api/*"],
+    "binding": "ASSETS",
+  },
+}

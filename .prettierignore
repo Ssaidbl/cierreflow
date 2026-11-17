@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+dist
+coverage
+playwright-report
+test-results
+.wrangler
+worker-configuration.d.ts
+supabase/.temp
+
+# Documentos escritos a mano: no se reformatean.
+CLAUDE.md
+docs/
