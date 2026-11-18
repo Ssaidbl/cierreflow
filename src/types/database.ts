@@ -1212,6 +1212,48 @@ export type Database = {
         }
         Returns: string
       }
+      dashboard_pipeline_value: {
+        Args: { p_organization_id: string }
+        Returns: {
+          lead_count: number
+          stage_id: string
+          stage_name: string
+          stage_position: number
+          total_value: number
+        }[]
+      }
+      dashboard_recent_activity: {
+        Args: { p_limit?: number; p_organization_id: string }
+        Returns: {
+          author_name: string
+          body: string
+          contact_id: string
+          contact_name: string
+          id: string
+          lead_id: string
+          lead_title: string
+          metadata: Json
+          occurred_at: string
+          type: string
+        }[]
+      }
+      dashboard_summary: {
+        Args: { p_now?: string; p_organization_id: string; p_period?: string }
+        Returns: {
+          active_leads: number
+          close_rate: number
+          has_won: boolean
+          lost_count: number
+          overdue_tasks: number
+          pending_leads: number
+          period_end: string
+          period_start: string
+          sales_amount: number
+          sales_count: number
+          total_contacts: number
+          total_leads: number
+        }[]
+      }
       get_invitation: {
         Args: { p_token: string }
         Returns: {

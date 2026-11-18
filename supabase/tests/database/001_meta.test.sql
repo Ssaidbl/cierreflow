@@ -135,8 +135,9 @@ select is(
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
   array['accept_invitation', 'add_pipeline_stage', 'change_member_role', 'create_invitation',
-        'create_organization', 'create_task', 'get_invitation', 'reorder_pipeline_stages',
-        'transfer_ownership', 'update_task'],
+        'create_organization', 'create_task', 'dashboard_pipeline_value', 'dashboard_recent_activity',
+        'dashboard_summary', 'get_invitation', 'reorder_pipeline_stages', 'transfer_ownership',
+        'update_task'],
   'authenticated solo ejecuta las RPC documentadas');
 
 -- En private, authenticated solo ejecuta las funciones auxiliares de RLS; anon no tiene acceso.
