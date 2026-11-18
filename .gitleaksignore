@@ -1,0 +1,12 @@
+# Hallazgos HISTÓRICOS revisados a mano (2026-11-18). Cada línea ignora un único hallazgo: ese commit, ese
+# archivo, esa regla y esa línea. No permite el mismo valor en ningún otro lugar ni en commits nuevos. No se
+# pueden quitar del historial porque ya se publicaron y el proyecto no reescribe la historia (sin push --force).
+#
+# Contraseñas de cuentas desechables que las E2E crean en la base LOCAL y borran al terminar (no son secretos).
+d2aaedd528779c1280f1ebc7cd088f87a9aa408d:tests/e2e/security-review.spec.ts:generic-api-key:312
+d2aaedd528779c1280f1ebc7cd088f87a9aa408d:tests/e2e/security-review.spec.ts:generic-api-key:321
+d2aaedd528779c1280f1ebc7cd088f87a9aa408d:tests/e2e/security-review.spec.ts:generic-api-key:327
+6ee5c66a6039c0e4e38a1bd3dd876a74a70a3678:tests/e2e/security-review.spec.ts:generic-api-key:271
+# Llave INVENTADA (con formato real, no sirve para nada) que sustituyó a la local por defecto en una
+# prueba; desde el commit siguiente se arma en tiempo de ejecución.
+b45ed13e588b4d96e34ece3751dc6e7ef78cf4de:tests/integration/worker/log.test.ts:supabase-secret-key:19

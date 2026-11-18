@@ -46,7 +46,7 @@ pnpm build
 pnpm test:e2e        # Playwright contra el build de producción (máximo 2 navegadores)
 ```
 
-Además: `pnpm format:check`, `pnpm check:secrets` (sin llaves en el build) y `pnpm db:reset` para volver a la seed. GitHub Actions corre la misma suite en cada push a `main` (`.github/workflows/pruebas.yml`).
+Además: `pnpm format:check`, `pnpm check:secrets` (sin llaves en el build), `pnpm check:repo-secrets` (gitleaks sobre todo el historial de Git; córrelo antes de cada push) y `pnpm db:reset` para volver a la seed. GitHub Actions corre la misma suite en cada push a `main` (`.github/workflows/pruebas.yml`) y el escaneo de secretos en cada push a cualquier rama (`.github/workflows/secretos.yml`).
 
 ## Estructura
 

@@ -300,6 +300,12 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 - Contrato de cobro: `tests/integration/worker/payments.test.ts` (un plan solo se activa si el webhook y la consulta al proveedor coinciden con lo esperado).
 - Envíos repetidos: `tests/integration/db/idempotent-creates.test.ts` (la misma petición en paralelo o repetida crea un solo registro) y `tests/e2e/double-submit.spec.ts` (doble clic, envíos simultáneos del formulario y la petición duplicada en la red, en los cinco formularios de creación).
 - Prueba de build: `pnpm check:secrets` (sesión 3) revisa `dist/client` buscando llaves secretas reales, JWT y los valores de `.dev.vars`. Se comprobó que detecta una llave plantada a propósito (código 1).
+- **Secretos en todo el repositorio (2026-11-18):** `pnpm check:repo-secrets` corre gitleaks 8.30.1 (MIT, binario verificado por SHA-256, sin instalación global) sobre **todo el historial de Git** con las reglas de gitleaks más dos de Supabase (`sb_secret_…` y cadenas de Postgres con contraseña), en `.gitleaks.toml`. GitHub Actions lo corre en cada push y PR de cualquier rama (`secretos.yml`), sin excluir documentación.
+  - **Única excepción:** las 3 llaves locales por defecto de la CLI de Supabase (secret, publicable y la cadena `postgres:postgres@127.0.0.1:54322`), comparadas por valor exacto.
+  - `.gitleaksignore`: 5 hallazgos **históricos** revisados a mano (contraseñas de cuentas desechables de las E2E y la llave inventada de `b45ed13`); cada línea ignora solo ese commit, archivo, regla y línea.
+  - **Autodiagnóstico en cada corrida:** genera en una carpeta temporal llaves inventadas con formato real (Supabase, GitHub, Stripe y una que difiere en un carácter de la local permitida) y exige que gitleaks las detecte todas y que deje pasar solo las locales. Si no, falla: el escaneo no puede pasar en verde por estar roto.
+  - Comprobado: un commit con una `sb_secret_` inventada en un clon desechable → "leaks found: 1", código 1; el repositorio actual → sin hallazgos.
+  - En las pruebas, cualquier llave de ejemplo se arma en tiempo de ejecución, nunca escrita.
 - E2E (Playwright): un usuario de la Org A que abre `/app/<orgB>/contacts` ve "No tienes acceso" y no ve ningún dato.
 
 ## 7. Riesgos conocidos y mitigación
@@ -309,7 +315,7 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 | Tabla nueva sin RLS o expuesta por los privilegios por defecto | `alter default privileges ... revoke`, más las pruebas meta 1 a 4, más los avisos del Security Advisor de Supabase en la revisión. |
 | `security definer` con `search_path` manipulable | `set search_path = ''`, nombres calificados, prueba meta 5 y justificación obligatoria en §3. |
 | Recursión o lentitud de la RLS | Funciones auxiliares `definer` y `stable`; `(select auth.uid())`; índices con `organization_id` como primer campo; revisar `explain analyze` con datos de volumen en la sesión 9. |
-| Fuga de la llave secreta | Solo en secrets del Worker; `.dev.vars` en `.gitignore`; `vite.config.ts` falla si una `VITE_*` contiene `sb_secret_`; `pnpm check:secrets` sobre el build; antes de cada commit, `git diff --cached` revisado contra patrones `sb_secret_`. |
+| Fuga de la llave secreta | Solo en secrets del Worker; `.dev.vars` en `.gitignore`; `vite.config.ts` falla si una `VITE_*` contiene `sb_secret_`; `pnpm check:secrets` sobre el build; `pnpm check:repo-secrets` (gitleaks) sobre todo el historial, también en GitHub Actions en cada push. |
 | Enumerar cuentas desde el frontend (sesión 3) | Registro y recuperación muestran el mismo mensaje exista o no la cuenta ("Revisa tu correo", "Si hay una cuenta con ese correo…"). Login: "El correo o la contraseña no son correctos." |
 | Redirección abierta con `?next=` (sesión 3) | `safeNextPath` solo acepta rutas que empiezan con `/` (no `//`, `/\` ni caracteres de control). Pruebas unitarias en `tests/unit/safe-redirect.test.ts` y E2E con 18 variantes en un navegador real (`tests/e2e/security-review.spec.ts`). |
 | Mensajes técnicos al usuario (sesión 3) | `toUserMessage` traduce los códigos de Auth y de Postgres. Solo los errores `P0001`/`22023` de nuestras funciones SQL muestran su texto, que ya está en español; un `42501` de RLS nunca muestra el texto en inglés. |

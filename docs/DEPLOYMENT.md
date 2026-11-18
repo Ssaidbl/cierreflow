@@ -144,7 +144,7 @@ Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan grat
 ## 6. Secretos
 
 - **Hoy no hay ningún secret en el Worker**: no usa la llave secreta de Supabase. Cuando una ruta la necesite: `pnpm exec wrangler secret put SUPABASE_SECRET_KEY`, pegando el valor en la terminal del usuario, nunca en el chat. Nunca en `VITE_*`, en `wrangler.jsonc` ni en Git.
-- Antes de cada despliegue: `pnpm build` (con las variables de producción) y `pnpm check:secrets`. Antes de cada commit se revisa `git diff --cached` contra `sb_secret_` y `service_role`.
+- Antes de cada despliegue: `pnpm build` (con las variables de producción) y `pnpm check:secrets`. Antes de cada push: `pnpm check:repo-secrets` (gitleaks sobre todo el historial; GitHub Actions lo repite en cada push con `.github/workflows/secretos.yml`).
 - La sesión de las CLIs (`supabase login`, `wrangler login`) vive en la máquina del usuario (`~/.config/.wrangler/`, llavero del sistema) y no en el repo.
 
 ## 7. Advisors de seguridad en la nube

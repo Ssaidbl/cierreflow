@@ -29,6 +29,7 @@
     "test:coverage": "vitest run --project unit --coverage",
     "check:secrets": "node scripts/check-bundle-secrets.mjs",
     "check:prod-auth": "node scripts/check-production-auth.mjs",
+    "check:repo-secrets": "node scripts/check-repo-secrets.mjs",
     "pixelate": "node scripts/pixelate-landscapes.mjs",
     "backup:keygen": "node scripts/backup-keys.mjs keygen",
     "backup:decrypt": "node scripts/backup-keys.mjs decrypt",

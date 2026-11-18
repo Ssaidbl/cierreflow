@@ -1,0 +1,35 @@
+# Escaneo de secretos de todo el repositorio (scripts/check-repo-secrets.mjs, .github/workflows/secretos.yml).
+# Reglas: todas las de gitleaks más las de Supabase de abajo.
+
+title = "CierreFlow"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Llave secreta de Supabase (sb_secret_…): da acceso total a la base, sin RLS"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "supabase-db-url"
+description = "Cadena de conexión de Postgres con contraseña (p. ej. SUPABASE_DB_URL de los respaldos)"
+# La contraseña no puede ser un marcador ([YOUR-PASSWORD], <contraseña>); el final excluye ` y ) de Markdown.
+regex = '''postgres(?:ql)?://[^:\s'"`]+:[^@\s'"`\[\]<>]{8,}@[^\s'"`)]+'''
+keywords = ["postgres://", "postgresql://"]
+
+# ÚNICA excepción: las llaves LOCALES por defecto de la CLI de Supabase. Vienen escritas dentro del binario de
+# la CLI (comprobado en @supabase/cli-linux-x64 3.2.0), son iguales en cualquier instalación local y solo
+# sirven contra la base de 127.0.0.1. Una de ellas quedó en el historial (commit eb75cd9). Cualquier otra
+# llave, aunque sea "de prueba", hace fallar el escaneo: en las pruebas se arman en tiempo de ejecución.
+[[allowlists]]
+description = "Llaves locales por defecto de la CLI de Supabase"
+# Se compara el valor del secreto (no la línea): sirve igual para las reglas de gitleaks que incluyen el nombre
+# de la variable en la coincidencia.
+regexTarget = "secret"
+regexes = [
+  '''^sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz$''',
+  '''^sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH$''',
+  '''^postgres(?:ql)?://postgres:postgres@127\.0\.0\.1:54322/postgres$''',
+]
