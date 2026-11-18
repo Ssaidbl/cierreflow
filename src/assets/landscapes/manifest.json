@@ -1,0 +1,114 @@
+{
+  "login": {
+    "grid": [
+      320,
+      180
+    ],
+    "scale": 6,
+    "width": 1920,
+    "height": 1080,
+    "bytes": 18474,
+    "colors": 32,
+    "focus": [
+      62,
+      55
+    ],
+    "transparent": false
+  },
+  "onboarding": {
+    "grid": [
+      320,
+      180
+    ],
+    "scale": 6,
+    "width": 1920,
+    "height": 1080,
+    "bytes": 20444,
+    "colors": 32,
+    "focus": [
+      55,
+      60
+    ],
+    "transparent": false
+  },
+  "inicio": {
+    "grid": [
+      420,
+      55
+    ],
+    "scale": 4,
+    "width": 1680,
+    "height": 220,
+    "bytes": 9776,
+    "colors": 32,
+    "focus": [
+      50,
+      70
+    ],
+    "transparent": false
+  },
+  "vacio-clientes": {
+    "grid": [
+      110,
+      98
+    ],
+    "scale": 4,
+    "width": 440,
+    "height": 392,
+    "bytes": 4120,
+    "colors": 29,
+    "focus": [
+      50,
+      50
+    ],
+    "transparent": true
+  },
+  "vacio-oportunidades": {
+    "grid": [
+      70,
+      100
+    ],
+    "scale": 4,
+    "width": 280,
+    "height": 400,
+    "bytes": 2298,
+    "colors": 29,
+    "focus": [
+      50,
+      50
+    ],
+    "transparent": true
+  },
+  "vacio-tareas": {
+    "grid": [
+      112,
+      79
+    ],
+    "scale": 4,
+    "width": 448,
+    "height": 316,
+    "bytes": 3126,
+    "colors": 28,
+    "focus": [
+      50,
+      50
+    ],
+    "transparent": true
+  },
+  "sin-acceso": {
+    "grid": [
+      160,
+      160
+    ],
+    "scale": 4,
+    "width": 640,
+    "height": 640,
+    "bytes": 7868,
+    "colors": 26,
+    "focus": [
+      50,
+      60
+    ],
+    "transparent": false
+  }
+}

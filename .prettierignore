@@ -10,3 +10,6 @@ supabase/.temp
 # Documentos escritos a mano: no se reformatean.
 CLAUDE.md
 docs/
+
+# Generados por `pnpm pixelate`.
+src/assets/landscapes/*.json
