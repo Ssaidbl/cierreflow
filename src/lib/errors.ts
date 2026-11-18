@@ -28,6 +28,7 @@ const AUTH_MESSAGES: Record<string, string> = {
   session_expired: 'Tu sesión terminó. Inicia sesión de nuevo.',
   refresh_token_not_found: 'Tu sesión terminó. Inicia sesión de nuevo.',
   reauthentication_needed: 'Por seguridad, vuelve a iniciar sesión e intenta de nuevo.',
+  reauthentication_not_valid: 'El código no es correcto o ya venció. Revisa tu correo o pide otro.',
 }
 
 // Errores de Postgres/PostgREST.

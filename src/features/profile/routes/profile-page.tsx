@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/shared/error-state'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -16,8 +17,13 @@ import { resetPasswordSchema, type ResetPasswordValues } from '@/features/auth/s
 import { useAuth } from '@/features/auth/use-auth'
 import { updateProfileName } from '@/features/profile/api'
 import { profileQueryKey, useProfile } from '@/features/profile/hooks'
-import { profileSchema, type ProfileValues } from '@/features/profile/schemas'
-import { toUserMessage } from '@/lib/errors'
+import {
+  profileSchema,
+  verificationCodeSchema,
+  type ProfileValues,
+  type VerificationCodeValues,
+} from '@/features/profile/schemas'
+import { errorCode, toUserMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 
 function NameForm({
@@ -80,23 +86,124 @@ function NameForm({
   )
 }
 
-function PasswordForm() {
+/**
+ * Cambio de contraseña. Con una sesión de más de 24 h, Supabase pide confirmar con un código que envía
+ * por correo (secure_password_change): el formulario lo pide en un segundo paso y reintenta con ese código.
+ */
+function PasswordForm({ email }: { email: string }) {
   const [formError, setFormError] = useState<string | null>(null)
+  const [pendingPassword, setPendingPassword] = useState<string | null>(null)
+  const [isResending, setIsResending] = useState(false)
   const form = useForm<ResetPasswordValues>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { password: '', confirmPassword: '' },
     mode: 'onTouched',
   })
+  const codeForm = useForm<VerificationCodeValues>({
+    resolver: zodResolver(verificationCodeSchema),
+    defaultValues: { code: '' },
+    mode: 'onTouched',
+  })
+
+  function finish() {
+    form.reset()
+    codeForm.reset()
+    setPendingPassword(null)
+    toast.success('Tu contraseña se actualizó. Te avisamos por correo.')
+  }
+
+  async function sendCode(): Promise<boolean> {
+    const { error } = await supabase.auth.reauthenticate()
+    if (error) {
+      setFormError(toUserMessage(error))
+      return false
+    }
+    return true
+  }
 
   async function onSubmit(values: ResetPasswordValues) {
     setFormError(null)
     const { error } = await supabase.auth.updateUser({ password: values.password })
+    if (!error) {
+      finish()
+      return
+    }
+    if (errorCode(error) !== 'reauthentication_needed') {
+      setFormError(toUserMessage(error))
+      return
+    }
+    if (await sendCode()) setPendingPassword(values.password)
+  }
+
+  async function onSubmitCode(values: VerificationCodeValues) {
+    if (!pendingPassword) return
+    setFormError(null)
+    const { error } = await supabase.auth.updateUser({
+      password: pendingPassword,
+      nonce: values.code,
+    })
     if (error) {
       setFormError(toUserMessage(error))
       return
     }
-    form.reset()
-    toast.success('Tu contraseña se actualizó.')
+    finish()
+  }
+
+  async function resendCode() {
+    setFormError(null)
+    setIsResending(true)
+    if (await sendCode()) toast.success('Te enviamos un código nuevo.')
+    setIsResending(false)
+  }
+
+  function cancel() {
+    setFormError(null)
+    setPendingPassword(null)
+    codeForm.reset()
+  }
+
+  if (pendingPassword) {
+    return (
+      <form noValidate onSubmit={(event) => void codeForm.handleSubmit(onSubmitCode)(event)}>
+        <FieldGroup>
+          <FormAlert message={formError} />
+          <p className="text-sm" role="status">
+            Por seguridad, confirma que eres tú: te enviamos un código de 6 dígitos a{' '}
+            <span className="font-medium">{email}</span>.
+          </p>
+          <TextField
+            control={codeForm.control}
+            name="code"
+            label="Código de verificación"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            autoFocus
+            description="Vence en 1 hora."
+          />
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton
+              isLoading={codeForm.formState.isSubmitting}
+              loadingText="Confirmando…"
+              className="w-fit"
+            >
+              Confirmar cambio
+            </SubmitButton>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isResending}
+              onClick={() => void resendCode()}
+            >
+              {isResending ? 'Enviando…' : 'Enviar otro código'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={cancel}>
+              Cancelar
+            </Button>
+          </div>
+        </FieldGroup>
+      </form>
+    )
   }
 
   return (
@@ -175,7 +282,7 @@ export function ProfilePage() {
           <CardDescription>Elige una contraseña que no uses en otros sitios.</CardDescription>
         </CardHeader>
         <CardContent>
-          <PasswordForm />
+          <PasswordForm email={profile.data?.email ?? user?.email ?? ''} />
         </CardContent>
       </Card>
     </div>

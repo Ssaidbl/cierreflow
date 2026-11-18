@@ -16,6 +16,13 @@ describe('toUserMessage', () => {
       'La contraseña es muy débil: usa al menos 8 caracteres, con letras y números.',
     )
   })
+  it('explica el código de reautenticación inválido', () => {
+    expect(
+      toUserMessage(
+        new AuthApiError('Nonce has expired or is invalid', 422, 'reauthentication_not_valid'),
+      ),
+    ).toBe('El código no es correcto o ya venció. Revisa tu correo o pide otro.')
+  })
   it('reconoce el enlace abierto en otro navegador', () => {
     expect(toUserMessage(new AuthPKCECodeVerifierMissingError())).toBe(
       'Abre el enlace en el mismo navegador donde lo pediste.',

@@ -238,7 +238,9 @@ double_confirm_changes = true
 # CierreFlow: confirmación de correo obligatoria (SECURITY.md §7).
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+# CierreFlow: activado (revisión de seguridad, 2026-11-17). GoTrue exige un código por correo si la sesión
+# tiene más de 24 h; con una sesión más reciente no lo pide (SECURITY.md §7).
+secure_password_change = true
 # If enabled, users will need to provide their current password to change their password, unless
 # they signed in with a one-time password, magic link, or recovery link.
 # require_current_password = true
@@ -273,11 +275,16 @@ content_path = "./supabase/templates/recovery.html"
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
-# Uncomment to customize notification email template
-# [auth.email.notification.password_changed]
-# enabled = true
-# subject = "Your password has been changed"
-# content_path = "./supabase/templates/password_changed_notification.html"
+# Código para confirmar un cambio de contraseña con una sesión de más de 24 h (secure_password_change).
+[auth.email.template.reauthentication]
+subject = "Tu código de verificación de CierreFlow"
+content_path = "./supabase/templates/reauthentication.html"
+
+# Aviso al dueño de la cuenta cada vez que su contraseña cambia (revisión de seguridad, 2026-11-17).
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Tu contraseña de CierreFlow cambió"
+content_path = "./supabase/templates/password_changed_notification.html"
 
 [auth.sms]
 # Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.

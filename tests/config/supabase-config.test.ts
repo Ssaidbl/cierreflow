@@ -29,6 +29,14 @@ describe('supabase/config.toml', () => {
     expect(setting('api', 'auto_expose_new_tables')).toBe('false')
   })
 
+  it('pide reautenticación para cambiar la contraseña con una sesión vieja', () => {
+    expect(setting('auth.email', 'secure_password_change')).toBe('true')
+  })
+
+  it('avisa por correo cuando cambia la contraseña', () => {
+    expect(setting('auth.email.notification.password_changed', 'enabled')).toBe('true')
+  })
+
   it.each(['realtime', 'storage', 'storage.image_transformation', 'edge_runtime', 'analytics'])(
     'mantiene desactivado [%s]',
     (name) => {
