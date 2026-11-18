@@ -10,6 +10,7 @@ import { router } from '@/app/router'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/features/auth/auth-provider'
+import { httpsRedirectTarget } from '@/lib/https'
 import { queryClient } from '@/lib/query-client'
 import '@/index.css'
 
@@ -18,15 +19,25 @@ if (!rootElement) {
   throw new Error('No se encontró el elemento #root')
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-          <Toaster richColors closeButton position="top-center" />
-        </TooltipProvider>
-      </AuthProvider>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+const httpsTarget = httpsRedirectTarget(window.location)
+if (httpsTarget) {
+  // Antes de pintar: así nadie inicia sesión en http:// (otro origen, con su propio almacenamiento).
+  window.location.replace(httpsTarget)
+} else {
+  render(rootElement)
+}
+
+function render(element: HTMLElement) {
+  createRoot(element).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <TooltipProvider>
+            <RouterProvider router={router} />
+            <Toaster richColors closeButton position="top-center" />
+          </TooltipProvider>
+        </AuthProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+}
