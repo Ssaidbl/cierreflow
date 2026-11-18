@@ -93,3 +93,21 @@ export function defaultFollowUpInputValue(
   const target = new Date(Date.UTC(today.year, today.month - 1, today.day + days))
   return `${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(target.getUTCDate())}T10:00`
 }
+
+/** "2026-11-17": el día calendario de un instante en la zona del negocio. */
+export function dayKeyInZone(date: Date, timeZone = APP_TIME_ZONE): string {
+  const p = partsIn(date, timeZone)
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`
+}
+
+/** Inicio (00:00, hora del negocio) del día que está `days` días después del día de `date`. */
+export function startOfDayInZone(date: Date, days = 0, timeZone = APP_TIME_ZONE): Date {
+  const p = partsIn(date, timeZone)
+  const target = new Date(Date.UTC(p.year, p.month - 1, p.day + days))
+  const value = `${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(target.getUTCDate())}T00:00`
+  // Si la medianoche no existiera en la zona (cambio de horario a las 00:00), se usa la 01:00.
+  return (
+    fromDateTimeInputValue(value, timeZone) ??
+    (fromDateTimeInputValue(value.replace('T00:00', 'T01:00'), timeZone) as Date)
+  )
+}

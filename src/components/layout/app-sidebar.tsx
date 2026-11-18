@@ -1,4 +1,5 @@
 import {
+  BellRingIcon,
   BriefcaseIcon,
   ContactIcon,
   HouseIcon,
@@ -20,16 +21,20 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { totalPending } from '@/features/follow-ups/channels'
+import { useFollowUpSummary } from '@/features/follow-ups/hooks'
 import type { MyOrganization } from '@/features/organizations/api'
+
+const count = new Intl.NumberFormat('es-MX')
 
 // Módulos que llegan en las próximas sesiones: se muestran como "Próximamente", sin enlace.
 const UPCOMING = [
-  { label: 'Tareas', icon: ListTodoIcon },
   { label: 'Equipo', icon: UsersIcon },
   { label: 'Configuración', icon: SettingsIcon },
 ] as const
@@ -45,6 +50,11 @@ export function AppSidebar({
   const isHome = useMatch({ path: '/app/:orgId', end: true }) !== null
   const isContacts = useMatch({ path: '/app/:orgId/contactos', end: false }) !== null
   const isLeads = useMatch({ path: '/app/:orgId/oportunidades', end: false }) !== null
+  const isFollowUps = useMatch({ path: '/app/:orgId/seguimientos', end: false }) !== null
+  const isTasks = useMatch({ path: '/app/:orgId/tareas', end: false }) !== null
+  // Contador de seguimientos pendientes: tareas vencidas + oportunidades activas sin seguimiento al día.
+  const followUps = useFollowUpSummary(organization.id)
+  const pending = followUps.data ? totalPending(followUps.data) : 0
 
   return (
     <Sidebar collapsible="icon" aria-label="Menú principal">
@@ -89,6 +99,52 @@ export function AppSidebar({
                   >
                     <BriefcaseIcon aria-hidden="true" />
                     <span>Oportunidades</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={isFollowUps}
+                  tooltip={
+                    pending > 0
+                      ? `Seguimientos pendientes: ${count.format(pending)}`
+                      : 'Seguimientos'
+                  }
+                >
+                  <Link
+                    to={`/app/${organization.id}/seguimientos`}
+                    aria-current={isFollowUps ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <BellRingIcon aria-hidden="true" />
+                    <span>Seguimientos</span>
+                    {pending > 0 && (
+                      <span className="sr-only">
+                        {`(${count.format(pending)} ${pending === 1 ? 'pendiente' : 'pendientes'})`}
+                      </span>
+                    )}
+                  </Link>
+                </SidebarMenuButton>
+                {pending > 0 && (
+                  <SidebarMenuBadge
+                    aria-hidden="true"
+                    data-testid="follow-ups-count"
+                    className="rounded-full bg-destructive/10 text-destructive"
+                  >
+                    {pending > 99 ? '99+' : count.format(pending)}
+                  </SidebarMenuBadge>
+                )}
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isTasks} tooltip="Tareas">
+                  <Link
+                    to={`/app/${organization.id}/tareas`}
+                    aria-current={isTasks ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <ListTodoIcon aria-hidden="true" />
+                    <span>Tareas</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

@@ -25,6 +25,7 @@ import { useContactLeads } from '@/features/leads/hooks'
 import { isActiveLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
+import { TargetTasks } from '@/features/tasks/components/target-tasks'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
 
@@ -211,7 +212,13 @@ export function ContactDetailPage() {
             canCreate={!inTrash}
           />
         </div>
-        <div className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+          <TargetTasks
+            organizationId={organization.id}
+            target={{ kind: 'contact', id: data.id }}
+            targetLabel={`Contacto: ${data.display_name}`}
+            isActive={!inTrash}
+          />
           <ActivityTimeline
             subject={{
               organizationId: organization.id,

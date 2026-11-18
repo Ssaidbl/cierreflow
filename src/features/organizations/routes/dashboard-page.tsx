@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { Badge } from '@/components/ui/badge'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { FollowUpsAlert } from '@/features/follow-ups/components/follow-ups-alert'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useProfile } from '@/features/profile/hooks'
 
@@ -38,6 +39,7 @@ export function DashboardPage() {
           <span className="font-medium text-foreground">{organization.name}</span>.
         </p>
       </div>
+      <FollowUpsAlert organizationId={organization.id} />
       <section aria-labelledby="dashboard-upcoming" className="space-y-3">
         <h2 id="dashboard-upcoming" className="text-sm font-medium text-muted-foreground">
           Tu resumen

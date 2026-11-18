@@ -144,6 +144,19 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: 'tareas',
+                lazy: async () => ({
+                  Component: (await import('@/features/tasks/routes/tasks-page')).TasksPage,
+                }),
+              },
+              {
+                path: 'seguimientos',
+                lazy: async () => ({
+                  Component: (await import('@/features/follow-ups/routes/follow-ups-page'))
+                    .FollowUpsPage,
+                }),
+              },
+              {
                 path: 'perfil',
                 lazy: async () => ({
                   Component: (await import('@/features/profile/routes/profile-page')).ProfilePage,

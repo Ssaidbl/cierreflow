@@ -12,6 +12,7 @@ import {
   type OrganizationOutletContext,
 } from '@/features/organizations/hooks'
 import { NoAccessPage } from '@/features/organizations/routes/no-access-page'
+import { FollowUpNotifier } from '@/features/follow-ups/components/follow-up-notifier'
 import { writeLocal } from '@/lib/storage'
 
 function AppShellSkeleton() {
@@ -66,6 +67,7 @@ export function OrganizationLayout() {
         <div className="flex-1 p-4 md:p-8">
           <Outlet context={context} />
         </div>
+        <FollowUpNotifier organizationId={organization.id} />
       </SidebarInset>
     </SidebarProvider>
   )

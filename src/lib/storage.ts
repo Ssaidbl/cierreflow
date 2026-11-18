@@ -15,3 +15,20 @@ export function writeLocal(key: string, value: string): void {
     // Sin almacenamiento: se ignora.
   }
 }
+
+// sessionStorage: dura lo que la pestaña. Mismas precauciones que localStorage.
+export function readSession(key: string): string | null {
+  try {
+    return window.sessionStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+export function writeSession(key: string, value: string): void {
+  try {
+    window.sessionStorage.setItem(key, value)
+  } catch {
+    // Sin almacenamiento: se ignora.
+  }
+}

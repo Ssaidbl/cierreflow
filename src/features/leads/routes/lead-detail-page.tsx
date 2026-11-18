@@ -26,6 +26,7 @@ import { useDeleteLead, useRestoreLead } from '@/features/leads/mutations'
 import { isPendingLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
+import { TargetTasks } from '@/features/tasks/components/target-tasks'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -217,7 +218,13 @@ export function LeadDetailPage() {
             </dl>
           </CardContent>
         </Card>
-        <div className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+          <TargetTasks
+            organizationId={organization.id}
+            target={{ kind: 'lead', id: data.id }}
+            targetLabel={`Oportunidad: ${data.title}`}
+            isActive={!inTrash}
+          />
           <ActivityTimeline
             subject={{
               organizationId: organization.id,
