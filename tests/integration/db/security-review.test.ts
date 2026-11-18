@@ -255,6 +255,48 @@ describe('Bitácora y roles dentro de A', () => {
   })
 })
 
+describe('Invitaciones: límite de usuarios bajo concurrencia', () => {
+  it('8 invitaciones simultáneas a la Org B (1 miembro, plan de 3) crean exactamente 2', async () => {
+    const run = `${Date.now()}${Math.floor(Math.random() * 1000)}`
+    const used = () =>
+      Number(
+        localSql(`select (select count(*) from public.organization_members where organization_id = '${A.orgB}')
+                       + (select count(*) from public.organization_invitations where organization_id = '${A.orgB}'
+                          and accepted_at is null and revoked_at is null and expires_at > now())`),
+      )
+    expect(used(), 'la seed debe dejar a la Org B con 1 de 3 lugares').toBe(1)
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, index) =>
+        ownerB.rpc('create_invitation', {
+          p_organization_id: A.orgB,
+          p_email: `concurrente.${run}.${index}@example.com`,
+          p_role: 'member',
+        }),
+      ),
+    )
+    try {
+      const created = results.filter((result) => !result.error)
+      const rejected = results.filter((result) => result.error)
+      expect(created).toHaveLength(2)
+      for (const result of rejected) {
+        expect(result.error?.message).toBe(
+          'Tu plan permite hasta 3 miembros, contando las invitaciones pendientes.',
+        )
+      }
+      expect(used()).toBe(3)
+    } finally {
+      // Deja la Org B como estaba (las cancela su owner, como en la interfaz).
+      await ownerB
+        .from('organization_invitations')
+        .update({ revoked_at: new Date().toISOString() })
+        .eq('organization_id', A.orgB)
+        .like('email', `concurrente.${run}.%`)
+    }
+    expect(used()).toBe(1)
+  })
+})
+
 describe('Datos personales en logs', () => {
   // S9-4: findDuplicates manda el correo y el teléfono del contacto en la URL (GET con filtros de PostgREST).
   // El gateway de la API (Kong en local; los "API logs" del proyecto en Supabase Cloud) guarda la URL completa.
