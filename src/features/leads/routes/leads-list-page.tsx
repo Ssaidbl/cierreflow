@@ -236,7 +236,7 @@ export function LeadsListPage() {
             icon={BriefcaseIcon}
             scene="vacio-oportunidades"
             title="Todavía no tienes oportunidades"
-            description="Registra cada cliente que pide una cotización o muestra interés, y dale seguimiento hasta cerrar la venta."
+            description="Registra cada contacto que pide una cotización o muestra interés, y dale seguimiento hasta cerrar la venta."
             action={
               <Button asChild>
                 <Link to={`/app/${organization.id}/oportunidades/nueva`}>

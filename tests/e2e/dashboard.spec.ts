@@ -46,8 +46,8 @@ test('negocio nuevo: el Inicio muestra los pasos para empezar, sin números vac�
   await newBusiness(page, 'vacio')
   const steps = page.getByTestId('dashboard-getting-started')
   await expect(steps.getByRole('heading', { name: 'Empieza en 3 pasos' })).toBeVisible()
-  await expect(steps).toContainText('1. Registra tu primer cliente')
-  await expect(steps).toContainText('2. Crea una oportunidad para ese cliente')
+  await expect(steps).toContainText('1. Registra tu primer contacto')
+  await expect(steps).toContainText('2. Crea una oportunidad para ese contacto')
   await expect(steps).toContainText('3. Muévela por el embudo hasta "Ganado"')
   await expect(steps.getByText('(pendiente)')).toHaveCount(3)
   // Sin tarjetas en cero ni selector de periodo: todavía no hay nada que medir.
@@ -56,7 +56,7 @@ test('negocio nuevo: el Inicio muestra los pasos para empezar, sin números vac�
   await expect(page.getByRole('navigation', { name: 'Periodo' })).toHaveCount(0)
 
   // El botón lleva al siguiente paso.
-  await steps.getByRole('link', { name: 'Agregar cliente' }).click()
+  await steps.getByRole('link', { name: 'Agregar contacto' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Nuevo contacto' })).toBeVisible()
 })
 

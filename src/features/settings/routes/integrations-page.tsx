@@ -11,7 +11,7 @@ const INTEGRATIONS: { name: string; icon: LucideIcon; description: string }[] = 
     name: 'WhatsApp',
     icon: MessageCircleIcon,
     description:
-      'Enviar y recibir mensajes desde la ficha de cada cliente, con la API oficial de WhatsApp Business.',
+      'Enviar y recibir mensajes desde la ficha de cada contacto, con la API oficial de WhatsApp Business.',
   },
   {
     name: 'Pagos',

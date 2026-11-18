@@ -49,7 +49,7 @@ function DashboardSkeleton() {
 }
 
 /**
- * Inicio: lo que está pasando hoy (clientes, activas, pendientes, tareas vencidas), las ventas del periodo y
+ * Inicio: lo que está pasando hoy (contactos, activas, pendientes, tareas vencidas), las ventas del periodo y
  * dónde está el dinero del embudo. Todo con datos reales calculados en la base (dashboard_*).
  */
 export function DashboardPage() {
@@ -121,7 +121,7 @@ export function DashboardPage() {
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <MetricCard
                 testId="dashboard-contacts"
-                label="Clientes"
+                label="Contactos"
                 value={data.totalContacts}
                 hint="Contactos registrados (sin contar la papelera)."
                 href={`${base}/contactos`}

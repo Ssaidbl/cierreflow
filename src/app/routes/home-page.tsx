@@ -12,11 +12,11 @@ export function HomePage() {
   if (session) return <Navigate to="/app" replace />
 
   return (
-    <SceneShell scene="login" tagline="Tus clientes, oportunidades y tareas, en un solo lugar.">
+    <SceneShell scene="login" tagline="Tus contactos, oportunidades y tareas, en un solo lugar.">
       <div className="flex w-full max-w-md flex-col gap-6 py-6">
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">CierreFlow</h1>
         <p className="text-lg text-pretty text-muted-foreground">
-          Clientes, oportunidades de venta y tareas de tu negocio en un solo lugar.
+          Contactos, oportunidades de venta y tareas de tu negocio en un solo lugar.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button asChild size="lg">

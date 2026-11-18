@@ -21,7 +21,7 @@ type AuthCardProps = {
 /** Marco común de las pantallas de acceso: paisaje con la marca y tarjeta con el formulario. */
 export function AuthCard({ title, description, children, footer }: AuthCardProps) {
   return (
-    <SceneShell scene="login" tagline="Tus clientes, oportunidades y tareas, en un solo lugar.">
+    <SceneShell scene="login" tagline="Tus contactos, oportunidades y tareas, en un solo lugar.">
       <title>{`${title} · CierreFlow`}</title>
       <Card className="w-full max-w-md">
         <CardHeader>

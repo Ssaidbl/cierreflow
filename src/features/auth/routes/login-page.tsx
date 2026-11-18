@@ -35,7 +35,7 @@ export function LoginPage() {
   return (
     <AuthCard
       title="Inicia sesión"
-      description="Entra para ver tus clientes, oportunidades y tareas."
+      description="Entra para ver tus contactos, oportunidades y tareas."
       footer={
         <p>
           ¿Todavía no tienes cuenta?{' '}

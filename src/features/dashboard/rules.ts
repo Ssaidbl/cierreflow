@@ -40,13 +40,13 @@ export function gettingStartedSteps(summary: {
   hasWon: boolean
 }): GettingStartedStep[] {
   return [
-    { key: 'contact', label: 'Registra tu primer cliente', done: summary.totalContacts > 0 },
-    { key: 'lead', label: 'Crea una oportunidad para ese cliente', done: summary.totalLeads > 0 },
+    { key: 'contact', label: 'Registra tu primer contacto', done: summary.totalContacts > 0 },
+    { key: 'lead', label: 'Crea una oportunidad para ese contacto', done: summary.totalLeads > 0 },
     { key: 'won', label: 'Muévela por el embudo hasta "Ganado"', done: summary.hasWon },
   ]
 }
 
-/** Negocio recién creado: sin clientes ni oportunidades. Solo se muestran los pasos para empezar. */
+/** Negocio recién creado: sin contactos ni oportunidades. Solo se muestran los pasos para empezar. */
 export function isBrandNew(summary: { totalContacts: number; totalLeads: number }): boolean {
   return summary.totalContacts === 0 && summary.totalLeads === 0
 }

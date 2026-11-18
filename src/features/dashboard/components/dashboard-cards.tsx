@@ -322,7 +322,7 @@ export function GettingStartedCard({
   prominent: boolean
 }) {
   const actions: Record<string, { href: string; label: string }> = {
-    contact: { href: `/app/${organizationId}/contactos/nuevo`, label: 'Agregar cliente' },
+    contact: { href: `/app/${organizationId}/contactos/nuevo`, label: 'Agregar contacto' },
     lead: { href: `/app/${organizationId}/oportunidades/nueva`, label: 'Crear oportunidad' },
     won: { href: `/app/${organizationId}/oportunidades`, label: 'Abrir el tablero' },
   }
@@ -337,7 +337,7 @@ export function GettingStartedCard({
         </CardTitle>
         <CardDescription>
           {prominent
-            ? 'Tu negocio todavía no tiene clientes ni oportunidades. En cuanto los registres, aquí verás tus ventas, tu embudo y lo que tienes pendiente.'
+            ? 'Tu negocio todavía no tiene contactos ni oportunidades. En cuanto los registres, aquí verás tus ventas, tu embudo y lo que tienes pendiente.'
             : 'Te falta poco para ver todo tu panel con datos.'}
         </CardDescription>
       </CardHeader>

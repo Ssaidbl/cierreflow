@@ -321,7 +321,7 @@ export function DesignPreviewPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <MetricCard
               testId="preview-contacts"
-              label="Clientes"
+              label="Contactos"
               value={124}
               hint="Contactos registrados (sin contar la papelera)."
               href="#preview-table"
@@ -417,7 +417,7 @@ export function DesignPreviewPage() {
             icon={ContactIcon}
             scene="vacio-clientes"
             title="Todavía no tienes contactos"
-            description="Agrega a tus clientes para darles seguimiento, crearles oportunidades y no perder ninguna venta."
+            description="Agrega a tus contactos para darles seguimiento, crearles oportunidades y no perder ninguna venta."
             action={
               <Button asChild>
                 <a href="#preview-table">
