@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { leadErrorMessage } from '@/features/leads/errors'
+import { replaceLeadInCache } from '@/features/leads/mutations'
 import {
   applyStageChange,
   compareByFollowUp,
@@ -285,5 +286,62 @@ describe('leadErrorMessage', () => {
     expect(leadErrorMessage(new NotAvailableError('Esta oportunidad ya no está disponible.'))).toBe(
       'Esta oportunidad ya no está disponible.',
     )
+  })
+})
+
+describe('actualización optimista: replaceLeadInCache', () => {
+  const base = {
+    id: 'l1',
+    organization_id: 'o',
+    contact_id: 'c',
+    pipeline_id: 'p',
+    stage_id: 'nuevo',
+    title: 'Afinación',
+    value: 0,
+    next_follow_up_at: null,
+    owner_id: null,
+    status: 'open' as const,
+    stage_changed_at: PAST,
+    closed_at: null,
+    lost_reason: null,
+    created_by: null,
+    created_at: PAST,
+    updated_at: PAST,
+    deleted_at: null,
+    deleted_by: null,
+    contact_name: 'Ana',
+    contact_company: null,
+  }
+  const other = { ...base, id: 'l2' }
+  const moved = {
+    ...base,
+    stage_id: 'ganado',
+    status: 'won' as const,
+    closed_at: NOW.toISOString(),
+  }
+
+  it('reemplaza en el tablero, la lista paginada y la ficha', () => {
+    expect(replaceLeadInCache([base, other], moved)).toEqual([moved, other])
+    expect(replaceLeadInCache({ leads: [base], total: 1, outOfRange: false }, moved)).toEqual({
+      leads: [moved],
+      total: 1,
+      outOfRange: false,
+    })
+    expect(replaceLeadInCache(base, moved)).toBe(moved)
+    expect(replaceLeadInCache(other, moved)).toBe(other)
+  })
+
+  it('deja igual cualquier otro dato guardado bajo la misma clave (no falla)', () => {
+    for (const value of [
+      5,
+      'texto',
+      null,
+      undefined,
+      { total: 3 },
+      [1, 2],
+      { leads: 'no es lista' },
+    ]) {
+      expect(replaceLeadInCache(value, moved)).toEqual(value)
+    }
   })
 })

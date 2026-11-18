@@ -7,7 +7,6 @@ import {
   restoreLead,
   softDeleteLead,
   type Lead,
-  type LeadListResult,
   type Stage,
 } from '@/features/leads/api'
 import { leadErrorMessage } from '@/features/leads/errors'
@@ -16,15 +15,32 @@ import { applyStageChange } from '@/features/leads/rules'
 
 export type MoveLeadInput = { lead: Lead; stage: Stage; lostReason?: string | null }
 
-type CachedLeads = Lead[] | Lead | LeadListResult | null | undefined
+function isLead(value: unknown): value is Lead {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { id?: unknown }).id === 'string' &&
+    typeof (value as { stage_id?: unknown }).stage_id === 'string'
+  )
+}
 
-function replaceLead(data: CachedLeads, updated: Lead): CachedLeads {
-  if (!data) return data
-  if (Array.isArray(data)) return data.map((lead) => (lead.id === updated.id ? updated : lead))
-  if ('leads' in data) {
-    return { ...data, leads: data.leads.map((lead) => (lead.id === updated.id ? updated : lead)) }
+/**
+ * Reemplaza la oportunidad en cualquier dato guardado bajo ['leads', orgId]: una lista (tablero, ficha del
+ * contacto), un resultado paginado ({ leads, total }) o una ficha. Cualquier otra cosa (un número, un objeto
+ * ajeno) se deja igual: la actualización optimista nunca debe fallar por lo que haya en la caché.
+ */
+export function replaceLeadInCache(data: unknown, updated: Lead): unknown {
+  if (Array.isArray(data)) {
+    return (data as unknown[]).map((item) =>
+      isLead(item) && item.id === updated.id ? updated : item,
+    )
   }
-  return data.id === updated.id ? updated : data
+  if (typeof data !== 'object' || data === null) return data
+  const leads = (data as { leads?: unknown }).leads
+  if (Array.isArray(leads)) {
+    return { ...data, leads: replaceLeadInCache(leads, updated) }
+  }
+  return isLead(data) && data.id === updated.id ? updated : data
 }
 
 /**
@@ -39,15 +55,15 @@ export function useMoveLead(organizationId: string) {
     onMutate: async ({ lead, stage, lostReason }) => {
       const key = leadKeys.all(organizationId)
       await queryClient.cancelQueries({ queryKey: key })
-      const snapshot = queryClient.getQueriesData<CachedLeads>({ queryKey: key })
+      const snapshot = queryClient.getQueriesData<unknown>({ queryKey: key })
       const updated = applyStageChange(lead, stage, new Date(), lostReason ?? null)
-      queryClient.setQueriesData<CachedLeads>({ queryKey: key }, (data) =>
-        replaceLead(data, updated),
+      queryClient.setQueriesData<unknown>({ queryKey: key }, (data: unknown) =>
+        replaceLeadInCache(data, updated),
       )
       return { snapshot }
     },
     onError: (error, { lead }, context) => {
-      for (const [key, data] of context?.snapshot ?? ([] as [QueryKey, CachedLeads][])) {
+      for (const [key, data] of context?.snapshot ?? ([] as [QueryKey, unknown][])) {
         queryClient.setQueryData(key, data)
       }
       toast.error(`No pudimos mover "${lead.title}". ${leadErrorMessage(error)}`)
