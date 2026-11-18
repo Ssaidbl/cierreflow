@@ -16,7 +16,7 @@ describe('scrub', () => {
       'cliente Lucia.Demo+1@example.com',
       'tel +52 55 1234 5678 y 5512345678',
       'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc-DEF_123',
-      'llave sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz',
+      'llave sb_secret_EJEMPLOinventado-NoEsReal_0000',
       'Authorization: Bearer abc.def-123',
       'org 73b1d06a-a360-4fb3-9494-60c72a30d15f',
       'token 3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f',
