@@ -1,0 +1,97 @@
+# Suite completa en GitHub Actions: tipos, lint, formato, Vitest (unitarias, integración contra Supabase local y
+# Worker en workerd), pgTAP, build, revisión de secretos en el build y Playwright (E2E).
+#
+# Cuidando los minutos gratuitos (repo privado, ~2,000 min/mes compartidos con el respaldo semanal; ver
+# docs/MONITORING.md §3.3):
+# - un solo job: cada job se cobra redondeado al minuto y repite la instalación y el arranque de Docker;
+# - no corre si el cambio solo toca documentación;
+# - un push nuevo a la misma rama cancela la corrida anterior;
+# - lo rápido (tipos, lint, formato) va primero: si falla, no se arranca Supabase ni el navegador;
+# - Supabase local sin los servicios que la app no usa (Studio, Realtime, Storage, Edge Functions…);
+# - límite de 30 minutos.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Tipos
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Formato
+        run: pnpm format:check
+
+      - name: Encender Supabase local (solo lo que usa la app)
+        run: >-
+          pnpm exec supabase start
+          -x studio,postgres-meta,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor
+
+      - name: Variables locales (URL y llave publicable de Supabase local)
+        run: pnpm env:local
+
+      - name: Vitest (unitarias, integración y Worker)
+        run: pnpm test
+
+      - name: pgTAP
+        run: pnpm exec supabase test db
+
+      - name: Build
+        run: pnpm build
+
+      - name: Sin secretos en el build
+        run: pnpm check:secrets
+
+      - name: Navegador de Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E
+        run: pnpm test:e2e
+
+      - name: Reporte de Playwright si algo falló
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-${{ github.run_id }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
