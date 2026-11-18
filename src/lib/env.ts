@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+// Antes del primer parse: CSP sin eval (ver zod-config.ts).
+import '@/lib/zod-config'
+
 // Solo valores públicos: la llave secreta de Supabase nunca llega al frontend.
 const envSchema = z.object({
   VITE_SUPABASE_URL: z.url(),

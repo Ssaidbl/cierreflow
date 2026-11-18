@@ -1,3 +1,6 @@
+// Primero: configura Zod antes de que cualquier módulo valide algo (CSP sin eval).
+import '@/lib/zod-config'
+
 import { QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

@@ -1,8 +1,34 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+
+const CONNECT_SRC_PLACEHOLDER = '__SUPABASE_CONNECT_SRC__'
+
+/**
+ * Completa la CSP de public/_headers con el origen de Supabase (HTTP y WebSocket).
+ * _headers no admite variables, así que el build sustituye el marcador en dist/client/_headers.
+ */
+function securityHeaders(supabaseUrl: string): Plugin {
+  const origin = new URL(supabaseUrl).origin
+  const connectSrc = `${origin} ${origin.replace(/^http/, 'ws')}`
+  return {
+    name: 'cierreflow:security-headers',
+    apply: 'build',
+    writeBundle(options) {
+      if (this.environment.name !== 'client' || !options.dir) return
+      const file = path.join(options.dir, '_headers')
+      if (!existsSync(file)) throw new Error('Falta public/_headers en el build del cliente.')
+      const content = readFileSync(file, 'utf8').replaceAll(CONNECT_SRC_PLACEHOLDER, connectSrc)
+      if (content.includes(CONNECT_SRC_PLACEHOLDER) || !content.includes(connectSrc)) {
+        throw new Error('No se pudo completar la CSP de _headers con la URL de Supabase.')
+      }
+      writeFileSync(file, content)
+    },
+  }
+}
 
 const REQUIRED_ENV = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_PUBLISHABLE_KEY'] as const
 
@@ -21,7 +47,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react(), tailwindcss(), cloudflare()],
+    plugins: [react(), tailwindcss(), cloudflare(), securityHeaders(env.VITE_SUPABASE_URL)],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
