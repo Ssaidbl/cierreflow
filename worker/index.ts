@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 
 import { rateLimit } from './middleware/rate-limit'
+import { logError } from './services/log'
 import type { AppEnv } from './types'
 
 export type { AppEnv } from './types'
@@ -22,7 +23,8 @@ app.route('/api/v1', v1)
 app.notFound((c) => c.json({ error: 'not_found', message: 'La ruta solicitada no existe.' }, 404))
 
 app.onError((err, c) => {
-  console.error(err)
+  // Sin datos personales: solo nombre, mensaje limpio y ruta (worker/services/log.ts).
+  logError(c, err)
   return c.json({ error: 'internal_error', message: 'Ocurrió un error inesperado.' }, 500)
 })
 

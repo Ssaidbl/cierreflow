@@ -14,6 +14,22 @@
   // Rate limiting de todo /api/* (sesión 8; desde la sesión 9 en la raíz, S9-2; ver docs/ARCHITECTURE.md §7 y docs/SECURITY.md §5). Aproximado y por
   // ubicación de Cloudflare: frena abusos, no es un contador exacto. namespace_id es un número elegido por
   // nosotros, único en la cuenta; no crea ningún recurso. period solo admite 10 o 60 segundos.
+  // Workers Logs (plan gratuito: 200,000 registros al día, 3 días). Sin "invocation logs" (traerían IP,
+  // cabeceras y URL de cada petición) y sin query string: solo se guarda lo que escribe worker/services/log.ts,
+  // ya sin datos personales. docs/MONITORING.md §2.3.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+      "persist": true,
+    },
+    "traces": {
+      "enabled": false,
+    },
+  },
   "ratelimits": [
     {
       "name": "API_RATE_LIMITER",
