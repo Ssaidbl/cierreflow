@@ -53,3 +53,29 @@ test('un error de Supabase se muestra en español y sin códigos técnicos', asy
   await expect(alert).toHaveText('El correo o la contraseña no son correctos.')
   await expect(page.getByText(/invalid_credentials|Invalid login/)).toHaveCount(0)
 })
+
+test('el aviso de privacidad se abre desde la portada y el login, marcado como borrador', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Aviso de privacidad' }).click()
+  await expect(page).toHaveURL(/\/privacidad$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Aviso de privacidad' })).toBeVisible()
+  await expect(page.getByTestId('privacy-draft')).toContainText(
+    'Borrador pendiente de revisión legal',
+  )
+  // Lo que exige el borrador: datos de los clientes de cada negocio, Estados Unidos, 12 meses y ARCO.
+  for (const text of [
+    'Respecto de ellos, el negocio es el responsable',
+    'Estados Unidos',
+    'se borra automáticamente a los 12 meses',
+    '(derechos ARCO)',
+  ]) {
+    await expect(page.getByText(text, { exact: false }).first()).toBeVisible()
+  }
+  await page.goto('/login')
+  await expect(page.getByRole('link', { name: 'Aviso de privacidad' })).toHaveAttribute(
+    'href',
+    '/privacidad',
+  )
+})
