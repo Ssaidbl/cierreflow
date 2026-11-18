@@ -2,6 +2,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 
+import { pilot } from '@/lib/pilot'
+import { PilotContactLink } from '@/components/shared/pilot-contact'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
@@ -12,7 +14,31 @@ import { forgotPasswordSchema, type ForgotPasswordValues } from '@/features/auth
 import { toUserMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 
+/** /recuperar. En el piloto cerrado no hay correo: la contraseña se restablece pidiéndolo al contacto. */
 export function ForgotPasswordPage() {
+  return pilot.closed ? <PilotPasswordHelpPage /> : <EmailRecoveryPage />
+}
+
+function PilotPasswordHelpPage() {
+  return (
+    <AuthCard
+      title="Recupera tu contraseña"
+      description="Durante el piloto, restablecemos las contraseñas a mano."
+      footer={
+        <p>
+          ¿Ya la recordaste? <TextLink to="/login">Inicia sesión</TextLink>
+        </p>
+      }
+    >
+      <p className="text-sm">
+        Escríbenos a <PilotContactLink /> desde el correo de tu cuenta. Te daremos una contraseña
+        temporal y, al entrar, la cambias en <strong>Mi perfil</strong>.
+      </p>
+    </AuthCard>
+  )
+}
+
+function EmailRecoveryPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const form = useForm<ForgotPasswordValues>({

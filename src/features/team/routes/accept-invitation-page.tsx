@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
+import { pilot } from '@/lib/pilot'
+import { PilotContactLink } from '@/components/shared/pilot-contact'
 import { FormAlert } from '@/components/shared/form-alert'
 import { FullPageLoader } from '@/components/shared/full-page-loader'
 import { Button } from '@/components/ui/button'
@@ -178,9 +180,16 @@ export function AcceptInvitationPage() {
             <Button asChild className="w-full">
               <Link to={`/login?next=${next}`}>Iniciar sesión</Link>
             </Button>
-            <Button asChild variant="outline" className="w-full">
-              <Link to={`/registro?next=${next}`}>Crear mi cuenta</Link>
-            </Button>
+            {pilot.closed ? (
+              <p className="text-center text-sm text-muted-foreground">
+                Entra con la cuenta que te dieron. Si todavía no tienes una, escríbenos a{' '}
+                <PilotContactLink />.
+              </p>
+            ) : (
+              <Button asChild variant="outline" className="w-full">
+                <Link to={`/registro?next=${next}`}>Crear mi cuenta</Link>
+              </Button>
+            )}
           </div>
         )}
       </div>

@@ -40,8 +40,13 @@ export function SceneShell({
         <PixelEdge side="bottom" className="lg:hidden" />
         <PixelEdge side="right" cell={8} className="hidden lg:block" />
       </header>
-      <main className="flex justify-center px-4 pt-4 pb-12 sm:px-6 lg:items-center lg:py-12">
+      <main className="flex flex-col items-center justify-center gap-6 px-4 pt-4 pb-12 sm:px-6 lg:py-12">
         {children}
+        <p className="text-sm text-muted-foreground">
+          <Link to="/privacidad" className="link">
+            Aviso de privacidad
+          </Link>
+        </p>
       </main>
     </div>
   )

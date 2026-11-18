@@ -5,6 +5,11 @@ import { defineConfig, devices } from '@playwright/test'
 // porque Supabase Auth acepta un redirect_to con el mismo host que site_url (localhost).
 const PORT = Number(process.env.E2E_PORT ?? 4173)
 const BASE_URL = `http://localhost:${PORT}`
+// Segundo servidor: la misma app con el piloto cerrado activo (VITE_PILOT_MODE, src/lib/pilot.ts), en el
+// servidor de desarrollo para no compilar dos veces. Lo usa solo el proyecto "pilot" (tests/e2e/pilot.spec.ts).
+const PILOT_PORT = Number(process.env.E2E_PILOT_PORT ?? 5174)
+const PILOT_URL = `http://localhost:${PILOT_PORT}`
+const PILOT_CONTACT = 'piloto@example.com'
 
 // Las pruebas E2E corren contra el build de producción servido por el Worker
 // en workerd (`vite preview` con @cloudflare/vite-plugin). Requieren Supabase local encendido
@@ -30,11 +35,35 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: {
-    command: `pnpm env:local && pnpm build && pnpm preview --port ${PORT} --strictPort`,
-    url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: /pilot\.spec\.ts/,
+    },
+    {
+      name: 'pilot',
+      use: { ...devices['Desktop Chrome'], baseURL: PILOT_URL },
+      testMatch: /pilot\.spec\.ts/,
+    },
+  ],
+  webServer: [
+    {
+      command: `pnpm env:local && pnpm build && pnpm preview --port ${PORT} --strictPort`,
+      url: BASE_URL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: `pnpm exec vite --port ${PILOT_PORT} --strictPort`,
+      url: PILOT_URL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: {
+        VITE_PILOT_MODE: 'closed',
+        VITE_PILOT_CONTACT: PILOT_CONTACT,
+        VITE_PILOT_CONTACT_URL: `mailto:${PILOT_CONTACT}`,
+      },
+    },
+  ],
 })

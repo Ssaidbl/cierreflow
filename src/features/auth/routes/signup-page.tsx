@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 
+import { pilot } from '@/lib/pilot'
+import { PilotContactLink } from '@/components/shared/pilot-contact'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
@@ -16,7 +18,30 @@ import { toUserMessage } from '@/lib/errors'
 import { safeNextPath } from '@/lib/safe-redirect'
 import { supabase } from '@/lib/supabase'
 
+/** /registro. En el piloto cerrado no hay registro público: las cuentas las crea el equipo (OPERACION-PILOTO.md). */
 export function SignupPage() {
+  return pilot.closed ? <InvitationOnlyPage /> : <OpenSignupPage />
+}
+
+function InvitationOnlyPage() {
+  return (
+    <AuthCard
+      title="Acceso por invitación"
+      description="CierreFlow está en piloto cerrado: nosotros creamos tu cuenta y te damos los datos para entrar."
+      footer={
+        <p>
+          ¿Ya tienes cuenta? <TextLink to="/login">Inicia sesión</TextLink>
+        </p>
+      }
+    >
+      <p className="text-sm">
+        ¿Quieres probarlo con tu negocio? Escríbenos a <PilotContactLink />.
+      </p>
+    </AuthCard>
+  )
+}
+
+function OpenSignupPage() {
   const [searchParams] = useSearchParams()
   // A dónde llevar después de confirmar el correo (p. ej. de regreso a la invitación).
   const next = safeNextPath(searchParams.get('next'))

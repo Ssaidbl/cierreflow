@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useSearchParams } from 'react-router'
 
+import { pilot } from '@/lib/pilot'
+import { PilotContactLink } from '@/components/shared/pilot-contact'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
@@ -37,10 +39,16 @@ export function LoginPage() {
       title="Inicia sesión"
       description="Entra para ver tus contactos, oportunidades y tareas."
       footer={
-        <p>
-          ¿Todavía no tienes cuenta?{' '}
-          <TextLink to={`/registro${nextQuery}`}>Crea una gratis</TextLink>
-        </p>
+        pilot.closed ? (
+          <p>
+            ¿Quieres probar CierreFlow? Escríbenos a <PilotContactLink />.
+          </p>
+        ) : (
+          <p>
+            ¿Todavía no tienes cuenta?{' '}
+            <TextLink to={`/registro${nextQuery}`}>Crea una gratis</TextLink>
+          </p>
+        )
       }
     >
       <form noValidate onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}>
@@ -68,9 +76,16 @@ export function LoginPage() {
           >
             Iniciar sesión
           </SubmitButton>
-          <p className="text-center text-sm">
-            <TextLink to="/recuperar">¿Olvidaste tu contraseña?</TextLink>
-          </p>
+          {pilot.closed ? (
+            <p className="text-center text-sm text-muted-foreground">
+              ¿Olvidaste tu contraseña? Escríbenos a <PilotContactLink /> y te ayudamos a
+              restablecerla.
+            </p>
+          ) : (
+            <p className="text-center text-sm">
+              <TextLink to="/recuperar">¿Olvidaste tu contraseña?</TextLink>
+            </p>
+          )}
         </FieldGroup>
       </form>
     </AuthCard>

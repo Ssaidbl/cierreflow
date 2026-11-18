@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
+import { pilot } from '@/lib/pilot'
 import { PageTitle } from '@/components/shared/page-title'
 import { ErrorState } from '@/components/shared/error-state'
 import { FormAlert } from '@/components/shared/form-alert'
@@ -95,6 +97,19 @@ function PasswordForm({ email }: { email: string }) {
   const [formError, setFormError] = useState<string | null>(null)
   const [pendingPassword, setPendingPassword] = useState<string | null>(null)
   const [isResending, setIsResending] = useState(false)
+  // Piloto cerrado: sin proveedor de correo el código no llegaría; se pide volver a iniciar sesión.
+  const [needsFreshSession, setNeedsFreshSession] = useState(false)
+  const navigate = useNavigate()
+
+  async function signOut() {
+    // Igual que el menú de la cuenta: cierra la sesión de este navegador y lleva a /login.
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) {
+      setFormError(toUserMessage(error))
+      return
+    }
+    void navigate('/login')
+  }
   const form = useForm<ResetPasswordValues>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: { password: '', confirmPassword: '' },
@@ -110,7 +125,12 @@ function PasswordForm({ email }: { email: string }) {
     form.reset()
     codeForm.reset()
     setPendingPassword(null)
-    toast.success('Tu contraseña se actualizó. Te avisamos por correo.')
+    // En el piloto cerrado no hay correo de aviso: el mensaje no lo promete.
+    toast.success(
+      pilot.closed
+        ? 'Tu contraseña se actualizó.'
+        : 'Tu contraseña se actualizó. Te avisamos por correo.',
+    )
   }
 
   async function sendCode(): Promise<boolean> {
@@ -131,6 +151,10 @@ function PasswordForm({ email }: { email: string }) {
     }
     if (errorCode(error) !== 'reauthentication_needed') {
       setFormError(toUserMessage(error))
+      return
+    }
+    if (pilot.closed) {
+      setNeedsFreshSession(true)
       return
     }
     if (await sendCode()) setPendingPassword(values.password)
@@ -161,6 +185,21 @@ function PasswordForm({ email }: { email: string }) {
     setFormError(null)
     setPendingPassword(null)
     codeForm.reset()
+  }
+
+  if (needsFreshSession) {
+    return (
+      <div className="space-y-3">
+        <FormAlert message={formError} />
+        <p className="text-sm" role="status">
+          Por seguridad, después de 24 horas con la sesión abierta necesitamos confirmar que eres
+          tú. Cierra sesión, vuelve a entrar con tu contraseña actual y cámbiala aquí mismo.
+        </p>
+        <Button type="button" onClick={() => void signOut()}>
+          Cerrar sesión
+        </Button>
+      </div>
+    )
   }
 
   if (pendingPassword) {

@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
+import { parsePilotConfig } from './src/lib/pilot-config'
+
 const CONNECT_SRC_PLACEHOLDER = '__SUPABASE_CONNECT_SRC__'
 
 /**
@@ -39,6 +41,8 @@ export default defineConfig(({ mode }) => {
       throw new Error(`Falta ${key}. Con Supabase local encendido, ejecuta \`pnpm env:local\`.`)
     }
   }
+  // Piloto cerrado: si se activa, el contacto debe ser válido o el build se detiene (src/lib/pilot.ts).
+  parsePilotConfig(env)
   // Defensa: la llave secreta nunca debe llegar al bundle del navegador.
   if (Object.values(env).some((value) => value.startsWith('sb_secret_'))) {
     throw new Error(
