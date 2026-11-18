@@ -4,7 +4,8 @@ import type { AddressInfo } from 'node:net'
 
 import { expect, test, type APIRequestContext } from '@playwright/test'
 
-import { SEED_PASSWORD, signIn, waitForEmailLink } from './support/helpers'
+import { SEED_PASSWORD, signIn, uniqueEmail, waitForEmailLink } from './support/helpers'
+import { ageSessions, createConfirmedUser, deleteUser } from './support/local-db'
 
 // Revisión de seguridad (2026-11-17). Cada prueba afirma el comportamiento SEGURO:
 // si falla, demuestra un hallazgo. Corre contra Supabase local con la seed cargada.
@@ -114,10 +115,7 @@ test.describe('API de datos: token de invitación y funciones privadas', () => {
   test('crear un embudo en la Org A no revela nada del plan de A (oráculo del trigger de límites)', async ({
     request,
   }) => {
-    test.fail(
-      true,
-      'Hallazgo 1: el trigger enforce_plan_limits responde distinto para una organización real',
-    )
+    // Hallazgo 1, corregido en 20261117180000_security_fixes.sql.
     const ownerA = await passwordLogin(request, 'owner.a@example.com')
     const orgs = await request.get(
       `${SUPABASE_URL}/rest/v1/organizations?select=id&name=eq.Taller%20Demo%20A`,
@@ -127,7 +125,7 @@ test.describe('API de datos: token de invitación y funciones privadas', () => {
     )
     const [{ id: orgA }] = (await orgs.json()) as { id: string }[]
 
-    // owner.b no es miembro de A (outsider se reserva para la prueba de contraseña).
+    // owner.b no es miembro de A.
     const outsider = await passwordLogin(request, 'owner.b@example.com')
     const probe = async (organizationId: string) => {
       const response = await request.post(`${SUPABASE_URL}/rest/v1/pipelines`, {
@@ -225,12 +223,48 @@ test.describe('Redirecciones', () => {
   })
 })
 
+type MailpitSearch = { messages: { ID: string; Subject: string }[] }
+
+/** Espera un correo en Mailpit y devuelve su texto plano. */
+async function waitForEmailText(request: APIRequestContext, to: string, subject: string) {
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    const search = await request.get(`${MAILPIT_URL}/api/v1/search`, {
+      params: { query: `to:"${to}"` },
+    })
+    const { messages } = (await search.json()) as MailpitSearch
+    const message = messages.find((item) => item.Subject.includes(subject))
+    if (message) {
+      const detail = await request.get(`${MAILPIT_URL}/api/v1/message/${message.ID}`)
+      return ((await detail.json()) as { Text: string }).Text
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  throw new Error(`No llegó a Mailpit el correo "${subject}" para ${to}`)
+}
+
+async function verificationCode(request: APIRequestContext, email: string) {
+  const text = await waitForEmailText(request, email, 'Tu código de verificación')
+  const code = /\b(\d{6})\b/.exec(text)?.[1]
+  if (!code) throw new Error(`El correo no trae un código de 6 dígitos: ${text}`)
+  return code
+}
+
+function jwtPayload(token: string): { exp: number; iat: number; session_id: string } {
+  return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as {
+    exp: number
+    iat: number
+    session_id: string
+  }
+}
+
 test.describe('Sesión', () => {
-  test('después de cerrar sesión, el access token anterior ya no sirve', async ({
+  // Hallazgo 3, riesgo aceptado (docs/SECURITY.md §7): el access token es un JWT sin estado y sigue
+  // valiendo hasta que vence. Esta prueba fija lo que sí debe cumplirse.
+  test('cerrar sesión borra la sesión local y revoca el refresh token; el access token vence en ≤ 1 h', async ({
     page,
     request,
   }) => {
-    test.fail(true, 'Hallazgo 3: el JWT sigue siendo válido hasta que vence (jwt_expiry = 3600 s)')
     await signIn(page, 'owner.b@example.com')
     const stored = await page.evaluate(() => {
       const key = Object.keys(localStorage).find((item) => /^sb-.+-auth-token$/.test(item))
@@ -238,6 +272,8 @@ test.describe('Sesión', () => {
     })
     expect(stored).not.toBeNull()
     const { access_token, refresh_token } = JSON.parse(stored!) as Tokens
+    const { exp, iat } = jwtPayload(access_token)
+    expect(exp - iat).toBeLessThanOrEqual(3600)
 
     await page.getByRole('button', { name: /Tu cuenta:/ }).click()
     await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click()
@@ -254,57 +290,141 @@ test.describe('Sesión', () => {
     })
     console.log('refresh_token tras cerrar sesión →', refresh.status())
     expect(refresh.ok()).toBe(false)
-
-    const reuse = await request.get(`${SUPABASE_URL}/rest/v1/organizations?select=name`, {
-      headers: asUser(access_token),
-    })
-    console.log('access_token tras cerrar sesión →', reuse.status(), await reuse.text())
-    expect(reuse.status()).toBe(401)
   })
 
-  test('cambiar la contraseña con una sesión robada exige reautenticarse', async ({ request }) => {
-    test.fail(true, 'Hallazgo 4: secure_password_change = false')
-    const email = 'outsider@example.com'
-    const { access_token } = await passwordLogin(request, email)
-    const change = await request.put(`${SUPABASE_URL}/auth/v1/user`, {
-      headers: asUser(access_token),
-      data: { password: 'Tomada-por-atacante-2026' },
+  test.describe('cambio de contraseña (secure_password_change)', () => {
+    let userId: string
+    let email: string
+    test.beforeEach(() => {
+      email = uniqueEmail('reauth')
+      userId = createConfirmedUser(email, SEED_PASSWORD, 'Prueba Reautenticación')
     })
-    console.log('PUT /auth/v1/user {password} sin contraseña actual ni nonce →', change.status())
-    try {
-      expect(change.ok()).toBe(false)
-    } finally {
-      if (change.ok()) {
-        const restore = await request.put(`${SUPABASE_URL}/auth/v1/user`, {
-          headers: asUser(access_token),
-          data: { password: SEED_PASSWORD },
-        })
-        expect(restore.status(), 'restaurar la contraseña de la seed').toBe(200)
+    test.afterEach(() => deleteUser(userId))
+
+    test('por API: una sesión de más de 24 h necesita el código del correo', async ({
+      request,
+    }) => {
+      const { access_token } = await passwordLogin(request, email)
+      const headers = asUser(access_token)
+      const put = (data: object) => request.put(`${SUPABASE_URL}/auth/v1/user`, { headers, data })
+
+      // Límite de Supabase: con una sesión reciente (< 24 h) no pide código (documentado en SECURITY.md §7).
+      const fresh = await put({ password: 'Sesion-Reciente-2026' })
+      console.log('sesión reciente, sin código →', fresh.status())
+      expect(fresh.status()).toBe(200)
+      // Y el dueño recibe el aviso por correo.
+      expect(
+        await waitForEmailText(request, email, 'Tu contraseña de CierreFlow cambió'),
+      ).toContain(email)
+
+      ageSessions(userId, 25)
+      const old = await put({ password: 'Sesion-Robada-2026' })
+      const oldBody = (await old.json()) as { error_code?: string }
+      console.log('sesión de 25 h, sin código →', old.status(), oldBody.error_code)
+      expect(old.status()).toBe(400)
+      expect(oldBody.error_code).toBe('reauthentication_needed')
+
+      const invented = await put({ password: 'Sesion-Robada-2026', nonce: '000000' })
+      const inventedBody = (await invented.json()) as { error_code?: string }
+      console.log('sesión de 25 h, código inventado →', invented.status(), inventedBody.error_code)
+      expect(inventedBody.error_code).toBe('reauthentication_not_valid')
+
+      const send = await request.get(`${SUPABASE_URL}/auth/v1/reauthenticate`, { headers })
+      expect(send.status()).toBe(200)
+      const code = await verificationCode(request, email)
+      const withCode = await put({ password: 'Con-Codigo-2026', nonce: code })
+      console.log('sesión de 25 h, código del correo →', withCode.status())
+      expect(withCode.status()).toBe(200)
+      await passwordLogin(request, email, 'Con-Codigo-2026')
+    })
+
+    test('en Mi perfil: con una sesión de más de 24 h se confirma con el código del correo', async ({
+      page,
+      request,
+    }) => {
+      await signIn(page, email)
+      const orgPath = new URL(page.url()).pathname
+      ageSessions(userId, 25)
+      // Si quien no tiene negocio llega a /app/nuevo, el perfil no está disponible: se crea uno.
+      if (orgPath === '/app/nuevo') {
+        await page.getByLabel('Nombre del negocio').fill('Negocio de prueba reautenticación')
+        await page.getByRole('button', { name: /Crear/ }).click()
+        await page.waitForURL(/\/app\/[0-9a-f-]{36}$/)
       }
-    }
+      await page.goto(`${new URL(page.url()).pathname}/perfil`)
+      await page.getByLabel('Contraseña nueva', { exact: true }).fill('Desde-Perfil-2026')
+      await page.getByLabel('Confirma la contraseña nueva').fill('Desde-Perfil-2026')
+      await page.getByRole('button', { name: 'Cambiar contraseña' }).click()
+
+      await expect(
+        page.getByRole('status').filter({ hasText: 'te enviamos un código' }),
+      ).toBeVisible()
+      await page.getByLabel('Código de verificación').fill('000000')
+      await page.getByRole('button', { name: 'Confirmar cambio' }).click()
+      await expect(page.getByText('El código no es correcto o ya venció.')).toBeVisible()
+
+      await page.getByLabel('Código de verificación').fill(await verificationCode(request, email))
+      await page.getByRole('button', { name: 'Confirmar cambio' }).click()
+      await expect(page.getByText('Tu contraseña se actualizó.')).toBeVisible()
+      await passwordLogin(request, email, 'Desde-Perfil-2026')
+    })
   })
 })
 
 test.describe('Cabeceras', () => {
-  test('la app (HTML) no se puede incrustar en un iframe de otro sitio', async ({ request }) => {
-    test.fail(
-      true,
-      'Hallazgo 2: los estáticos se sirven sin X-Frame-Options ni CSP frame-ancestors',
-    )
+  test('la app (HTML) trae CSP, X-Frame-Options y demás cabeceras de seguridad', async ({
+    request,
+  }) => {
     for (const path of ['/', '/login', '/app/x']) {
-      const response = await request.get(path)
-      const headers = response.headers()
-      console.log(path, {
-        'x-frame-options': headers['x-frame-options'],
-        'content-security-policy': headers['content-security-policy'],
-      })
-      const framingBlocked =
-        /^(deny|sameorigin)$/i.test(headers['x-frame-options'] ?? '') ||
-        /frame-ancestors/i.test(headers['content-security-policy'] ?? '')
-      expect(framingBlocked, `${path} sin X-Frame-Options ni frame-ancestors`).toBe(true)
+      const headers = (await request.get(path)).headers()
+      const csp = headers['content-security-policy'] ?? ''
+      console.log(path, { 'x-frame-options': headers['x-frame-options'], csp })
+      expect(headers['x-frame-options'], path).toBe('DENY')
+      expect(csp, path).toContain("frame-ancestors 'none'")
+      expect(csp, path).toContain("script-src 'self'")
+      expect(csp, path).toContain("object-src 'none'")
+      expect(csp, path).toContain(`connect-src 'self' ${new URL(SUPABASE_URL).origin}`)
+      expect(headers['x-content-type-options'], path).toBe('nosniff')
+      expect(headers['referrer-policy'], path).toBe('no-referrer')
     }
     const api = await request.get('/api/v1/health')
     expect(api.headers()['x-frame-options']).toBe('SAMEORIGIN')
+  })
+
+  test('con la CSP activa la app funciona y el navegador no reporta violaciones', async ({
+    page,
+  }) => {
+    // Como texto: las pruebas E2E no tienen los tipos del DOM.
+    await page.addInitScript({
+      content: `
+        globalThis.__cspViolations = [];
+        document.addEventListener('securitypolicyviolation', (event) => {
+          globalThis.__cspViolations.push(event.violatedDirective + ' ' + event.blockedURI);
+        });
+      `,
+    })
+    const consoleViolations: string[] = []
+    page.on('console', (message) => {
+      if (/Content Security Policy|Refused to/i.test(message.text()))
+        consoleViolations.push(message.text())
+    })
+    const read = () => page.evaluate<string[]>('globalThis.__cspViolations ?? []')
+
+    await page.goto('/')
+    await signIn(page, 'owner.a@example.com')
+    await expect(page.getByRole('button', { name: /Negocio activo: Taller Demo A/ })).toBeVisible()
+    const violations = [...(await read())]
+    await page.goto(`${new URL(page.url()).pathname}/perfil`)
+    await expect(page.getByRole('heading', { name: 'Mi perfil' })).toBeVisible()
+    await expect(page.getByLabel('Nombre')).not.toHaveValue('')
+    violations.push(...(await read()))
+    await page.getByRole('button', { name: /Tu cuenta:/ }).click()
+    await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click()
+    await page.waitForURL(/\/login/)
+    violations.push(...(await read()))
+
+    expect(violations).toEqual([])
+    expect(consoleViolations).toEqual([])
   })
 })
 
@@ -312,25 +432,36 @@ test('clickjacking: un sitio ajeno no puede mostrar la app dentro de un iframe',
   page,
   baseURL,
 }) => {
-  test.fail(true, 'Hallazgo 2: los estáticos se sirven sin X-Frame-Options ni CSP frame-ancestors')
-  // "Sitio ajeno": un servidor HTTP real en 127.0.0.1 (otro origen y otro sitio que localhost).
-  // Es local porque Chromium bloquea que un sitio público cargue localhost (Local Network Access);
-  // en producción ambos serían públicos y ese bloqueo no existe.
-  const html = `<h1>Sitio ajeno</h1><iframe id="victima" src="${baseURL}/login" width="800" height="600"></iframe>`
-  const server = createServer((_request, response) => {
+  // "Sitio ajeno": servidores HTTP reales en 127.0.0.1 (otro origen y otro sitio que localhost).
+  // Son locales porque Chromium bloquea que un sitio público cargue localhost (Local Network Access).
+  // Control positivo: una página sin cabeceras SÍ se ve en el iframe; así el bloqueo de CierreFlow no
+  // se confunde con un bloqueo del entorno.
+  const control = createServer((_request, response) => {
+    response.setHeader('content-type', 'text/html')
+    response.end('<h1>Pagina sin proteccion</h1>')
+  })
+  await new Promise<void>((resolve) => control.listen(0, resolve))
+  const controlUrl = `http://localhost:${(control.address() as AddressInfo).port}/`
+  const html = `<h1>Sitio ajeno</h1>
+    <iframe id="control" src="${controlUrl}" width="400" height="100"></iframe>
+    <iframe id="victima" src="${baseURL}/login" width="800" height="600"></iframe>`
+  const attacker = createServer((_request, response) => {
     response.setHeader('content-type', 'text/html')
     response.end(html)
   })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address() as AddressInfo
+  await new Promise<void>((resolve) => attacker.listen(0, '127.0.0.1', resolve))
+  const { port } = attacker.address() as AddressInfo
   try {
-    const blocked: string[] = []
+    const failed: string[] = []
     page.on('requestfailed', (request) =>
-      blocked.push(`${request.url()} ${request.failure()?.errorText}`),
+      failed.push(`${request.url()} ${request.failure()?.errorText}`),
     )
     await page.goto(`http://127.0.0.1:${port}/`)
+    await expect(
+      page.frameLocator('#control').getByRole('heading', { name: 'Pagina sin proteccion' }),
+    ).toBeVisible()
+
     const heading = page.frameLocator('#victima').getByRole('heading', { name: 'Inicia sesión' })
-    // Si la app bloqueara el iframe (X-Frame-Options / frame-ancestors), el formulario nunca aparecería.
     const shownInsideForeignSite = await expect(heading)
       .toBeVisible({ timeout: 5_000 })
       .then(
@@ -340,10 +471,12 @@ test('clickjacking: un sitio ajeno no puede mostrar la app dentro de un iframe',
     console.log(
       `¿El login se ve dentro de http://127.0.0.1:${port}/? →`,
       shownInsideForeignSite,
-      blocked,
+      failed,
     )
+    expect(failed.filter((item) => item.includes('LOCAL_NETWORK_ACCESS'))).toEqual([])
     expect(shownInsideForeignSite).toBe(false)
   } finally {
-    server.close()
+    attacker.close()
+    control.close()
   }
 })
