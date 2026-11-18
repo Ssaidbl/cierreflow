@@ -106,3 +106,48 @@ from public.contacts c where c.email = 'lucia.demo@example.com';
 insert into public.contacts (organization_id, first_name, last_name, email, created_by)
 select id, 'Contacto', 'Demo de B', 'contacto.b@example.com', 'bbbbbbbb-0000-4000-8000-000000000001'
 from public.organizations where name = 'Taller Demo B';
+
+-- ── Oportunidades de prueba (sesión 5) ──────────────────────────────────────
+-- Servicios con "(demo)" en el nombre; valores en MXN sin IVA. Una vencida, una sin fecha, una ganada y una
+-- perdida, para ver el Kanban, los filtros y el indicador de "pendiente".
+insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value, next_follow_up_at,
+                          owner_id, lost_reason, created_by, created_at)
+select c.organization_id, c.id, p.id, s.id, l.title, l.value, now() + l.follow_up, l.owner_id, l.lost_reason,
+       l.created_by, now() - l.age
+from (values
+  ('lucia.demo@example.com', 'Cotización enviada', 'Mantenimiento de flotilla (demo)', 45000.00, interval '-2 days',
+   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, null, 'aaaaaaaa-0000-4000-8000-000000000001'::uuid, interval '12 days'),
+  ('jose.demo@example.com', 'Nuevo', 'Afinación mayor (demo)', 3500.00, null,
+   'aaaaaaaa-0000-4000-8000-000000000003'::uuid, null, 'aaaaaaaa-0000-4000-8000-000000000003'::uuid, interval '3 days'),
+  ('compras.refaccionaria@example.com', 'Negociación', 'Convenio de refacciones (demo)', 120000.00, interval '5 days',
+   'aaaaaaaa-0000-4000-8000-000000000002'::uuid, null, 'aaaaaaaa-0000-4000-8000-000000000002'::uuid, interval '8 days'),
+  ('lucia.demo@example.com', 'Ganado', 'Servicio de suspensión (demo)', 8000.00, null,
+   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, null, 'aaaaaaaa-0000-4000-8000-000000000001'::uuid, interval '20 days'),
+  ('ernesto.demo@example.com', 'Perdido', 'Diagnóstico eléctrico (demo)', 2500.00, null,
+   null, 'Eligió otro taller (dato de prueba).', 'aaaaaaaa-0000-4000-8000-000000000001'::uuid, interval '1 day')
+) as l(email, stage, title, value, follow_up, owner_id, lost_reason, created_by, age)
+join public.contacts c on c.email = l.email
+join public.pipelines p on p.organization_id = c.organization_id and p.is_default
+join public.pipeline_stages s on s.pipeline_id = p.id and s.name = l.stage;
+
+-- Sofía entra en "Nuevo" y la admin la mueve a "Contactado": queda el cambio de etapa en su historial.
+select set_config('request.jwt.claims', '{"sub": "aaaaaaaa-0000-4000-8000-000000000002", "role": "authenticated"}', true);
+insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value, next_follow_up_at,
+                          owner_id, created_by)
+select c.organization_id, c.id, p.id, s.id, 'Cambio de frenos (demo)', 2800.00, now() + interval '2 days',
+       'aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000002'
+from public.contacts c
+join public.pipelines p on p.organization_id = c.organization_id and p.is_default
+join public.pipeline_stages s on s.pipeline_id = p.id and s.name = 'Nuevo'
+where c.phone = '+525511110004';
+update public.leads set stage_id = s.id
+from public.pipeline_stages s
+where leads.title = 'Cambio de frenos (demo)' and s.pipeline_id = leads.pipeline_id and s.name = 'Contactado';
+select set_config('request.jwt.claims', '', true);
+
+insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value, created_by)
+select c.organization_id, c.id, p.id, s.id, 'Oportunidad demo de B', 1000.00, 'bbbbbbbb-0000-4000-8000-000000000001'
+from public.contacts c
+join public.pipelines p on p.organization_id = c.organization_id and p.is_default
+join public.pipeline_stages s on s.pipeline_id = p.id and s.position = 0
+where c.email = 'contacto.b@example.com';

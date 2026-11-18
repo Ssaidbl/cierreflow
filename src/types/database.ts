@@ -30,6 +30,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          lead_id: string | null
           metadata: NonNullable<Json>
           occurred_at: string
           organization_id: string
@@ -43,6 +44,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          lead_id?: string | null
           metadata?: NonNullable<Json>
           occurred_at?: string
           organization_id: string
@@ -55,6 +57,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          lead_id?: string | null
           metadata?: NonNullable<Json>
           occurred_at?: string
           organization_id?: string
@@ -75,6 +78,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'activities_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'lead_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'activities_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['organization_id', 'id']
           },
           {
             foreignKeyName: 'activities_organization_id_fkey'
@@ -227,6 +244,120 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'organization_members'
             referencedColumns: ['organization_id', 'user_id']
+          },
+        ]
+      }
+      leads: {
+        Row: {
+          closed_at: string | null
+          contact_id: string
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          lost_reason: string | null
+          next_follow_up_at: string | null
+          organization_id: string
+          owner_id: string | null
+          pipeline_id: string
+          stage_changed_at: string
+          stage_id: string
+          status: string
+          title: string
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          contact_id: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          lost_reason?: string | null
+          next_follow_up_at?: string | null
+          organization_id: string
+          owner_id?: string | null
+          pipeline_id: string
+          stage_changed_at?: string
+          stage_id: string
+          status?: string
+          title: string
+          updated_at?: string
+          value?: number
+        }
+        Update: {
+          closed_at?: string | null
+          contact_id?: string
+          created_at?: string
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          lost_reason?: string | null
+          next_follow_up_at?: string | null
+          organization_id?: string
+          owner_id?: string | null
+          pipeline_id?: string
+          stage_changed_at?: string
+          stage_id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'leads_contact_fk'
+            columns: ['organization_id', 'contact_id']
+            isOneToOne: false
+            referencedRelation: 'contacts'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'leads_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leads_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leads_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leads_owner_fk'
+            columns: ['organization_id', 'owner_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'user_id']
+          },
+          {
+            foreignKeyName: 'leads_pipeline_fk'
+            columns: ['organization_id', 'pipeline_id']
+            isOneToOne: false
+            referencedRelation: 'pipelines'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'leads_stage_fk'
+            columns: ['pipeline_id', 'stage_id']
+            isOneToOne: false
+            referencedRelation: 'pipeline_stages'
+            referencedColumns: ['pipeline_id', 'id']
           },
         ]
       }
@@ -796,7 +927,83 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      lead_list: {
+        Row: {
+          closed_at: string | null
+          contact_company: string | null
+          contact_id: string
+          contact_name: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          lost_reason: string | null
+          next_follow_up_at: string | null
+          organization_id: string
+          owner_id: string | null
+          pipeline_id: string
+          search_text: string | null
+          stage_changed_at: string
+          stage_id: string
+          status: string
+          title: string
+          updated_at: string
+          value: number
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: 'leads_contact_fk'
+            columns: ['organization_id', 'contact_id']
+            isOneToOne: false
+            referencedRelation: 'contacts'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'leads_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leads_deleted_by_fkey'
+            columns: ['deleted_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leads_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'leads_owner_fk'
+            columns: ['organization_id', 'owner_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'user_id']
+          },
+          {
+            foreignKeyName: 'leads_pipeline_fk'
+            columns: ['organization_id', 'pipeline_id']
+            isOneToOne: false
+            referencedRelation: 'pipelines'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'leads_stage_fk'
+            columns: ['pipeline_id', 'stage_id']
+            isOneToOne: false
+            referencedRelation: 'pipeline_stages'
+            referencedColumns: ['pipeline_id', 'id']
+          },
+        ]
+      }
     }
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: string }

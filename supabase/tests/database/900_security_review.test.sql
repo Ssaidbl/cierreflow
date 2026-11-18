@@ -80,6 +80,39 @@ select throws_ok(format($$insert into public.contacts (organization_id, first_na
   'A4g. outsider con un id inventado recibe exactamente el mismo error (referencia)');
 select pg_temp.logout();
 update public.plans set max_contacts = 500 where code = 'free';
+
+-- A4 extendida a leads (sesión 5): la Org A se deja justo en su límite de oportunidades activas. El trigger
+-- enforce_plan_limits debe verificar is_org_member ANTES de leer el plan; si no, revelaría el límite de A.
+select id as contact_a4 from public.contacts where organization_id = :'org_a' and first_name = 'Contacto de A' \gset
+insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, created_by)
+values (:'org_a', :'contact_a4', :'pipeline_a', :'stage_a_new', 'Oportunidad de A', :'owner_a');
+update public.plans set max_active_leads = 1 where code = 'free';
+select pg_temp.login_as(:'member_a');
+select throws_ok(format($$insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title)
+                          values (%L, %L, %L, %L, 'Control')$$, :'org_a', :'contact_a4', :'pipeline_a', :'stage_a_new'),
+  'P0001', 'Tu plan permite hasta 1 oportunidad activa. Cierra (como ganada o perdida) o elimina alguna para agregar otra.',
+  'A4h. control: la Org A está en su límite (un miembro sí recibe el aviso del plan)');
+select pg_temp.login_as(:'owner_b');
+select throws_ok(format($$insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title)
+                          values (%L, %L, %L, %L, 'Intrusa')$$, :'org_a', :'contact_a4', :'pipeline_a', :'stage_a_new'),
+  '42501', 'new row violates row-level security policy for table "leads"',
+  'A4i. owner_b no crea oportunidades en la Org A llena y el error no revela su plan');
+select pg_temp.login_as(:'outsider');
+select throws_ok(format($$insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title)
+                          values (%L, %L, %L, %L, 'Sonda')$$, :'org_a', :'contact_a4', :'pipeline_a', :'stage_a_new'),
+  '42501', 'new row violates row-level security policy for table "leads"',
+  'A4j. outsider sondea la Org A llena: solo recibe 42501');
+select throws_ok(format($$insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title)
+                          values (%L, %L, %L, %L, 'Sonda')$$, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()),
+  '42501', 'new row violates row-level security policy for table "leads"',
+  'A4k. outsider con ids inventados recibe exactamente el mismo error (referencia)');
+-- Un contacto de A con oportunidades: el trigger que impide borrarlo tampoco debe responder a alguien de B.
+select pg_temp.login_as(:'owner_b');
+update public.contacts set deleted_at = now() where id = :'contact_a4';
+select pg_temp.logout();
+select is((select deleted_at from public.contacts where id = :'contact_a4'), null::timestamptz,
+  'A4l. owner_b no borra contactos de A (la RLS filtra la fila antes del trigger)');
+update public.plans set max_active_leads = 200 where code = 'free';
 select pg_temp.login_as(:'owner_b');
 -- RPC con el id de otra organización.
 select throws_ok(format($$select public.create_invitation(%L, 'complice@example.com', 'member')$$, :'org_a'),

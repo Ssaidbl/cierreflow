@@ -2,13 +2,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(31);
 
 -- Tablas del esquema public en esta etapa.
 select tables_are('public', array[
   'profiles', 'plans', 'organizations', 'organization_members', 'organization_invitations',
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
-  'tasks', 'audit_logs', 'usage_events', 'contacts', 'activities'
+  'tasks', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.
@@ -36,6 +36,8 @@ select policies_are('public', 'pipeline_stages', array[
 select policies_are('public', 'tasks', array['tasks_select', 'tasks_insert', 'tasks_update', 'tasks_delete']);
 select policies_are('public', 'contacts', array[
   'contacts_select', 'contacts_insert', 'contacts_update']);
+select policies_are('public', 'leads', array[
+  'leads_select', 'leads_insert', 'leads_update']);
 select policies_are('public', 'activities', array[
   'activities_select', 'activities_insert', 'activities_update', 'activities_delete']);
 select policies_are('public', 'audit_logs', array['audit_logs_select']);
@@ -95,8 +97,10 @@ select is(
                             'deleted_by', 'invited_by', 'token_hash', 'is_default', 'stage_type',
                             'completed_at', 'completed_by', 'pipeline_id', 'accepted_at', 'accepted_by',
                             'expires_at', 'plan_id', 'actor_id',
-                            'display_name', 'email_normalized', 'search_text')
-          or (c.table_name = 'profiles' and c.column_name = 'email'))
+                            'display_name', 'email_normalized', 'search_text',
+                            'lead_id', 'closed_at', 'stage_changed_at')
+          or (c.table_name = 'profiles' and c.column_name = 'email')
+          or (c.table_name = 'leads' and c.column_name = 'status'))
      and has_column_privilege('authenticated', format('public.%I', c.table_name), c.column_name, 'UPDATE')),
   '{}'::text[], 'meta 4: authenticated no tiene UPDATE sobre columnas protegidas');
 
@@ -141,6 +145,14 @@ select is(
   'authenticated solo ejecuta las funciones auxiliares de RLS en private');
 
 select ok(not has_schema_privilege('anon', 'private', 'USAGE'), 'anon no tiene USAGE sobre private');
+
+-- Las vistas de public respetan la RLS de quien consulta (security_invoker), nunca la del dueño.
+select is(
+  (select coalesce(array_agg(c.relname::text order by c.relname), '{}')
+   from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind = 'v'
+     and not coalesce('security_invoker=true' = any(c.reloptions), false)),
+  '{}'::text[], 'todas las vistas de public son security_invoker');
 
 -- Perfiles automáticos al registrarse.
 select has_trigger('auth', 'users', 'on_auth_user_created', 'auth.users crea el perfil al registrarse');
