@@ -339,3 +339,81 @@ describe('papelera y contactos con oportunidades activas', () => {
     })
   })
 })
+
+describe('historial combinado en la ficha del contacto', () => {
+  let timelineContact = ''
+  let afinacion = ''
+  let frenos = ''
+
+  beforeAll(async () => {
+    as('member')
+    timelineContact = await createContact(
+      orgA,
+      toContactWrite({ ...emptyContactForm, firstName: `${PREFIX} Historial` }),
+    )
+    const forContact = (title: string) => write(title, { contact_id: timelineContact })
+    afinacion = await createLead(orgA, pipeline.id, forContact('Afinación combinada'))
+    frenos = await createLead(orgA, pipeline.id, forContact('Frenos combinados'))
+    await createActivity(
+      orgA,
+      { kind: 'contact', id: timelineContact },
+      { type: 'note', body: 'Nota del contacto' },
+    )
+    await createActivity(
+      orgA,
+      { kind: 'lead', id: afinacion },
+      { type: 'call', body: 'Llamada de la afinación' },
+    )
+    await createActivity(
+      orgA,
+      { kind: 'lead', id: frenos },
+      { type: 'note', body: 'Nota de los frenos' },
+    )
+    await moveLeadToStage(orgA, afinacion, stage('Contactado').id)
+  })
+
+  it('junta lo del contacto y lo de todas sus oportunidades, diciendo de cuál viene cada una', async () => {
+    as('member')
+    const timeline = await listActivities(orgA, { kind: 'contact', id: timelineContact })
+    const summary = timeline
+      .map((item) => [item.body ?? item.type, item.lead_id, item.lead_title])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+    expect(summary).toEqual([
+      ['Llamada de la afinación', afinacion, `${PREFIX} Afinación combinada`],
+      ['Nota de los frenos', frenos, `${PREFIX} Frenos combinados`],
+      ['Nota del contacto', null, null],
+      ['stage_change', afinacion, `${PREFIX} Afinación combinada`],
+    ])
+    // Ordenado por fecha real, lo más reciente primero.
+    const dates = timeline.map((item) => item.occurred_at)
+    expect(dates).toEqual([...dates].sort().reverse())
+    // La ficha de la oportunidad sigue mostrando solo lo suyo.
+    const leadOnly = await listActivities(orgA, { kind: 'lead', id: frenos })
+    expect(leadOnly.map((item) => item.body)).toEqual(['Nota de los frenos'])
+  })
+
+  it('otro negocio no ve nada aunque conozca el id del contacto', async () => {
+    as('ownerB')
+    expect(await listActivities(orgA, { kind: 'contact', id: timelineContact })).toEqual([])
+  })
+
+  it('lo de una oportunidad en la papelera sale de la línea para todos; al restaurarla vuelve', async () => {
+    as('admin')
+    await softDeleteLead(orgA, frenos)
+    for (const who of ['member', 'admin'] as const) {
+      as(who)
+      const bodies = (await listActivities(orgA, { kind: 'contact', id: timelineContact })).map(
+        (item) => item.body,
+      )
+      expect(bodies).not.toContain('Nota de los frenos')
+      expect(bodies).toContain('Llamada de la afinación')
+    }
+    as('owner')
+    await restoreLead(orgA, frenos)
+    as('member')
+    const bodies = (await listActivities(orgA, { kind: 'contact', id: timelineContact })).map(
+      (item) => item.body,
+    )
+    expect(bodies).toContain('Nota de los frenos')
+  })
+})

@@ -6,7 +6,9 @@ import { organizationIdFrom, signIn } from './support/helpers'
 import { localSql } from './support/local-db'
 
 // Sesión 4 — contactos. Datos de prueba con prefijo propio; se borran físicamente al terminar (solo local).
-const RUN = `E2E ${Date.now().toString(36)}`
+// Parte aleatoria: cada worker de Playwright carga el archivo por separado y, si dos lo cargan en el mismo
+// milisegundo, el afterAll de uno borraba los datos que el otro todavía estaba usando (falla intermitente).
+const RUN = `E2E ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 test.afterAll(() => {
   localSql(`delete from public.contacts where first_name like '${RUN}%';`)

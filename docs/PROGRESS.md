@@ -432,3 +432,27 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 **Pendiente**
 - Detener el `vite preview` viejo del puerto 4173 para que `pnpm test:e2e` sin `E2E_PORT` use el build actual.
 - Sesión 6: `task_assignments`, `contact_id`/`lead_id` en `tasks`, vistas de tareas.
+
+## Sesión 5 — Ajustes pedidos por el usuario (2026-11-17)
+
+**Decisiones del usuario:** acepta `closed_at` + `status` y quitar `expected_close_date`. Sobre las actividades: se mantiene el modelo (una actividad es de un contacto **o** de una oportunidad), pero la ficha del contacto muestra una línea de tiempo combinada.
+
+**Hecho**
+- Se detuvo, con autorización, el `vite preview` viejo del puerto 4173; `pnpm test:e2e` vuelve a correr sin `E2E_PORT`.
+- Migración nueva `20261117205000_contact_timeline.sql`: vista `contact_timeline` (`security_invoker`, solo lectura, `UNION ALL`). Ver `DATABASE.md` §3.10.
+- La ficha del contacto muestra sus actividades y las de todas sus oportunidades, por fecha real; cada una de oportunidad dice "De la oportunidad …" con enlace. Agregar, editar o mover una etapa refresca el historial de la oportunidad y el del contacto.
+- Pruebas: pgTAP `105_contact_timeline` (21: combinada con su oportunidad, aislamiento A/B, outsider, anon, solo lectura, papelera, las actividades siguen a su oportunidad), 3 de integración con sesiones reales, 1 E2E (nota y cambio de etapa en la oportunidad → aparecen en el contacto con su enlace).
+
+**Errores encontrados y resueltos**
+- **E2E intermitente de contactos** (2 fallas en 6 corridas completas: "Este contacto ya no está disponible" al guardar): cada worker de Playwright carga el archivo por separado y el prefijo `RUN` usaba solo `Date.now()`; si dos workers coincidían en el milisegundo, el `afterAll` de uno borraba el contacto que el otro editaba. Se agregó una parte aleatoria al prefijo (también en `leads.spec.ts`). Después: 5 de 5 corridas completas 37/37.
+- **Escrituras sobre la vista:** responden `55000` (vista no actualizable) antes de revisar privilegios; la prueba lo espera así y aparte verifica que `authenticated` solo tiene `SELECT`.
+- **Trabajo en paralelo con la Sesión 6** (mismo repo y misma base local): las dos migraciones tenían el mismo timestamp `20261117210000`; quedaron `20261117205000` (esta) y `20261117220000` (Sesión 6). Las pruebas pgTAP usan prefijos distintos (`105_` y `120_`). Una corrida de `supabase test db` falló en `080` porque ambas sesiones la corrieron a la vez (mismos ids de prueba); se acordaron turnos para la base local. El commit de esta sesión incluye solo sus archivos; en `src/types/database.ts`, solo el bloque de `contact_timeline`.
+
+**Verificación (con ambas migraciones aplicadas, base recién reiniciada):**
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0;
+- `pnpm test` 201/201 en 3 corridas;
+- `supabase test db` 654/654 (incluye las 21 de `105_` y las de la Sesión 6);
+- `pnpm build` 0; `pnpm check:secrets` sin secretos (80 archivos);
+- `supabase db advisors --level warn` "No issues found"; `supabase db lint` sin errores;
+- `pnpm test:e2e` (puerto 4173, sin `E2E_PORT`) 37/37 en 5 corridas seguidas;
+- el commit, aislado del trabajo de la Sesión 6 en un `git worktree`: typecheck, lint, pruebas unitarias y build (ver el reporte de la sesión).

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Controller, useForm, type UseFormReturn } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { SubmitButton } from '@/components/shared/submit-button'
@@ -187,7 +188,8 @@ function NewActivityForm({ subject }: { subject: TimelineSubject }) {
       form.reset({ ...emptyActivityForm(), type: values.type })
       toast.success(values.type === 'note' ? 'Guardamos la nota.' : 'Guardamos el registro.')
       await queryClient.invalidateQueries({
-        queryKey: activityKeys.target(subject.organizationId, subject.target),
+        // Todo el negocio: una nota de una oportunidad también aparece en la ficha de su contacto.
+        queryKey: activityKeys.all(subject.organizationId),
       })
     },
     onError: (error) => toast.error(activityErrorMessage(error)),
@@ -247,7 +249,9 @@ function ActivityItem({
   const canDelete = isManual && (isAuthor || canManage)
   const Icon = ICONS[activity.type]
   const label = activity.type === 'stage_change' ? 'Cambio de etapa' : ACTIVITY_TYPES[activity.type]
-  const activitiesKey = activityKeys.target(subject.organizationId, subject.target)
+  // Todo el negocio: el registro también aparece en el historial combinado del contacto (o de la oportunidad).
+  const activitiesKey = activityKeys.all(subject.organizationId)
+  const fromLead = subject.target.kind === 'contact' && activity.lead_id !== null
 
   const form = useForm<ActivityFormValues>({
     resolver: zodResolver(activityFormSchema),
@@ -296,6 +300,17 @@ function ActivityItem({
             {formatDateTime(activity.occurred_at)}
           </time>
         </div>
+        {fromLead && (
+          <p className="text-xs text-muted-foreground">
+            De la oportunidad{' '}
+            <Link
+              to={`/app/${subject.organizationId}/oportunidades/${activity.lead_id}`}
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              {activity.lead_title ?? 'sin nombre'}
+            </Link>
+          </p>
+        )}
         {editing ? (
           <form
             noValidate

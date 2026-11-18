@@ -36,7 +36,7 @@ export function LeadEditPage() {
         queryClient.invalidateQueries({ queryKey: leadKeys.all(organization.id) }),
         // Si cambió de etapa, la base agregó el cambio al historial.
         queryClient.invalidateQueries({
-          queryKey: activityKeys.target(organization.id, { kind: 'lead', id: leadId }),
+          queryKey: activityKeys.all(organization.id),
         }),
       ])
       void navigate(detailPath, { replace: true })

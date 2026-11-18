@@ -128,6 +128,7 @@ En `leads`, además (sesión 5):
 - La etapa debe ser del embudo de la oportunidad y el embudo de su organización (FK compuestas); el contacto y el responsable, de la misma organización (FK compuestas). Verificado en la base, no solo en la interfaz.
 - Una oportunidad que pasa a estar activa necesita un contacto activo (`prepare_lead_row`, mensaje propio). Si quien escribe no es miembro, el trigger no responde nada propio: decide la RLS.
 - La vista `lead_list` es `security_invoker`: aplica la RLS de `leads` y `contacts` de quien consulta (prueba meta: todas las vistas de `public` son `security_invoker`).
+- La vista `contact_timeline` (historial combinado del contacto) también es `security_invoker` y de solo lectura: un usuario solo ve las actividades que la RLS de `activities` ya le deja ver (nada de otro negocio; un member, nada de un contacto u oportunidad en la papelera). Pruebas: `105_contact_timeline.test.sql` (21 aserciones) e integración con sesiones reales.
 
 Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_contact_delete_with_active_leads` (sesión 5, invoker) lo rechaza con un mensaje que dice cuántas tiene y qué hacer (decisión del usuario, 2026-11-17). A quien no es Owner/Admin no le responde nada propio: lo rechaza la RLS por su rol.
 

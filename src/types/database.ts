@@ -927,6 +927,26 @@ export type Database = {
       }
     }
     Views: {
+      contact_timeline: {
+        Row: {
+          body: string | null
+          contact_id: string | null
+          created_at: string | null
+          created_by: string | null
+          id: string | null
+          lead_deleted_at: string | null
+          lead_id: string | null
+          lead_title: string | null
+          metadata: Json | null
+          occurred_at: string | null
+          organization_id: string | null
+          timeline_contact_id: string | null
+          type: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       lead_list: {
         Row: {
           closed_at: string | null

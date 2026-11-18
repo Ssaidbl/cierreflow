@@ -55,11 +55,12 @@ export function useMoveLead(organizationId: string) {
     onSuccess: (_, { lead, stage }) => {
       toast.success(`Movimos "${lead.title}" a ${stage.name}.`)
     },
-    onSettled: async (_, __, { lead }) => {
+    onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: leadKeys.all(organizationId) }),
         queryClient.invalidateQueries({
-          queryKey: activityKeys.target(organizationId, { kind: 'lead', id: lead.id }),
+          // También el historial combinado del contacto.
+          queryKey: activityKeys.all(organizationId),
         }),
       ])
     },

@@ -6,7 +6,9 @@ import { organizationIdFrom, signIn } from './support/helpers'
 import { localSql } from './support/local-db'
 
 // Sesión 5 — oportunidades y Kanban. Datos con prefijo propio; se borran físicamente al terminar (solo local).
-const RUN = `E2E ${Date.now().toString(36)}`
+// Parte aleatoria: cada worker de Playwright carga el archivo por separado y, si dos lo cargan en el mismo
+// milisegundo, el afterAll de uno borraba los datos que el otro todavía estaba usando (falla intermitente).
+const RUN = `E2E ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
 // Todas las pruebas usan el tablero de la Org A: en paralelo, una tarjeta nueva de otra prueba mueve las demás
 // justo mientras se arrastra. En orden (sin saltarse las siguientes si una falla).
@@ -406,4 +408,40 @@ test('la lista filtra por etapa, responsable y seguimiento vencido, y busca por 
   await page.getByRole('option', { name: 'Mara Demo (Member A)' }).click()
   await expect(page.getByRole('link', { name: 'Afinación mayor (demo)' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Convenio de refacciones (demo)' })).toHaveCount(0)
+})
+
+test('la ficha del contacto muestra su historial y el de sus oportunidades, con la oportunidad de origen', async ({
+  page,
+}) => {
+  const title = unique('Historial combinado')
+  const note = `Nota en la oportunidad ${title}`
+  const leadId = createLead(title)
+  const contactId = localSql(
+    `select id from public.contacts where email = 'jose.demo@example.com';`,
+  )
+  await signIn(page, 'member.a@example.com')
+  const organizationId = organizationIdFrom(page)
+
+  // Nota y cambio de etapa desde la ficha de la oportunidad.
+  await page.goto(`/app/${organizationId}/oportunidades/${leadId}`)
+  await page.getByLabel('Detalle').fill(note)
+  await page.getByRole('button', { name: 'Agregar al historial' }).click()
+  await expect(page.getByText('Guardamos la nota.')).toBeVisible()
+  await page.getByRole('combobox', { name: 'Etapa' }).click()
+  await page.getByRole('option', { name: 'Contactado' }).click()
+  await expect(page.getByText(`Movimos "${title}" a Contactado.`)).toBeVisible()
+
+  // En la ficha del contacto aparecen las dos, indicando de qué oportunidad vienen.
+  await page.goto(`/app/${organizationId}/contactos/${contactId}`)
+  const history = page.getByRole('list', { name: 'Registros del historial' })
+  const noteItem = history.getByRole('listitem').filter({ hasText: note })
+  await expect(noteItem).toBeVisible()
+  await expect(noteItem.getByRole('link', { name: title })).toBeVisible()
+  const stageItem = history
+    .getByRole('listitem')
+    .filter({ hasText: 'Cambio de etapa' })
+    .filter({ has: page.getByRole('link', { name: title }) })
+  await expect(stageItem).toContainText('De Nuevo a Contactado')
+  await noteItem.getByRole('link', { name: title }).click()
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
 })

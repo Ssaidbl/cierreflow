@@ -287,6 +287,8 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - **Pendiente:** activa y (`next_follow_up_at is null` o `next_follow_up_at < now()`).
 - Orden dentro de una columna del Kanban: sin orden manual. Por `next_follow_up_at` ascendente (las vencidas quedan primero), después las que no tienen fecha; empate por `created_at` (decisión del usuario, 2026-11-17). El tablero muestra todas las abiertas y las ganadas o perdidas de los últimos 30 días; las demás están en la lista.
 
+**Vista `contact_timeline`** (migración `20261117205000_contact_timeline.sql`, decisión del usuario, 2026-11-17): historial combinado de un contacto. `UNION ALL` de las actividades del contacto y las de sus oportunidades (unidas por `leads.contact_id`), con `timeline_contact_id`, `lead_id`, `lead_title` y `lead_deleted_at`. `security_invoker` y solo `SELECT` (no es actualizable: escribir da `55000`): aplica la RLS de `activities`, `leads` y `contacts`. Las actividades siguen a su oportunidad: si esta cambia de contacto, su historial aparece en el contacto nuevo. La interfaz omite las de oportunidades en la papelera (un member ni las recibe; así todos ven la misma línea). Cada rama usa sus índices (`activities_org_contact_occurred_idx`; `leads_org_contact_idx` + `activities_org_lead_occurred_idx`).
+
 **Vista `lead_list`** (`security_invoker = true`, solo `SELECT` para `authenticated`): las columnas de `leads` más `contact_name`, `contact_company` y `search_text` (servicio sin acentos ni mayúsculas + `contacts.search_text`). Aplica la RLS de `leads` y `contacts` de quien consulta. La usan la lista, el tablero y la ficha.
 
 ### 3.11 `activities` (historial de interacciones)
@@ -305,7 +307,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `created_at`, `updated_at` | timestamptz | NN |
 
 - **Implementada en la sesión 4** (adelantada de la 6); la sesión 5 agregó `lead_id` (FK compuesta `activities_lead_fk`).
-- Constraint `activities_target_check`: `num_nonnulls(contact_id, lead_id) = 1`. **Cambio de la sesión 5:** el diseño decía `contact_id is not null or lead_id is not null`; con exactamente uno, la visibilidad de cada actividad es clara (la del contacto o la de la oportunidad). El historial de una oportunidad no se repite en la ficha del contacto; la ficha del contacto muestra sus oportunidades.
+- Constraint `activities_target_check`: `num_nonnulls(contact_id, lead_id) = 1`. **Cambio de la sesión 5:** el diseño decía `contact_id is not null or lead_id is not null`; con exactamente uno, la visibilidad de cada actividad es clara (la del contacto o la de la oportunidad). El usuario aceptó mantener este modelo y pidió que la ficha del contacto muestre una línea de tiempo combinada: vista `contact_timeline` (abajo).
 - `occurred_at` es la **fecha real** (p. ej. una llamada de ayer): el trigger `check_activity_occurred_at` rechaza fechas futuras (tolerancia de 5 minutos por relojes desfasados): `La fecha de la actividad no puede estar en el futuro.`; el check `activities_occurred_at_check` rechaza fechas antes del 2000. La interfaz captura fecha y hora en `America/Mexico_City` (`src/lib/datetime.ts`).
 - Constraint `activities_note_body_check`: una nota (`type = 'note'`) siempre tiene texto; una llamada o visita puede registrarse sin él.
 - `contact_id` y `lead_id` no se pueden cambiar (sin privilegio de columna y en `prevent_immutable_changes`).
