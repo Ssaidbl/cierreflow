@@ -146,6 +146,8 @@ Reglas para todas las sesiones (de CLAUDE.md):
 4. E2E: una nota agregada aparece arriba en el historial con la fecha en formato es-MX.
 
 ## Sesión 7 — Equipo y configuración
+**Estado: ✅ cerrada (2026-11-17).** Además del backlog (según el prompt de la sesión): límite de usuarios aplicado en la base también a las invitaciones, "Plan y uso" (solo lectura), bitácora con pantalla de consulta y página de integraciones "Próximamente" (se adelantaron de la sesión 8). Cambios respecto al backlog: los datos del negocio editables son nombre, sector, ciudad, estado y teléfono (el prompt no pidió RFC ni dirección; la base ya valida el RFC con un `check`, criterio 5 pendiente en la interfaz); los colores de las etapas no se editan todavía. El criterio 2 se comprueba invitando como Administrador a una cuenta ya existente (iniciar sesión desde el enlace); el registro desde el enlace usa el mismo `next=/invitacion`. Ver `PROGRESS.md`.
+
 **Backlog**
 - Miembros: lista, invitar (enlace para copiar y compartir a mano, sin correo en el MVP; decisión del usuario, 2026-11-17), aceptar la invitación, cambiar el rol, quitar, salir y transferir la propiedad.
 - Datos del negocio (RFC, dirección).
@@ -166,9 +168,9 @@ Reglas para todas las sesiones (de CLAUDE.md):
   - oportunidades activas y pendientes;
   - tareas vencidas;
   - embudo por etapa.
-- "Plan y uso" (Owner/Admin): límites y consumo. "Cambiar plan" muestra "Próximamente".
+- ~~"Plan y uso" (Owner/Admin): límites y consumo. "Cambiar plan" muestra "Próximamente".~~ Hecho en la sesión 7.
 - Triggers `enforce_plan_limits` con mensajes claros.
-- Bitácora de auditoría visible para Owner/Admin.
+- ~~Bitácora de auditoría visible para Owner/Admin.~~ Hecho en la sesión 7 (equipo, invitaciones, embudo y negocio; falta mostrar contactos y oportunidades).
 - **Pendiente movido aquí por decisión del usuario (2026-11-17): rate limiting del Worker.**
   - Confirmar en la documentación si el binding de Rate Limiting de Cloudflare existe en el plan Free.
   - Elegir el mecanismo: binding, Durable Objects o solo los límites de Supabase Auth.

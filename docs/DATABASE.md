@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`.
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`.
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -146,7 +146,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - que el usuario no sea ya miembro;
   - que no se rebase el límite de miembros (lo vuelve a comprobar el trigger de `organization_members`).
 - Quién invita a qué rol (decisión del usuario, 2026-11-17): el owner invita como `admin` o `member`; un admin **solo como `member`**.
-- Límite de miembros: `create_invitation` cuenta miembros **más invitaciones vigentes** (sin aceptar, sin revocar y sin vencer) y falla si llegan a `max_members`. Así no se pueden repartir más enlaces que lugares.
+- Límite de miembros: miembros **más invitaciones vigentes** (sin aceptar, sin revocar y sin vencer) no pueden pasar de `max_members`. Así no se pueden repartir más enlaces que lugares. **Desde la sesión 7 lo aplica la base** (`enforce_plan_limits`, `before insert` en `organization_invitations`), también para un `INSERT` directo sin la RPC; `create_invitation` conserva su propia validación para dar el mismo mensaje antes. Miembros e invitaciones comparten el bloqueo por negocio (`pg_advisory_xact_lock`), así que aceptar e invitar al mismo tiempo no rebasan el límite. Una invitación ya vencida, cancelada o aceptada no ocupa lugar.
 - Si ya hay una invitación vencida para el mismo correo, `create_invitation` la revoca y crea otra; si hay una vigente, falla con un mensaje claro.
 - Trigger `private.protect_invitation`: no se puede deshacer una revocación ni revocar una invitación ya aceptada; las columnas distintas de `revoked_at`, `accepted_at` y `accepted_by` son inmutables.
 - Revocación automática (decisión del usuario, 2026-11-17): cuando quien creó una invitación sale o es removido del negocio, sus invitaciones pendientes de ese negocio se revocan (`revoke_invitations_of_departed_member`); si se borra su cuenta, se revocan todas las suyas (`revoke_invitations_of_deleted_account`, `before delete` en `profiles`, antes de que la FK ponga `invited_by = null`). Cambiar de rol no las revoca.
@@ -234,7 +234,8 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Índices:
   - UQ parcial `(pipeline_id) where stage_type = 'won'` y otro igual para `lost`: como máximo una etapa ganada y una perdida por embudo.
 - Trigger: no se puede borrar la única etapa `won` ni la única `lost` de un embudo, y siempre debe quedar al menos una etapa `open`.
-- No se puede borrar una etapa con oportunidades (FK `restrict` desde `leads`): la interfaz pide moverlas primero.
+- No se puede borrar una etapa con oportunidades, **incluidas las de la papelera**: el trigger `restrict_stage_delete_with_leads` (sesión 7, invoker) responde con un mensaje claro ("Esta etapa tiene 2 oportunidades (1 en la papelera). Muévelas a otra etapa antes de eliminarla. …"); la FK `restrict` desde `leads` lo impediría de todos modos. Corre después de `protect_pipeline_integrity` (orden alfabético), así que Ganado y Perdido responden primero que no se borran.
+- Editor del embudo (sesión 7): renombrar con `UPDATE` directo (RLS: Owner/Admin); agregar con `add_pipeline_stage` (queda al final de las abiertas, antes de Ganado y Perdido, y vuelve a numerar sin huecos); reordenar con `reorder_pipeline_stages` (recibe **todas** las etapas abiertas; Ganado y Perdido siempre al final); borrar con `DELETE` directo. Los colores no se editan todavía en la interfaz.
 - Embudo por defecto que crea `create_organization`:
 
 | position | name | stage_type |
@@ -406,7 +407,9 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `id` | bigint | PK, `generated always as identity` |
 | `organization_id` | uuid | NN, FK → `organizations(id) on delete cascade` |
 | `actor_id` | uuid | null, FK → `profiles(id) on delete set null` (null = sistema) |
-| `action` | text | NN, `check (action in ('insert','update','delete','soft_delete','restore','role_change','ownership_transfer','invitation_accept'))` |
+| `action` | text | NN, `check (action in ('insert','update','delete','soft_delete','restore','role_change','ownership_transfer','member_join','member_leave','member_remove','invitation_create','invitation_revoke','invitation_accept'))` (acciones del equipo e invitaciones: sesión 7) |
+| `actor_label` | text | null, `<= 500`. "Nombre (correo)" de quien hizo el cambio, guardado en ese momento (sesión 7). Solo para mostrar: la identidad es `actor_id`. Siempre lleva el correo, que nadie puede editar, para que un nombre copiado no confunda. |
+| `subject_label` | text | null, `<= 500`. De quién o de qué trata: la persona ("Nombre (correo)"), el correo invitado, la etapa, el embudo o el negocio (sesión 7). Así la bitácora se entiende aunque la persona ya haya salido. |
 | `table_name` | text | NN |
 | `record_id` | text | NN. Texto porque algunas PK son compuestas. |
 | `changes` | jsonb | NN, default `'{}'`. Solo las columnas cambiadas: `{col: [old, new]}`. |
@@ -414,6 +417,11 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 
 - Tablas auditadas: `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `contacts`, `leads`. En `contacts` y `leads`, `notes` se omite del diff, por tamaño y privacidad.
 - Lo escribe el trigger genérico `private.audit_row_change()` (`security definer`).
+- Acciones del equipo (sesión 7), todas por trigger:
+  - `organization_members`: `member_join` (alta: aceptar una invitación o crear el negocio), `member_leave` (quien sale es el mismo actor), `member_remove` (otra persona lo quitó; también al borrarse una cuenta, sin actor), `role_change` (admin ↔ member) y `ownership_transfer` (una sola fila, la del nuevo owner, con `{"role": [anterior, "owner"]}`; la fila del owner anterior no se registra aparte porque ocurre en la misma sentencia). `transfer_ownership` ya no escribe la bitácora a mano.
+  - `organization_invitations`: `invitation_create`, `invitation_revoke` (a mano o automática al salir quien invitó) e `invitation_accept`.
+  - `pipelines`/`pipeline_stages`: `insert`, `update` y `delete` (renombrar, reordenar, agregar, eliminar). Reordenar registra solo las etapas que cambiaron de lugar.
+- Pantalla "Bitácora" (Owner y Admin, sesión 7): equipo, invitaciones, embudo, datos del negocio y plan. Los registros de contactos y oportunidades siguen guardándose, pero no se muestran en esa pantalla.
 - Índice `(organization_id, created_at desc)`.
 - Retención: se conservan **12 meses** y después se purgan (decisión del usuario, 2026-11-17), para cuidar los 500 MB del plan gratuito. El mecanismo de la purga programada se define antes de producción (sesión 9).
 
@@ -439,7 +447,8 @@ Son `security definer` para leer `organization_members` sin volver a disparar su
 | `accept_invitation(token text)` → uuid | definer | Valida la invitación y crea la membresía. |
 | `change_member_role(org_id, user_id, new_role)` | definer | Solo owner. `new_role in ('admin','member')`. Protege al último owner. |
 | `transfer_ownership(org_id, new_owner_id)` | definer | Solo owner. El destino debe ser miembro; pasa a `owner` y el owner actual pasa a `admin`. |
-| `reorder_pipeline_stages(pipeline_id, stage_ids uuid[])` | **invoker** | Reasigna `position` en una transacción. La RLS aplica normalmente. |
+| `reorder_pipeline_stages(pipeline_id, stage_ids uuid[])` | **invoker** | **Implementada en la sesión 7.** Recibe todas las etapas abiertas en el orden nuevo y las numera 0..n−1; Ganado y Perdido quedan en n y n+1. Rechaza una lista incompleta, con repetidas o con Ganado/Perdido (`22023`). Solo Owner/Admin del negocio del embudo (`42501` con el mismo mensaje para un embudo ajeno o inventado). Bloquea el embudo (`for update`) mientras edita. |
+| `add_pipeline_stage(pipeline_id, name)` → uuid | **invoker** | Sesión 7. Agrega una etapa abierta al final de las abiertas (antes de Ganado y Perdido) y vuelve a numerar sin huecos, en una transacción. Nombre de 1 a 60 caracteres (`22023`) y sin repetir dentro del embudo, sin importar mayúsculas (`P0001`). Mismos permisos y bloqueo que la anterior. |
 
 Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 
@@ -457,10 +466,11 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `set_deleted_by` | `contacts`, `leads` | invoker; pone o limpia `deleted_by` cuando cambia `deleted_at` |
 | `prevent_contact_delete_with_active_leads` | `contacts` | invoker; rechaza el borrado lógico si hay oportunidades activas, con un mensaje que dice cuántas y qué hacer (sesión 5). A quien no es Owner/Admin lo deja pasar para que lo rechace la RLS por su rol, sin revelar nada. |
 | `protect_pipeline_integrity` | `pipelines`, `pipeline_stages` | invoker |
+| `restrict_stage_delete_with_leads` | `pipeline_stages` (`before delete`) | invoker; una etapa con oportunidades (también en la papelera) no se borra, con mensaje claro (sesión 7) |
 | `validate_timezone` | `organization_settings` | invoker |
 | `audit_row_change` | tablas auditadas | definer |
 | `record_usage_event` | `contacts`, `leads`, `organization_members`, `tasks` | definer |
-| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; **contactos desde la sesión 4: al crear y al restaurar** (`before insert or update of deleted_at`, cuenta los no borrados); **oportunidades desde la sesión 5**: cuenta las activas y valida cuando una oportunidad **pasa a estar activa**: al crear en una etapa abierta, **al restaurar** (`deleted_at` → null) y **al reabrir** (de `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). Mensaje: `Tu plan permite hasta N oportunidades activas. Cierra (como ganada o perdida) o elimina alguna para agregar otra.` |
+| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `organization_invitations` (sesión 7), `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines` y `organization_invitations`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; **contactos desde la sesión 4: al crear y al restaurar** (`before insert or update of deleted_at`, cuenta los no borrados); **oportunidades desde la sesión 5**: cuenta las activas y valida cuando una oportunidad **pasa a estar activa**: al crear en una etapa abierta, **al restaurar** (`deleted_at` → null) y **al reabrir** (de `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). Mensaje: `Tu plan permite hasta N oportunidades activas. Cierra (como ganada o perdida) o elimina alguna para agregar otra.` |
 | `protect_invitation` | `organization_invitations` | invoker |
 | `revoke_invitations_of_departed_member` | `organization_members` (`after delete`) | definer (ver `SECURITY.md` §3) |
 | `revoke_invitations_of_deleted_account` | `profiles` (`before delete`) | definer (ver `SECURITY.md` §3) |

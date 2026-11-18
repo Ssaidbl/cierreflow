@@ -508,3 +508,63 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 **Pendiente**
 - El aviso al entrar se muestra una vez por pestaña (`sessionStorage`): si alguien cierra sesión y vuelve a entrar en la misma pestaña, no se repite (el contador y el recuadro del Inicio sí siguen).
 - Las métricas del Inicio siguen como "Próximamente" (sesión 8).
+
+## Sesión 7 — Equipo y configuración (2026-11-17)
+
+**Estado: ✅ cerrada.** Los 10 puntos del prompt. Criterios del ROADMAP: 1–4 ✅; el 5 (RFC en la interfaz) queda pendiente porque el prompt limitó los datos del negocio a nombre, sector, ciudad, estado y teléfono (la base ya rechaza un RFC inválido con su `check`).
+
+**Orden de trabajo:** primero las pruebas pgTAP (`130_team_and_settings`, 62 aserciones, y los ajustes de `001`, `070` y `080`). Sin la migración fallaron como se esperaba (`column "actor_label" does not exist`; `001` por las RPC nuevas; `070`/`080` por las acciones nuevas). Después, la migración.
+
+**Hecho**
+- **Migración** `20261117230000_team_and_settings.sql` (ver `DATABASE.md` §3.5, §3.9, §3.16, §4 y `SECURITY.md` §3):
+  - `audit_logs`: acciones explícitas por trigger (`member_join`, `member_leave`, `member_remove`, `role_change`, `ownership_transfer`, `invitation_create`, `invitation_revoke`, `invitation_accept`) y `actor_label`/`subject_label` ("Nombre (correo)", correo invitado, etapa, negocio) guardados en el momento. La transferencia queda en **un** registro; `transfer_ownership` ya no escribe la bitácora a mano.
+  - **Límite de usuarios en la base:** `enforce_plan_limits` también `before insert` en `organization_invitations`: miembros + invitaciones vigentes ≤ `max_members`, aunque se inserte sin la RPC. Verifica Owner/Admin antes de leer el plan (sin oráculo) y comparte el bloqueo con las altas de miembros.
+  - Editor del embudo: RPC `add_pipeline_stage` y `reorder_pipeline_stages` (invoker; Ganado y Perdido siempre al final; numeración sin huecos) y trigger `restrict_stage_delete_with_leads` (mensaje claro; cuentan las de la papelera).
+- **Equipo** (`src/features/team/`, `/app/:orgId/equipo`, visible para todos):
+  - lista de miembros con rol y fecha; menú de acciones según la matriz de roles: el owner cambia roles (Administrador ↔ Miembro), transfiere la propiedad y quita a cualquiera; un admin solo quita members; un member no tiene acciones;
+  - "Salir del negocio" con confirmación (el owner lo ve desactivado con la explicación de transferir primero);
+  - invitar (Owner/Admin): correo y rol (un admin solo ve "Miembro"), lugares ocupados del plan, aviso cuando ya no hay lugares; el enlace se muestra **una vez** con "Copiar enlace" y vigencia de 7 días; invitaciones pendientes (vigentes y vencidas) con "Cancelar";
+  - qué puede hacer cada rol, en palabras simples.
+- **Aceptar la invitación** (`/invitacion`, pública): el token va en el fragmento (`#token=…`); se lee antes de pintar, se quita de la URL y del historial (`history.replaceState` + `navigate(replace)`) y se guarda en este navegador mientras la persona inicia sesión o crea su cuenta (`next=/invitacion` en login, registro y el correo de confirmación). Exige la cuenta del mismo correo; si no coincide, ofrece cerrar sesión y entrar con otra. "Crear tu negocio" avisa si hay una invitación pendiente.
+- **Configuración** (`/app/:orgId/configuracion/...`, solo Owner y Admin; un member ve "Solo para el propietario y los administradores" y no tiene el enlace en la barra lateral):
+  - **Negocio:** nombre, sector, ciudad, estado y teléfono (E.164), con validación en línea; conserva valores anteriores que no estén en las listas;
+  - **Embudo:** renombrar el embudo y las etapas, subir/bajar (con teclado), agregar y eliminar etapas intermedias; Ganado y Perdido sin botón de eliminar; una etapa con oportunidades explica por qué no se puede y enlaza a esas oportunidades; los cambios refrescan el tablero;
+  - **Plan y uso:** plan actual y uso contra sus límites (personas + invitaciones pendientes, contactos sin papelera, oportunidades activas, embudos), "Cambiar plan" desactivado con "Próximamente";
+  - **Bitácora:** filtro (todo, equipo e invitaciones, embudo, negocio y plan) y paginación de 25; frases en español ("Cambió el rol de … de Miembro a Administrador"); reordenar se agrupa en un renglón y la renumeración al agregar/eliminar no aparece aparte;
+  - **Integraciones:** WhatsApp, Pagos y Correo como "Próximamente", sin botones ni estados de conexión.
+- "Equipo" y "Configuración" ya son enlaces en la barra lateral (ya no queda nada como "Próximamente" ahí).
+
+**Pruebas nuevas**
+- pgTAP `130_team_and_settings` (62). **Mutación:** sin el trigger de invitaciones fallan 2.3 y 2.5–2.7; sin `restrict_stage_delete_with_leads` fallan 3.19 y 3.20 (después `db:reset`).
+- Unitarias `tests/unit/team.test.ts` y `settings.test.ts` (25): matriz de roles, enlace con el token en el fragmento, vigencia del token guardado, lugares del plan, frases de la bitácora y agrupación, esquema de datos del negocio y nombres de etapas.
+- Integración `tests/integration/db/team-and-settings.test.ts` (9, sesiones reales de la seed): Org A llena → la base rechaza la invitación; admin no invita como admin; member y owner_b no ven ni quitan; **cada conteo de "Plan y uso" coincide con una consulta SQL independiente**; agregar/renombrar/reordenar/eliminar etapa y su bitácora; etapa con oportunidades; member sin bitácora ni editor.
+- E2E `tests/e2e/team.spec.ts` (4):
+  1. invitar como Administrador → abrir el enlace en otro navegador sin sesión (la URL ya no tiene el token) → iniciar sesión con el correo invitado → aceptar → aparece en el equipo con su rol (para él y para el owner); como admin solo puede invitar como Miembro y un `POST /rpc/create_invitation` con rol admin y su sesión real responde `403 42501`; la bitácora registra la invitación y la entrada;
+  2. un member no ve "Configuración" ni entra por URL a ninguna sección, no tiene acciones en el equipo ni puede invitar; un admin sí ve la configuración, ve que no hay lugares y en un member solo tiene "Quitar del equipo" (sin "Cambiar rol" ni "Transferir");
+  3. editar el embudo (renombrar, agregar, subir, nombre repetido, etapa con oportunidades no se elimina, eliminar otra) → persiste al recargar → el Kanban muestra las columnas en ese orden → la bitácora lo cuenta;
+  4. integraciones y "Cambiar plan" como "Próximamente", sin botones; el medidor de personas de la Org A marca 3 de 3.
+  - Estabilidad: 12/12 con `--repeat-each=3`.
+- Capturas a 1280 px y 390 px de las 6 pantallas nuevas: sin desborde horizontal (`scrollWidth − innerWidth = 0` en todas).
+
+**Errores encontrados y resueltos**
+- `010_read_isolation` insertaba una invitación vigente en la Org A, que ya tiene 3 de 3: con la regla nueva la base la rechaza (correcto). La invitación de prueba de A ahora es una vencida (sigue siendo una fila que solo Owner/Admin de A ven).
+- Un helper en `private` con `EXECUTE` para `authenticated` rompía la prueba meta ("en `private` solo las auxiliares de RLS"): la verificación de permisos se escribió dentro de cada RPC.
+- pgTAP: un `with … update` dentro de `select is(...)` no es válido en Postgres (debe ir al nivel superior); `contacts` no admite `created_by` en el `INSERT` de `authenticated`, la preparación se hace como `postgres`.
+- E2E: el tablero vacío muestra un estado vacío, no columnas; la prueba crea una oportunidad en su negocio (y así comprueba también la etapa que no se puede eliminar).
+- Texto: "Muévelas" con una sola oportunidad → "Muévela". En "Plan y uso", "Embudos 1 de 1" ya no se pinta como alerta (usar el único embudo es lo normal) y no se repite "Gratis".
+- El bundle inicial creció de 126.5 a 129.7 KB comprimidos; las pantallas nuevas están en sus propios chunks bajo demanda.
+
+**Verificación final, en orden (base recién reiniciada):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 277/277 (unit 226, db 48, worker 3);
+- `supabase test db` 732/732 (15 archivos);
+- `pnpm build` 0;
+- `pnpm test:e2e` 47/47;
+- `pnpm check:secrets` "Sin secretos en dist/client (114 archivos revisados)";
+- `supabase db advisors --local --level warn --fail-on warn` "No issues found" (código 0); `supabase db lint` "No schema errors found"; `pnpm test:coverage` 0.
+
+**Pendiente**
+- RFC y dirección del negocio en la interfaz (ROADMAP sesión 7, criterio 5) y colores de las etapas.
+- La bitácora no muestra contactos ni oportunidades (sí se registran).
+- El enlace de invitación solo se ve al crearlo; si se pierde, se cancela y se crea otro (decisión de diseño: en la base solo queda el hash).
+- Purga de `audit_logs` a 12 meses (sesión 9), que ahora también incluye nombres y correos en `actor_label`/`subject_label`.
