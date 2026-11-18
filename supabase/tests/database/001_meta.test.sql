@@ -2,13 +2,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(32);
 
 -- Tablas del esquema public en esta etapa.
 select tables_are('public', array[
   'profiles', 'plans', 'organizations', 'organization_members', 'organization_invitations',
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
-  'tasks', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads'
+  'tasks', 'task_assignments', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.
@@ -34,6 +34,8 @@ select policies_are('public', 'pipelines',
 select policies_are('public', 'pipeline_stages', array[
   'pipeline_stages_select', 'pipeline_stages_insert', 'pipeline_stages_update', 'pipeline_stages_delete']);
 select policies_are('public', 'tasks', array['tasks_select', 'tasks_insert', 'tasks_update', 'tasks_delete']);
+select policies_are('public', 'task_assignments', array[
+  'task_assignments_select', 'task_assignments_insert', 'task_assignments_delete']);
 select policies_are('public', 'contacts', array[
   'contacts_select', 'contacts_insert', 'contacts_update']);
 select policies_are('public', 'leads', array[
@@ -133,7 +135,7 @@ select is(
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
   array['accept_invitation', 'change_member_role', 'create_invitation', 'create_organization',
-        'get_invitation', 'transfer_ownership'],
+        'create_task', 'get_invitation', 'transfer_ownership', 'update_task'],
   'authenticated solo ejecuta las RPC documentadas');
 
 -- En private, authenticated solo ejecuta las funciones auxiliares de RLS; anon no tiene acceso.

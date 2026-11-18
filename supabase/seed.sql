@@ -151,3 +151,27 @@ from public.contacts c
 join public.pipelines p on p.organization_id = c.organization_id and p.is_default
 join public.pipeline_stages s on s.pipeline_id = p.id and s.position = 0
 where c.email = 'contacto.b@example.com';
+
+-- ── Tareas ligadas y responsables (sesión 6) ────────────────────────────────
+-- Una tarea vencida de una oportunidad y una próxima de un contacto, para ver "Seguimientos pendientes".
+insert into public.tasks (organization_id, title, description, due_at, priority, lead_id, created_by)
+select l.organization_id, 'Llamar para dar seguimiento a la cotización (demo)', 'Dato de prueba.',
+       now() - interval '3 hours', 'high', l.id, 'aaaaaaaa-0000-4000-8000-000000000001'
+from public.leads l where l.title = 'Mantenimiento de flotilla (demo)';
+
+insert into public.tasks (organization_id, title, due_at, priority, contact_id, created_by)
+select c.organization_id, 'Enviar fotos del servicio terminado (demo)', now() + interval '1 day', 'normal', c.id,
+       'aaaaaaaa-0000-4000-8000-000000000003'
+from public.contacts c where c.email = 'lucia.demo@example.com';
+
+insert into public.task_assignments (organization_id, task_id, user_id, assigned_by)
+select t.organization_id, t.id, a.user_id, t.created_by
+from public.tasks t
+join (values
+  ('Llamar a cliente demo para confirmar cita', 'aaaaaaaa-0000-4000-8000-000000000003'::uuid),
+  ('Enviar cotización de prueba', 'aaaaaaaa-0000-4000-8000-000000000002'::uuid),
+  ('Llamar para dar seguimiento a la cotización (demo)', 'aaaaaaaa-0000-4000-8000-000000000001'::uuid),
+  ('Llamar para dar seguimiento a la cotización (demo)', 'aaaaaaaa-0000-4000-8000-000000000003'::uuid),
+  ('Enviar fotos del servicio terminado (demo)', 'aaaaaaaa-0000-4000-8000-000000000003'::uuid),
+  ('Tarea de prueba de la Org B', 'bbbbbbbb-0000-4000-8000-000000000001'::uuid)
+) as a(title, user_id) on a.title = t.title;

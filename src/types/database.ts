@@ -811,15 +811,78 @@ export type Database = {
         }
         Relationships: []
       }
+      task_assignments: {
+        Row: {
+          assigned_by: string | null
+          created_at: string
+          organization_id: string
+          task_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_by?: string | null
+          created_at?: string
+          organization_id: string
+          task_id: string
+          user_id: string
+        }
+        Update: {
+          assigned_by?: string | null
+          created_at?: string
+          organization_id?: string
+          task_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'task_assignments_assigned_by_fkey'
+            columns: ['assigned_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'task_assignments_member_fk'
+            columns: ['organization_id', 'user_id']
+            isOneToOne: false
+            referencedRelation: 'organization_members'
+            referencedColumns: ['organization_id', 'user_id']
+          },
+          {
+            foreignKeyName: 'task_assignments_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'task_assignments_task_fk'
+            columns: ['organization_id', 'task_id']
+            isOneToOne: false
+            referencedRelation: 'task_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'task_assignments_task_fk'
+            columns: ['organization_id', 'task_id']
+            isOneToOne: false
+            referencedRelation: 'tasks'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       tasks: {
         Row: {
           completed_at: string | null
           completed_by: string | null
+          contact_id: string | null
           created_at: string
           created_by: string | null
           description: string | null
           due_at: string | null
           id: string
+          lead_id: string | null
           organization_id: string
           priority: string
           status: string
@@ -830,11 +893,13 @@ export type Database = {
         Insert: {
           completed_at?: string | null
           completed_by?: string | null
+          contact_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
           due_at?: string | null
           id?: string
+          lead_id?: string | null
           organization_id: string
           priority?: string
           status?: string
@@ -844,11 +909,13 @@ export type Database = {
         Update: {
           completed_at?: string | null
           completed_by?: string | null
+          contact_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
           due_at?: string | null
           id?: string
+          lead_id?: string | null
           organization_id?: string
           priority?: string
           status?: string
@@ -864,11 +931,32 @@ export type Database = {
             referencedColumns: ['id']
           },
           {
+            foreignKeyName: 'tasks_contact_fk'
+            columns: ['organization_id', 'contact_id']
+            isOneToOne: false
+            referencedRelation: 'contacts'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
             foreignKeyName: 'tasks_created_by_fkey'
             columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'tasks_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'lead_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'tasks_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['organization_id', 'id']
           },
           {
             foreignKeyName: 'tasks_organization_id_fkey'
@@ -1024,6 +1112,74 @@ export type Database = {
           },
         ]
       }
+      task_list: {
+        Row: {
+          assignee_ids: string[] | null
+          completed_at: string | null
+          completed_by: string | null
+          contact_id: string | null
+          contact_name: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          due_at: string | null
+          id: string
+          lead_id: string | null
+          lead_status: string | null
+          lead_title: string | null
+          organization_id: string
+          priority: string
+          related_contact_id: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: 'tasks_completed_by_fkey'
+            columns: ['completed_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'tasks_contact_fk'
+            columns: ['organization_id', 'contact_id']
+            isOneToOne: false
+            referencedRelation: 'contacts'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'tasks_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'tasks_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'lead_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'tasks_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'tasks_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: string }
@@ -1036,6 +1192,19 @@ export type Database = {
         Returns: string
       }
       create_organization: { Args: { p_name: string }; Returns: string }
+      create_task: {
+        Args: {
+          p_assignee_ids?: string[]
+          p_contact_id?: string
+          p_description?: string
+          p_due_at?: string
+          p_lead_id?: string
+          p_organization_id: string
+          p_priority?: string
+          p_title: string
+        }
+        Returns: string
+      }
       get_invitation: {
         Args: { p_token: string }
         Returns: {
@@ -1046,6 +1215,17 @@ export type Database = {
       }
       transfer_ownership: {
         Args: { p_new_owner_id: string; p_organization_id: string }
+        Returns: undefined
+      }
+      update_task: {
+        Args: {
+          p_assignee_ids: string[]
+          p_description: string
+          p_due_at: string
+          p_priority: string
+          p_task_id: string
+          p_title: string
+        }
         Returns: undefined
       }
     }
