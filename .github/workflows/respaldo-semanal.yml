@@ -1,0 +1,99 @@
+# Respaldo semanal CIFRADO de la base de producción (docs/RESPALDOS.md). Costo $0: repo privado con los minutos y
+# el almacenamiento de artefactos gratuitos de GitHub Actions.
+#
+# - Hace el dump con la CLI de Supabase (roles, esquema y datos, el método recomendado por Supabase).
+# - Lo cifra con la llave PÚBLICA de deploy/backups/recipient.txt (age). La llave privada nunca está en GitHub,
+#   así que GitHub no puede descifrarlo.
+# - Solo sube el archivo .age. Lo sin cifrar existe unos segundos en el disco temporal del runner y se borra.
+# - El artefacto se borra solo a los 90 días.
+#
+# Requiere el secret SUPABASE_DB_URL (cadena de conexión del "session pooler"; ver docs/RESPALDOS.md).
+name: Respaldo semanal de producción
+
+on:
+  schedule:
+    # Domingos 10:23 UTC (04:23 de la Ciudad de México).
+    - cron: '23 10 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo-produccion
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Instalar dependencias (CLI de Supabase y librería de cifrado)
+        run: pnpm install --frozen-lockfile
+
+      - name: Revisar la llave pública antes de tocar la base
+        run: node scripts/backup-keys.mjs check
+
+      - name: Respaldar roles, esquema y datos
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL}" ]; then
+            echo "::error::Falta el secret SUPABASE_DB_URL (docs/RESPALDOS.md)."
+            exit 1
+          fi
+          umask 077
+          dir="${RUNNER_TEMP}/sin-cifrar"
+          mkdir -p "$dir"
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/roles.sql" --role-only
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/schema.sql"
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/data.sql" --use-copy --data-only
+          for f in roles.sql schema.sql data.sql; do
+            test -s "$dir/$f" || { echo "::error::$f quedó vacío"; exit 1; }
+          done
+          ls -l "$dir"
+
+      - name: Cifrar y borrar lo que no está cifrado
+        id: cifrar
+        run: |
+          set -euo pipefail
+          umask 077
+          stamp="$(date -u +%Y-%m-%dT%H%MZ)"
+          dir="${RUNNER_TEMP}/sin-cifrar"
+          out="${RUNNER_TEMP}/cifrado"
+          mkdir -p "$out"
+          tar -C "$dir" -czf "$dir/cierreflow-${stamp}.tar.gz" roles.sql schema.sql data.sql
+          node scripts/backup-keys.mjs encrypt "$dir/cierreflow-${stamp}.tar.gz" "$out/cierreflow-${stamp}.tar.gz.age"
+          shred -u "$dir"/*
+          rm -rf "$dir"
+          echo "nombre=cierreflow-${stamp}" >> "$GITHUB_OUTPUT"
+
+      - name: Comprobar que solo se sube lo cifrado
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/cifrado"
+          test ! -e "${RUNNER_TEMP}/sin-cifrar"
+          for f in "$out"/*; do
+            case "$f" in *.age) ;; *) echo "::error::Archivo no cifrado: $f"; exit 1 ;; esac
+            test "$(head -c 21 "$f")" = "age-encryption.org/v1" || { echo "::error::$f no está cifrado con age"; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.cifrar.outputs.nombre }}
+          path: ${{ runner.temp }}/cifrado/*.age
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0

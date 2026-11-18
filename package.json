@@ -28,7 +28,10 @@
     "env:local": "node scripts/write-local-env.mjs",
     "test:coverage": "vitest run --project unit --coverage",
     "check:secrets": "node scripts/check-bundle-secrets.mjs",
-    "pixelate": "node scripts/pixelate-landscapes.mjs"
+    "pixelate": "node scripts/pixelate-landscapes.mjs",
+    "backup:keygen": "node scripts/backup-keys.mjs keygen",
+    "backup:decrypt": "node scripts/backup-keys.mjs decrypt",
+    "backup:verify": "node scripts/backup-keys.mjs verify"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
@@ -61,6 +64,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "@vitest/coverage-v8": "5.1.0",
+    "age-encryption": "0.3.1",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-react-hooks": "7.1.1",
