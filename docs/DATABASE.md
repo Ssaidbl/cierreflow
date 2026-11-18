@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. Falta `task_assignments` (sesión 6).
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`.
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -340,6 +340,15 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - `(organization_id, lead_id)`.
 - **Tarea vencida:** `status = 'pending' and due_at < now()`.
 - **Se adelanta a la sesión 2** (decisión del usuario, 2026-11-17: las pruebas de borrado de tareas van en esa sesión). En la sesión 2 se crea sin `contact_id` ni `lead_id`; la sesión 6 los agrega con una migración nueva, junto con `task_assignments`.
+- **Sesión 6:**
+  - `tasks_target_check`: `num_nonnulls(contact_id, lead_id) <= 1` (de un contacto, de una oportunidad o de nada). El contacto de una oportunidad se obtiene a través de ella.
+  - FK compuestas `tasks_contact_fk` y `tasks_lead_fk` (`on delete cascade`). El vínculo se fija al crear: sin privilegio de `UPDATE` y en `prevent_immutable_changes`.
+  - `tasks_due_at_check`: `due_at >= '2000-01-01'`.
+  - Índices parciales `(organization_id, contact_id)`, `(organization_id, lead_id)` y `(organization_id, due_at) where status = 'pending'` (vencidas, próximas y el contador).
+  - Una tarea de un contacto u oportunidad en la papelera se trata como su historial: un member no la ve (RLS) y la vista `task_list` la oculta a todos hasta que se restaure.
+  - **Vista `task_list`** (`security_invoker`): la tarea con `related_contact_id` (el contacto ligado o el de la oportunidad), `contact_name`, `lead_title`, `lead_status` y `assignee_ids` (arreglo ordenado por fecha de asignación). "Mis tareas" filtra con `assignee_ids @> {uid}`; "Sin responsable", con `assignee_ids = '{}'`.
+  - **RPC `create_task(...)` y `update_task(...)`** (`security invoker`): la tarea y sus responsables en una transacción.
+  - **Próxima** (interfaz): pendiente y vence desde ahora hasta el final del día que está a 7 días de hoy, hora de `America/Mexico_City` (`src/features/tasks/rules.ts`).
 - `completed_at` y `completed_by` los pone el trigger `private.set_task_completion` cuando `status` cambia a `done` (y los limpia si deja de serlo); no tienen privilegio de escritura.
 - Borrado: owner y admin borran cualquier tarea; un member solo las que creó (decisión del usuario, 2026-11-17).
 
@@ -355,6 +364,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 
 - Índice `(organization_id, user_id)`: "mis tareas".
 - Sin `update`: para cambiar la asignación se borra la fila y se inserta otra.
+- **Implementada en la sesión 6.** Índices `(organization_id, user_id)`, `(organization_id, task_id)` y `(assigned_by)`. Si alguien sale del negocio, sus asignaciones se borran (FK `on delete cascade`).
 
 ### 3.14 `organization_subscriptions` (1:1, plan actual)
 

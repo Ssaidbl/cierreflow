@@ -456,3 +456,55 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 - `supabase db advisors --level warn` "No issues found"; `supabase db lint` sin errores;
 - `pnpm test:e2e` (puerto 4173, sin `E2E_PORT`) 37/37 en 5 corridas seguidas;
 - el commit, aislado del trabajo de la Sesión 6 en un `git worktree`: typecheck, lint, pruebas unitarias y build (ver el reporte de la sesión).
+
+## Sesión 6 — Tareas y seguimiento (2026-11-17)
+
+**Estado: ✅ cerrada.** Los 9 puntos del prompt y los 4 criterios del ROADMAP.
+
+**Orden de trabajo:** primero las pruebas pgTAP (`120_task_links_and_assignments`, `001_meta`). Sin la migración fallaron como se esperaba (`column "lead_id" of relation "tasks" does not exist`, 65 de 70 fallidas). Después, la migración.
+
+**Hecho**
+- **Migración** `20261117220000_task_links_and_assignments.sql` (ver `DATABASE.md` §3.12–3.13 y `SECURITY.md` §4):
+  - `tasks.contact_id` y `tasks.lead_id` con FK compuestas (mismo negocio), a lo más uno de los dos, fijos después de crear la tarea; `due_at >= 2000`.
+  - Políticas de `tasks` rehechas: un member no ve ni toca tareas de algo en la papelera; nadie crea tareas de algo en la papelera; un member solo borra las que creó.
+  - `task_assignments` (N:M): el responsable debe ser miembro del mismo negocio (FK compuesta a `organization_members`); `assigned_by` es quien llama; sin `UPDATE`; si alguien sale del negocio, se quitan sus asignaciones.
+  - Vista `task_list` (`security_invoker`): contacto, oportunidad y responsables; oculta las tareas de algo en la papelera.
+  - RPC `create_task` y `update_task` (`security invoker`): la tarea y sus responsables en una sola transacción.
+- **Seed:** una tarea vencida ligada a una oportunidad, una próxima ligada a un contacto y responsables para las tareas de demo.
+- **Interfaz:**
+  - `src/features/tasks/`: pantalla `/app/:orgId/tareas` con las vistas Mis tareas, Vencidas, Próximas (de hoy a 7 días, hora de CDMX) y Completadas; filtros de responsable (incluido "Sin responsable") y prioridad en la URL; paginación de 25.
+  - Panel lateral para crear y editar (título, vencimiento en hora de CDMX, prioridad, responsables con botones de alternar y detalles); validación en línea.
+  - Completar y reabrir con un clic (con "Deshacer" en el aviso); eliminar con confirmación, solo si se puede (Owner/Admin, o quien la creó).
+  - Tarjeta "Tareas" en la ficha de la oportunidad y del contacto (en el contacto, también las de sus oportunidades), con "Nueva tarea" ya ligada y "Ver completadas".
+  - `src/features/follow-ups/`: pantalla `/app/:orgId/seguimientos` ("Seguimientos pendientes"): tareas vencidas y oportunidades activas con seguimiento vencido o sin fecha, filtro por responsable, y por oportunidad "Crear tarea" y "Programar seguimiento".
+  - Alertas solo dentro de la app: contador en la barra lateral (se refresca después de cualquier escritura exitosa y cada minuto), aviso al entrar a un negocio (una vez por pestaña, abajo a la derecha, con "Ver pendientes") y un recuadro en el Inicio.
+  - `FollowUpChannel` con una sola implementación real, `inAppChannel` (`id: 'in_app'`); no hay canales vacíos.
+  - "Tareas" y "Seguimientos" ya son enlaces en la barra lateral.
+  - Estados vacíos por vista, skeletons, toasts; solo tokens y componentes existentes.
+
+**Criterios del ROADMAP (comprobados el 2026-11-17)**
+1. ✅ pgTAP: asignar a `owner_b` o a alguien sin negocio → `23503`; prueba 35 (`060` y `120`); `stage_change` no se falsifica (`100`, sin cambios).
+2. ✅ Unitarias `tests/unit/tasks.test.ts` (27): "vencida" con 7 casos (sin fecha, `done`, `cancelled`, hace 1 minuto, dentro de 1 minuto, justo ahora, cambio de día en CDMX) y "próxima" con el límite de las 00:00 de CDMX y otra zona horaria.
+3. ✅ E2E: una tarea con vencimiento ayer aparece en Vencidas, Mis tareas y Seguimientos pendientes; completarla la quita de las tres y la pone en Completadas; reabrirla la regresa.
+4. ✅ E2E: una nota agregada queda arriba del historial con la fecha en formato es-MX ("17 nov 2026, 8:37 p.m.").
+
+**Errores encontrados y resueltos**
+- **Bug real con el tablero:** al principio el contador guardaba sus datos bajo `['leads', orgId]`. La actualización optimista de "mover oportunidad" recorre esa raíz esperando oportunidades y con un número (`'leads' in 5`) lanzaba un error que cancelaba el movimiento (5 E2E de oportunidades fallaron). Las claves de seguimientos pasaron a `['follow-ups', orgId]`, que se invalidan después de cualquier mutación exitosa. La sesión "Oportunidades y embudo" endureció además `replaceLeadInCache` (commit `00d67b8`).
+- **Localizadores ambiguos:** con la tarjeta de tareas, las fichas tienen botones `Eliminar "<tarea>"`. Siete localizadores de `contacts.spec.ts` y `leads.spec.ts` sin `exact` encontraban varios botones; se les agregó `exact: true` (revisado por la otra sesión).
+- **E2E intermitente del tablero:** las oportunidades de `tasks.spec.ts` caían en "Nuevo" y movían las tarjetas que `leads.spec.ts` arrastraba en paralelo. Ahora se crean en "Negociación". Después: 54/54 con `--repeat-each=3` (tareas, oportunidades y contactos).
+- **Orden RLS antes que FK:** ligar una tarea a algo de otro negocio responde `42501` y no `23503`, sin revelar si existe. Las pruebas lo esperan así, y aparte comprueban la FK sin RLS.
+- **Trabajo en paralelo con la sesión "Oportunidades y embudo"** (mismo repo y base local): mismo timestamp de migración (la mía pasó a `20261117220000`), turnos para la base local y commits solo con rutas propias.
+- `supabase-js` no filtra un arreglo vacío con `.eq`; "Sin responsable" usa `.filter('assignee_ids', 'eq', '{}')`.
+
+**Verificación final, en orden (base recién reiniciada):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 243/243 (unit 201, db 39, worker 3);
+- `supabase test db` 670/670 (`120_`: 88; `001_meta`: 32);
+- `pnpm build` 0;
+- `pnpm test:e2e` 43/43 (`E2E_PORT=4175`);
+- `pnpm check:secrets` sin secretos;
+- `supabase db advisors --level warn --fail-on warn` "No issues found" (código 0); `supabase db lint` sin errores; `pnpm test:coverage` 0 (`features/tasks` 91 % de líneas).
+
+**Pendiente**
+- El aviso al entrar se muestra una vez por pestaña (`sessionStorage`): si alguien cierra sesión y vuelve a entrar en la misma pestaña, no se repite (el contador y el recuadro del Inicio sí siguen).
+- Las métricas del Inicio siguen como "Próximamente" (sesión 8).

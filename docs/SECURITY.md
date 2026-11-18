@@ -151,20 +151,29 @@ Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_co
 | delete | `(created_by = uid or OA) and M and type <> 'stage_change'` | El autor, Owner, Admin (decisión del usuario, 2026-11-17) |
 
 ### `tasks`
+**Sesión 6:** `contact_id` y `lead_id` (FK compuestas: del MISMO negocio; a lo más uno de los dos). Se fijan al crear: sin privilegio de `UPDATE` y en `prevent_immutable_changes`. "Visible" = el contacto o la oportunidad ligada pasa la RLS de quien consulta (un member no ve lo que está en la papelera; Owner y Admin sí).
+
 | Op. | Regla | Quién |
 | --- | --- | --- |
-| select | M | Miembros |
-| insert | with check `M and created_by = uid` | Miembros |
-| update | using y with check M | Miembros |
-| delete | `M and (created_by = uid or OA)` | Owner y Admin borran cualquiera; **un member solo las que creó** (decisión del usuario, 2026-11-17) |
+| select | `M and (contacto visible, si tiene) and (oportunidad visible, si tiene)` | Miembros. Un member no ve las tareas de algo en la papelera |
+| insert | with check `M and created_by = uid and (contacto no borrado) and (oportunidad no borrada)` | Miembros; nadie crea tareas de algo en la papelera |
+| update | using `M and vínculo visible`; with check `M` | Miembros (editar, priorizar, completar, reabrir) |
+| delete | `OA or (created_by = uid and M and vínculo visible)` | Owner y Admin borran cualquiera; **un member solo las que creó** (decisión del usuario, 2026-11-17) |
+
+Un vínculo a otro negocio, a un id inventado o a algo en la papelera responde el mismo `42501` (la RLS se evalúa antes que la FK): no revela si el registro existe. Sin RLS (llave secreta), la FK compuesta lo impide igual (`23503`).
 
 ### `task_assignments`
 | Op. | Regla | Quién |
 | --- | --- | --- |
-| select | M | Miembros |
-| insert | with check `M and assigned_by = uid`. La FK compuesta exige que el asignado sea miembro de la misma organización. | Miembros |
+| select | `M and exists (tarea visible)` | Miembros. La subconsulta pasa por la RLS de `tasks` |
+| insert | with check `M and assigned_by = uid and exists (tarea visible)`. La FK compuesta `(organization_id, user_id) → organization_members` exige que el responsable sea miembro del MISMO negocio (`23503` si no). | Miembros |
 | update | — | Nadie (se borra y se vuelve a crear) |
-| delete | M | Miembros |
+| delete | `M and exists (tarea visible)` | Miembros |
+
+Si alguien sale del negocio, sus asignaciones se borran en cascada (las tareas se quedan).
+
+### RPC `create_task` y `update_task` (sesión 6)
+**`security invoker`** (no `definer`): corren con los permisos de quien llama, así que aplican las mismas políticas, privilegios por columna y FK que un `insert`/`update` directo. Solo agrupan en una transacción la tarea y sus responsables (CLAUDE.md: operaciones atómicas de varias tablas por RPC): si un responsable no es del negocio, no queda la tarea a medias. `update_task` responde `"Esta tarea ya no está disponible."` (P0001) si la RLS filtró la fila, sin distinguir entre otro negocio, papelera o inexistente. `anon` no las ejecuta. La vista `task_list` es `security_invoker`.
 
 ### `organization_subscriptions`, `usage_events`, `audit_logs`
 | Op. | Regla | Quién |
@@ -264,7 +273,7 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 37. Un usuario no puede ser owner de más de 2 organizaciones: la tercera llamada a `create_organization` falla.
 38. Límite de embudos del plan (1): `admin_a` no puede crear un segundo embudo.
 
-**Dónde están (sesión 2):** `supabase/tests/database/`: `001_meta` (1–5), `010_read_isolation` (7–11), `020_write_isolation` (12–17, 20, 25, 29), `030_members_and_roles` (22–24), `040_invitations` (21, 27, 28, 36), `050_organizations_and_pipelines` (26, 33, 37, 38), `060_tasks` (35, parte de tareas) y `070_audit_and_usage`. La prueba meta 6 está en `tests/config/supabase-config.test.ts` (Vitest). **Sesión 4:** `090_contacts` cubre 9, 12–15, 17–19, 31 y 32 para `contacts`, el límite de contactos del plan y las notas (parte de 35) en `activities`; `900_security_review` extiende A4 a `contacts` (A4d–A4g). **Sesión 5:** `100_leads` cubre 9, 12–15 (etapa de otro embudo, embudo, contacto y responsable de otra organización), 17–19, 30 (`stage_change` exactamente una vez, no se crea, edita ni borra a mano) y 34 (contacto con oportunidades activas), además de `closed_at`, el motivo de pérdida, la fecha real de las actividades y el límite de oportunidades activas al crear, restaurar y reabrir (119 aserciones). `900_security_review` extiende A4 a `leads` (A4h–A4l). `001_meta` incluye `leads`, la vista y sus columnas protegidas.
+**Dónde están (sesión 2):** `supabase/tests/database/`: `001_meta` (1–5), `010_read_isolation` (7–11), `020_write_isolation` (12–17, 20, 25, 29), `030_members_and_roles` (22–24), `040_invitations` (21, 27, 28, 36), `050_organizations_and_pipelines` (26, 33, 37, 38), `060_tasks` (35, parte de tareas) y `070_audit_and_usage`. La prueba meta 6 está en `tests/config/supabase-config.test.ts` (Vitest). **Sesión 4:** `090_contacts` cubre 9, 12–15, 17–19, 31 y 32 para `contacts`, el límite de contactos del plan y las notas (parte de 35) en `activities`; `900_security_review` extiende A4 a `contacts` (A4d–A4g). **Sesión 5:** `100_leads` cubre 9, 12–15 (etapa de otro embudo, embudo, contacto y responsable de otra organización), 17–19, 30 (`stage_change` exactamente una vez, no se crea, edita ni borra a mano) y 34 (contacto con oportunidades activas), además de `closed_at`, el motivo de pérdida, la fecha real de las actividades y el límite de oportunidades activas al crear, restaurar y reabrir (119 aserciones). `900_security_review` extiende A4 a `leads` (A4h–A4l). `001_meta` incluye `leads`, la vista y sus columnas protegidas. **Sesión 6:** `120_task_links_and_assignments` (88 aserciones) cubre 9, 12, 13, 15 (tarea asignada a `owner_b` o a alguien sin negocio → FK; contacto u oportunidad de otro negocio), 17 (`assigned_by` de otra persona), 35 (borrado por rol con tareas ligadas), la visibilidad de tareas de algo en la papelera, la vista `task_list` y las RPC `create_task`/`update_task` (todo o nada). `001_meta` incluye `task_assignments` y las dos RPC.
 
 **Fuera de pgTAP**
 - Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.

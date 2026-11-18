@@ -130,6 +130,8 @@ Reglas para todas las sesiones (de CLAUDE.md):
 5. Los montos se muestran como `$12,500.00` (formato es-MX, MXN).
 
 ## Sesión 6 — Actividades y tareas
+**Estado:** cerrada el 2026-11-17 (ver `PROGRESS.md`). Además del backlog: vista "Seguimientos pendientes", contador en la barra lateral, aviso al entrar y el tipo `FollowUpChannel` con un solo canal (`in_app`).
+
 **Backlog**
 - Migraciones y pruebas de `task_assignments`; migración que agrega `contact_id` y `lead_id` a `tasks` (la tabla se creó en la sesión 2). `activities` y el historial del contacto ya existen desde la sesión 4; la sesión 5 agrega `lead_id`.
 - Historial (timeline) en la oportunidad.
