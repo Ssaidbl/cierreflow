@@ -334,3 +334,37 @@ test('integraciones y plan: todo lo que no existe dice "Próximamente"', async (
   await expect(members).toHaveAttribute('aria-valuenow', '3')
   await expect(members).toHaveAttribute('aria-valuemax', '3')
 })
+
+test('datos del negocio: RFC y dirección opcionales; un RFC inválido se rechaza en línea', async ({
+  page,
+}) => {
+  const ownerEmail = newUser('rfc', 'Dueño RFC E2E')
+  await signIn(page, ownerEmail, PASSWORD)
+  const organizationId = await createBusiness(page, `Negocio RFC E2E ${RUN}`)
+  await page.goto(`/app/${organizationId}/configuracion/negocio`)
+
+  await page.getByLabel('RFC (opcional)').fill('ABC123')
+  await page.getByLabel('Código postal (opcional)').fill('0600')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText(/^Escribe un RFC válido/)).toBeVisible()
+  await expect(page.getByText('El código postal tiene 5 números.')).toBeVisible()
+  expect(
+    localSql(
+      `select coalesce(tax_id, '-') from public.organizations where id = '${organizationId}'`,
+    ),
+  ).toBe('-')
+
+  // Con espacios, guiones y minúsculas: se guarda normalizado.
+  await page.getByLabel('RFC (opcional)').fill('abc-010203 xy9')
+  await page.getByLabel('Dirección (opcional)').fill('Av. Juárez 10, Col. Centro')
+  await page.getByLabel('Código postal (opcional)').fill('72000')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText('Guardamos los datos del negocio.')).toBeVisible()
+  expect(
+    localSql(
+      `select tax_id || '|' || address_line || '|' || postal_code from public.organizations where id = '${organizationId}'`,
+    ),
+  ).toBe('ABC010203XY9|Av. Juárez 10, Col. Centro|72000')
+  await page.reload()
+  await expect(page.getByLabel('RFC (opcional)')).toHaveValue('ABC010203XY9')
+})
