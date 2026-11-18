@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { organizationIdFrom, signIn } from './support/helpers'
+import { organizationIdFrom, searchInHistory, signIn } from './support/helpers'
 import { localSql } from './support/local-db'
 
 // Sesión 5 — oportunidades y Kanban. Datos con prefijo propio; se borran físicamente al terminar (solo local).
@@ -382,7 +382,8 @@ test('la lista filtra por etapa, responsable y seguimiento vencido, y busca por 
 
   // Búsqueda por el contacto, sin acentos.
   await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill('lucia demo')
-  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('lucia demo')
+  await expect.poll(() => searchInHistory(page)).toBe('lucia demo')
+  expect(new URL(page.url()).searchParams.has('q')).toBe(false)
   await expect(page.getByRole('link', { name: 'Mantenimiento de flotilla (demo)' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Convenio de refacciones (demo)' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Limpiar filtros' }).first().click()

@@ -1,6 +1,6 @@
 import { BriefcaseIcon, PlusIcon, SearchIcon, SearchXIcon, XIcon } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
@@ -28,6 +28,7 @@ import { useLeadList, usePipeline } from '@/features/leads/hooks'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useTeamMembers } from '@/features/organizations/team'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { useListParams } from '@/hooks/use-list-params'
 
 const ALL = 'todos'
 const NONE = 'ninguno'
@@ -77,12 +78,11 @@ export function LeadsListPage() {
   const pipeline = usePipeline(organization.id)
   const team = useTeamMembers(organization.id)
   const searchId = useId()
-  const [params, setParams] = useSearchParams()
+  // Filtros en la URL; el término de búsqueda en el historial del navegador, nunca en la URL (S9-4).
+  const { params, q, updateParams } = useListParams()
   // "Ahora" fijo mientras se ve la página: los filtros de seguimiento no cambian la consulta en cada render.
   const [now] = useState(() => new Date())
 
-  // El estado del listado vive en la URL: se puede compartir, recargar y volver con "atrás".
-  const q = params.get('q') ?? ''
   const stageParam = params.get('etapa')
   const owner = params.get('responsable')
   const followUpParam = params.get('seguimiento')
@@ -94,21 +94,6 @@ export function LeadsListPage() {
     ? (stageParam ?? undefined)
     : undefined
   const page = Math.max(1, Number.parseInt(params.get('pagina') ?? '1', 10) || 1)
-
-  function updateParams(changes: Record<string, string | null>, resetPage = true) {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        for (const [key, value] of Object.entries(changes)) {
-          if (value === null || value === '') next.delete(key)
-          else next.set(key, value)
-        }
-        if (resetPage) next.delete('pagina')
-        return next
-      },
-      { replace: true },
-    )
-  }
 
   const [searchText, setSearchText] = useState(q)
   const debouncedSearch = useDebouncedValue(searchText, 300)

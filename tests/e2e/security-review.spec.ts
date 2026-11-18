@@ -4,7 +4,13 @@ import type { AddressInfo } from 'node:net'
 
 import { expect, test, type APIRequestContext } from '@playwright/test'
 
-import { SEED_PASSWORD, signIn, uniqueEmail, waitForEmailLink } from './support/helpers'
+import {
+  organizationIdFrom,
+  SEED_PASSWORD,
+  signIn,
+  uniqueEmail,
+  waitForEmailLink,
+} from './support/helpers'
 import { ageSessions, createConfirmedUser, deleteUser } from './support/local-db'
 
 // Revisión de seguridad (2026-11-17). Cada prueba afirma el comportamiento SEGURO:
@@ -142,6 +148,71 @@ test.describe('API de datos: token de invitación y funciones privadas', () => {
     console.log('Org A real   →', real.status, real.body.code, real.body.message)
     console.log('Id inventado →', invented.status, invented.body.code, invented.body.message)
     expect(real).toEqual(invented)
+  })
+})
+
+test.describe('Datos personales fuera de las URL (S9-4)', () => {
+  test('buscar, revisar duplicados y elegir contacto no ponen nombres, correos ni teléfonos en ninguna URL', async ({
+    page,
+  }) => {
+    // Todas las peticiones del navegador: la app, la API de datos, Auth y los estáticos.
+    const urls: string[] = []
+    page.on('request', (request) => urls.push(request.url()))
+    await signIn(page, 'member.a@example.com')
+    const base = `/app/${organizationIdFrom(page)}`
+    const searchbox = page.getByRole('searchbox', { name: 'Buscar', exact: true })
+
+    // Lista de contactos: por correo y por teléfono.
+    await page.goto(`${base}/contactos`)
+    await searchbox.fill('lucia.demo@example.com')
+    await expect(page.getByText('Lucía Demo Hernández').first()).toBeVisible()
+    await expect(page.getByText('José Demo Martínez')).toHaveCount(0)
+    // Al recargar, la búsqueda sigue (vive en el historial del navegador) y la URL sigue sin ella.
+    await page.reload()
+    await expect(searchbox).toHaveValue('lucia.demo@example.com')
+    await expect(page.getByText('Lucía Demo Hernández').first()).toBeVisible()
+    await searchbox.fill('55 1111 0001')
+    await expect(page.getByText('Lucía Demo Hernández').first()).toBeVisible()
+
+    // Lista de oportunidades: por nombre del contacto.
+    await page.goto(`${base}/oportunidades/lista`)
+    await searchbox.fill('lucia demo')
+    await expect(page.getByRole('link', { name: 'Mantenimiento de flotilla (demo)' })).toBeVisible()
+
+    // Revisión de duplicados al crear un contacto (correo, teléfono y nombre).
+    await page.goto(`${base}/contactos/nuevo`)
+    await page.getByLabel('Nombre', { exact: true }).fill('Lucía')
+    await page.getByLabel('Apellidos (opcional)').fill('Demo Hernández')
+    await page.getByLabel('Correo (opcional)').fill('Lucia.Demo@Example.com')
+    await page.getByLabel('Teléfono (opcional)').fill('55 1111 0001')
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Este contacto ya existe' }),
+    ).toBeVisible()
+
+    // Selector de contacto de una oportunidad nueva.
+    await page.goto(`${base}/oportunidades/nueva`)
+    await page.getByLabel('Contacto', { exact: true }).fill('lucia demo')
+    await expect(page.getByRole('button', { name: 'Elegir a Lucía Demo Hernández' })).toBeVisible()
+
+    const personal = ['lucia', 'hernandez', 'example.com', '11110001', '1111 0001']
+    const plain = (url: string) => {
+      try {
+        return decodeURIComponent(url.replaceAll('+', ' '))
+      } catch {
+        return url
+      }
+    }
+    const leaked = urls.filter((url) => {
+      const text = plain(url)
+        .normalize('NFD')
+        .replace(/\p{Diacritic}/gu, '')
+        .toLowerCase()
+      return personal.some((value) => text.includes(value))
+    })
+    expect(urls.some((url) => url.includes('/rest/v1/rpc/search_contacts'))).toBe(true)
+    expect(urls.some((url) => url.includes('/rest/v1/rpc/find_contact_duplicates'))).toBe(true)
+    expect(urls.some((url) => url.includes('/rest/v1/rpc/search_leads'))).toBe(true)
+    expect(leaked).toEqual([])
   })
 })
 

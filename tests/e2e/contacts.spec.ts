@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { organizationIdFrom, signIn } from './support/helpers'
+import { organizationIdFrom, searchInHistory, signIn } from './support/helpers'
 import { localSql } from './support/local-db'
 
 // Sesión 4 — contactos. Datos de prueba con prefijo propio; se borran físicamente al terminar (solo local).
@@ -30,8 +30,9 @@ async function openContacts(page: Page) {
 
 async function search(page: Page, text: string) {
   await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill(text)
-  // La búsqueda pasa a la URL tras una pausa; se espera a que la URL tenga ESTE texto.
-  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(text.trim())
+  // Tras una pausa, la búsqueda pasa al historial del navegador (history.state), nunca a la URL (S9-4).
+  await expect.poll(() => searchInHistory(page)).toBe(text.trim())
+  expect(new URL(page.url()).searchParams.has('q')).toBe(false)
 }
 
 test('crear → buscar → editar → borrar → restaurar (admin)', async ({ page }) => {

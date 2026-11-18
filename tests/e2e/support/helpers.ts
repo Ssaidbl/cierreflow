@@ -67,3 +67,16 @@ export function organizationIdFrom(page: Page): string {
   if (!id) throw new Error(`La URL no tiene un id de negocio: ${page.url()}`)
   return id
 }
+
+/**
+ * Término de búsqueda de las listas: va en el estado de la entrada del historial (React Router lo guarda en
+ * `history.state.usr`), no en la URL (src/hooks/use-list-params.ts, SECURITY.md §8 S9-4).
+ */
+export function searchInHistory(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    // Sin tipos del DOM en las pruebas: se accede a history con un tipo mínimo.
+    const { history } = globalThis as unknown as { history: { state: unknown } }
+    const state = history.state as { usr?: { q?: unknown } } | null
+    return typeof state?.usr?.q === 'string' ? state.usr.q : ''
+  })
+}
