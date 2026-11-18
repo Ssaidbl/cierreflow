@@ -98,7 +98,7 @@ select is(
      and (c.column_name in ('id', 'organization_id', 'user_id', 'created_by', 'created_at', 'role',
                             'deleted_by', 'invited_by', 'token_hash', 'is_default', 'stage_type',
                             'completed_at', 'completed_by', 'pipeline_id', 'accepted_at', 'accepted_by',
-                            'expires_at', 'plan_id', 'actor_id',
+                            'expires_at', 'plan_id', 'actor_id', 'actor_label', 'subject_label',
                             'display_name', 'email_normalized', 'search_text',
                             'lead_id', 'closed_at', 'stage_changed_at')
           or (c.table_name = 'profiles' and c.column_name = 'email')
@@ -134,8 +134,9 @@ select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}')
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['accept_invitation', 'change_member_role', 'create_invitation', 'create_organization',
-        'create_task', 'get_invitation', 'transfer_ownership', 'update_task'],
+  array['accept_invitation', 'add_pipeline_stage', 'change_member_role', 'create_invitation',
+        'create_organization', 'create_task', 'get_invitation', 'reorder_pipeline_stages',
+        'transfer_ownership', 'update_task'],
   'authenticated solo ejecuta las RPC documentadas');
 
 -- En private, authenticated solo ejecuta las funciones auxiliares de RLS; anon no tiene acceso.

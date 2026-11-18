@@ -106,32 +106,38 @@ export type Database = {
         Row: {
           action: string
           actor_id: string | null
+          actor_label: string | null
           changes: NonNullable<Json>
           created_at: string
           id: number
           organization_id: string
           record_id: string
+          subject_label: string | null
           table_name: string
         }
         ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
+          actor_label?: string | null
           changes?: NonNullable<Json>
           created_at?: string
           id?: never
           organization_id: string
           record_id: string
+          subject_label?: string | null
           table_name: string
         }
         Update: {
           action?: string
           actor_id?: string | null
+          actor_label?: string | null
           changes?: NonNullable<Json>
           created_at?: string
           id?: never
           organization_id?: string
           record_id?: string
+          subject_label?: string | null
           table_name?: string
         }
         Relationships: [
@@ -1183,6 +1189,7 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: string }
+      add_pipeline_stage: { Args: { p_name: string; p_pipeline_id: string }; Returns: string }
       change_member_role: {
         Args: { p_organization_id: string; p_role: string; p_user_id: string }
         Returns: undefined
@@ -1212,6 +1219,10 @@ export type Database = {
           organization_name: string
           role: string
         }[]
+      }
+      reorder_pipeline_stages: {
+        Args: { p_pipeline_id: string; p_stage_ids: string[] }
+        Returns: undefined
       }
       transfer_ownership: {
         Args: { p_new_owner_id: string; p_organization_id: string }

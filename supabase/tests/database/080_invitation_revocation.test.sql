@@ -54,7 +54,7 @@ select ok((select revoked_at is null from public.organization_invitations where 
 select is((select count(*)::int from public.organization_members where organization_id = :'org_a' and user_id = :'amigo1'), 1,
   '1e. quien ya había aceptado sigue siendo miembro');
 select is((select actor_id from public.audit_logs
-           where table_name = 'organization_invitations' and action = 'update'
+           where table_name = 'organization_invitations' and action = 'invitation_revoke'
              and record_id = (select id::text from public.organization_invitations where email = 'pendiente.a@example.com')),
   :'admin_a'::uuid, '1f. la bitácora registra la revocación con quien salió como actor');
 
@@ -85,7 +85,7 @@ select pg_temp.logout();
 select ok((select revoked_at is not null from public.organization_invitations where email = 'amigo2@example.com'),
   '2a. la invitación pendiente del admin removido quedó revocada');
 select is((select actor_id from public.audit_logs
-           where table_name = 'organization_invitations' and action = 'update'
+           where table_name = 'organization_invitations' and action = 'invitation_revoke'
              and record_id = (select id::text from public.organization_invitations where email = 'amigo2@example.com')),
   :'owner_a'::uuid, '2b. la bitácora registra al owner como actor');
 select pg_temp.login_as(:'amigo2');

@@ -41,12 +41,12 @@ select results_eq(format($$select record_id, changes from public.audit_logs
   format($$values (%L::text, '{"role": ["member", "admin"]}'::jsonb)$$, :'member_a'),
   'el cambio de rol queda como role_change');
 
--- Quitar a alguien queda como delete con sus datos anteriores.
+-- Quitar a alguien queda como member_remove con sus datos anteriores (sesión 7: acciones explícitas).
 select pg_temp.login_as(:'owner_a');
 delete from public.organization_members where organization_id = :'org_a' and user_id = :'member_a';
 select pg_temp.logout();
 select ok(exists (select 1 from public.audit_logs where organization_id = :'org_a' and table_name = 'organization_members'
-                  and action = 'delete' and record_id = :'member_a' and changes -> 'role' = '["admin", null]'),
+                  and action = 'member_remove' and record_id = :'member_a' and changes -> 'role' = '["admin", null]'),
   'quitar un miembro queda registrado');
 
 -- Las invitaciones se auditan sin el hash del token.
@@ -54,7 +54,7 @@ select pg_temp.login_as(:'owner_a');
 select public.create_invitation(:'org_a', 'auditada@example.com', 'member');
 select pg_temp.logout();
 select ok(exists (select 1 from public.audit_logs where organization_id = :'org_a'
-                  and table_name = 'organization_invitations' and action = 'insert'),
+                  and table_name = 'organization_invitations' and action = 'invitation_create'),
   'crear una invitación queda registrado');
 select is((select count(*)::int from public.audit_logs where changes ? 'token_hash'), 0,
   'el hash del token nunca se guarda en la bitácora');

@@ -8,9 +8,11 @@ select plan(47);
 insert into public.tasks (organization_id, title, created_by) values
   (:'org_a', 'Tarea A', :'owner_a'),
   (:'org_b', 'Tarea B', :'owner_b');
-insert into public.organization_invitations (organization_id, email, role, token_hash, invited_by) values
-  (:'org_a', 'nuevo.a@example.com', 'member', 'hash-a', :'owner_a'),
-  (:'org_b', 'nuevo.b@example.com', 'member', 'hash-b', :'owner_b');
+-- La Org A ya tiene 3 de 3 miembros: desde la sesión 7 la base no acepta una invitación vigente ahí,
+-- así que la de A es una vencida (sigue siendo una fila que solo Owner/Admin de A deben ver).
+insert into public.organization_invitations (organization_id, email, role, token_hash, invited_by, expires_at, created_at) values
+  (:'org_a', 'nuevo.a@example.com', 'member', 'hash-a', :'owner_a', now() - interval '1 day', now() - interval '8 days'),
+  (:'org_b', 'nuevo.b@example.com', 'member', 'hash-b', :'owner_b', now() + interval '7 days', now());
 
 -- 7. anon: sin privilegios en ninguna tabla.
 select pg_temp.login_anon();
