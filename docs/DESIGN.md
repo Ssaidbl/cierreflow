@@ -44,6 +44,9 @@ No hay modo oscuro: la clase `.dark` nunca se aplica y los toasts van siempre en
 - `ProgressBar`: es decorativa (`aria-hidden`) porque el número siempre va escrito al lado. Solo se usa donde hay un total real con qué comparar: activas de registradas, pendientes de activas, ganadas de cerradas, valor por etapa y uso del plan. No se muestran "cambios contra el periodo anterior" porque ese dato no existe.
 - `segmentedGroupClass` / `segmentedItemClass`: selectores de periodo, vista y sección.
 - `Badge`: pastillas `success`, `destructive`, `warning`, `sky`, `secondary` y `outline`. La etapa abierta va en `sky`, la ganada en `success` y la perdida en `destructive`.
+- Tablas y Kanban a 1280 px:
+  - en la tabla de contactos, el nombre no se parte desde 768 px; correo y responsable se recortan con "…", y Origen y Responsable aparecen desde 1280 px, para que no haya desplazamiento lateral a 1024 ni a 1280;
+  - en el Kanban, columnas de 224 px desde 1024 px (4 completas a 1280) y un degradado del color del fondo en el borde mientras haya más columnas a un lado (`board-more-left` / `board-more-right`).
 - `EmptyState` con `scene`: ilustración del módulo solo cuando todavía no hay nada registrado. Para "sin resultados" basta el ícono.
 
 ## 3. Paisajes en pixel art

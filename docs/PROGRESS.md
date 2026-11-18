@@ -761,6 +761,55 @@ Mutaciones comprobadas: la frase visible en celular da 1.2:1 a 3.2:1, y la frase
 - 58 capturas (29 pantallas × 1280 y 390 px) con 0 px de desborde horizontal.
 
 **Pendiente**
-- `next-themes` quedó sin uso (se puede quitar de las dependencias).
+- ~~`next-themes` quedó sin uso~~: se quitó en la parte 2.
 - Los selectores segmentados con muchas opciones (Tareas, Configuración) se desplazan de lado en celular, como antes.
 - Despliegue: requiere que el usuario cree las cuentas.
+
+## Sesión 10 (parte 2) — Ajustes antes del despliegue (2026-11-18)
+
+**Estado: ✅ cerrada.** Seis ajustes pedidos por el usuario.
+
+1. **Aviso de seguimientos pendientes:**
+   - no sale en el Inicio, que ya tiene el recuadro, ni en Seguimientos: entrar ahí cuenta como avisado;
+   - en otra pantalla sale una vez por pestaña: flotante en escritorio y, en celular, como recuadro dentro de la página, arriba del contenido (lo empuja, nunca lo tapa) y que se puede cerrar.
+
+   Pruebas: unitarias del canal (celular → recuadro, nunca toast) y E2E de los tres casos.
+2. **"Contactos" en toda la interfaz.** Se cambió en:
+   - la tarjeta del Inicio;
+   - los pasos para empezar y su botón ("Agregar contacto");
+   - los textos de acceso y la portada;
+   - integraciones;
+   - los estados vacíos de oportunidades.
+
+   Se conserva "clientes y prospectos" en el estado vacío de Contactos porque explica qué es un contacto.
+3. **Las E2E ya no modifican la seed.**
+   - Cada prueba que escribe usa su propio negocio: la fixture `tenant` crea 3 cuentas nuevas y una copia de los datos de "Taller Demo A", y lo borra todo al terminar. Las de solo lectura usan la seed.
+   - Las cuentas registradas por la interfaz se borran en `afterEach`.
+   - `seed-guard.ts` hace fallar la suite si cambió o quedó algo en cualquier tabla.
+
+   Antes, la prueba del perfil renombraba a admin.a ("Adán Editado …"), y en la base había 8 cuentas y 3 negocios en lugar de 5 y 2.
+4. **Tabla de contactos:**
+   - el nombre ya no se parte a 1280 px;
+   - correo y responsable se recortan con "…";
+   - Origen y Responsable aparecen desde 1280 px. A 1024 px la tabla ya no se desplaza de lado (antes: 924 px de contenido en 702).
+5. **Kanban:** 4 columnas completas a 1280 px (columnas de 224 px desde 1024 px) y un degradado en el borde cuando hay más columnas a un lado.
+6. **`next-themes`** quitado de las dependencias.
+
+**Mutaciones comprobadas:**
+- forzar el nombre a partirse → la prueba falla con "ocupa 2 líneas";
+- con `locator.evaluate` en texto la función no se ejecuta (daba `NaN` y no desplazaba el tablero): se cambió a `page.evaluate` con expresiones completas.
+
+**Verificación final, en orden (base recién reiniciada con `supabase db reset`):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 310/310 (24 archivos);
+- `supabase test db` 836/836 (18 archivos);
+- `pnpm build` 0;
+- `pnpm test:e2e` 64/64, "Seed intacta: 17 tablas con la misma huella que antes de la suite.";
+- `pnpm check:secrets` "Sin secretos en dist/client (131 archivos revisados)";
+- consulta directa después de la suite:
+  - 5 cuentas con sus nombres originales y 0 nombres "Editado";
+  - negocios "Taller Demo A" y "Taller Demo B";
+  - 6 contactos, 7 oportunidades y 6 tareas, igual que la seed;
+- capturas nuevas de Inicio, Contactos y Oportunidades a 1280 y 390 px: 0 px de desborde y 0 avisos flotantes en el Inicio.
+
+**Pendiente:** el despliegue (requiere que el usuario cree las cuentas).
