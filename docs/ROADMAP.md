@@ -109,6 +109,9 @@ Reglas para todas las sesiones (de CLAUDE.md):
 5. Con 1,000 contactos de seed, el listado responde en menos de 300 ms en local (medido con `explain analyze` de la consulta).
 
 ## Sesión 5 — Embudos y oportunidades (Kanban)
+
+**Estado: ✅ cerrada (2026-11-17).** Además del backlog: lista con filtros, papelera de oportunidades, fecha real de las actividades y actualización optimista con reversión. `won_at`/`lost_at` se sustituyeron por `closed_at` + `status` (prompt de la sesión); el criterio 3 se comprueba con `closed_at`. Ver `PROGRESS.md`.
+
 **Backlog**
 - Migraciones y pruebas de `leads` y del trigger de cambio de etapa.
 - `activities`: agregar `lead_id` (FK compuesta), reemplazar `activities_target_check` por `contact_id is not null or lead_id is not null` y ajustar `activities_select`/`activities_insert`, que hoy exigen un contacto visible (pendiente de la sesión 4).
@@ -122,7 +125,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 **Criterios de aceptación**
 1. pgTAP: prueba 15 (etapa de otro embudo, contacto de otra organización), prueba 30 (`stage_change` exactamente una vez), prueba 34 (contacto con oportunidades activas) y pruebas de borrado lógico, en verde.
 2. Unitarias: las funciones "activa", "pendiente" y "venta registrada" coinciden con las definiciones de CLAUDE.md, con al menos 8 casos.
-3. E2E: mover una tarjeta de "Nuevo" a "Ganado" con el mouse **y** con el teclado actualiza la columna y registra `won_at`.
+3. E2E: mover una tarjeta de "Nuevo" a "Ganado" con el mouse **y** con el teclado actualiza la columna y registra `closed_at` (antes `won_at`; cambio de la sesión 5).
 4. E2E en un viewport de 390×844: el Kanban se puede usar y mover una tarjeta con "Mover a…" funciona.
 5. Los montos se muestran como `$12,500.00` (formato es-MX, MXN).
 

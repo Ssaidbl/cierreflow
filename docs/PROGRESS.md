@@ -372,3 +372,63 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 **Pendiente**
 - Sesión 5: `lead_id` en `activities` y el trigger `prevent_contact_delete_with_active_leads`.
 - La fecha de una actividad es la de su registro; capturar otra fecha (p. ej. una llamada de ayer) queda para la sesión 6.
+
+## Sesión 5 — Oportunidades y embudo (2026-11-17)
+
+**Estado: ✅ cerrada.** Los 9 puntos del prompt y los 5 criterios del ROADMAP.
+
+**Orden de trabajo:** primero las pruebas pgTAP (`100_leads`, A4h–A4l en `900`, `001_meta`). Sin la migración fallaron como se esperaba (`relation "public.leads" does not exist`).
+
+**Hecho**
+- **Migración** `20261117200000_leads.sql` (ver `DATABASE.md` §3.10 y §3.11, `SECURITY.md` §3, §4):
+  - `leads` con borrado lógico; restaurar y ver la papelera solo Owner y Admin; sin borrado físico por la API.
+  - FK compuestas: la etapa es del embudo de la oportunidad, y el embudo, el contacto y el responsable son de la misma organización.
+  - `value numeric(14,2) >= 0` (MXN, sin IVA).
+  - `status` y `closed_at` los pone la base desde la etapa: al pasar a `won`/`lost` se guarda `closed_at`; al reabrir se limpian `closed_at` y `lost_reason` (opcional).
+  - Cada cambio de etapa crea **una** actividad `stage_change` (trigger `definer`), que nadie crea, edita ni borra.
+  - `activities.lead_id` (migración nueva); cada actividad es de un contacto o de una oportunidad; `occurred_at` = fecha real, sin fechas futuras.
+  - Un contacto con oportunidades activas no va a la papelera: "Este contacto tiene N oportunidades abiertas. Ciérralas (como ganadas o perdidas) o elimínalas antes de eliminar el contacto."
+  - Límite del plan (200 activas) al crear, restaurar y reabrir, verificando `is_org_member` antes de leer el plan; A4 extendida.
+  - Vista `lead_list` (`security_invoker`) para buscar por servicio y contacto sin acentos.
+  - Seed: 6 oportunidades de demo en la Org A y 1 en la Org B.
+- **Interfaz** (`src/features/leads/`), rutas `/app/:orgId/oportunidades[/lista|/nueva|/papelera|/:id|/:id/editar]`:
+  - tablero Kanban: arrastrar con el mouse (HTML5); con el teclado, el botón de cada tarjeta la toma con Espacio, las flechas eligen la etapa, Espacio la suelta y Escape cancela (con anuncios para lector de pantalla y el foco sigue a la tarjeta); en el celular, selector "Mover a…"; columnas ordenadas por próximo seguimiento (vencidas primero, sin fecha al final), sin orden manual; las ganadas/perdidas de los últimos 30 días;
+  - cambio de etapa optimista: la tarjeta se mueve de inmediato y, si la base lo rechaza, regresa con un aviso; pasar a "Perdido" pide el motivo (opcional);
+  - lista con búsqueda (servicio o contacto), filtros de etapa, responsable y seguimiento (vencido o pendiente), orden y paginación en la URL;
+  - crear y editar: contacto (buscador), servicio de interés, valor estimado sin IVA, responsable, etapa (con motivo si es "Perdido") y próximo seguimiento (propuesto con `follow_up_default_days`, hora de CDMX);
+  - ficha con datos, cambio de etapa, indicador de pendiente e historial; papelera con "Restaurar"; al borrar, "Deshacer";
+  - la ficha del contacto muestra sus oportunidades (con "Nueva") y, si tiene abiertas, el diálogo de eliminar explica por qué no se puede;
+  - historial compartido (`src/features/activities/`): contacto u oportunidad, con "¿Cuándo fue?" (fecha real, no futura) y los cambios de etapa ("De Nuevo a Contactado", motivo de pérdida);
+  - "Oportunidades" ya es un enlace en el sidebar; el texto del panel ya no dice "llegan muy pronto";
+  - solo tokens y componentes del sistema de diseño (petición del usuario durante la sesión): sin colores, tamaños arbitrarios ni fuentes fijas en el código nuevo (búsqueda con `grep` sin resultados).
+
+**Criterios de aceptación del ROADMAP (comprobados el 2026-11-17)**
+1. ✅ pgTAP `100_leads.test.sql` (119 aserciones): pruebas 15 (etapa de otro embudo, contacto de otra organización), 30, 34 y borrado lógico.
+2. ✅ Unitarias `tests/unit/leads.test.ts`: activa, pendiente y venta registrada con 10 casos, más transiciones de etapa.
+3. ✅ E2E: de "Nuevo" a "Ganado" con el mouse y con el teclado; la columna cambia y la base registra `status = won` y `closed_at`.
+4. ✅ E2E en 390×844: "Mover a…" cambia la etapa y la página no se desborda.
+5. ✅ Montos `$12,500.00` (unitaria y E2E).
+
+**Pruebas de mutación:** quitar `is_org_member` de `leads` en `enforce_plan_limits` → fallan A4i y A4j (`900`, pruebas 12–13); con `db reset` vuelve a pasar todo.
+
+**Errores encontrados y resueltos**
+- Nombre de constraint duplicado (`leads_lost_reason_check` lo genera Postgres para el check de columna) → `leads_lost_reason_status_check`.
+- Meta 4: `status` se puso como columna protegida global y `tasks.status` sí es editable → solo `leads.status`.
+- `react-refresh/only-export-components`: `activityErrorMessage` y `useStageMover` se movieron a sus propios archivos.
+- **Desborde en el celular (1410 px):** `SidebarInset` (flex) no tenía `min-w-0` y el `sr-only` (posición absoluta) de columnas fuera de vista ensanchaba el documento → `min-w-0` en el layout y `relative` en cada columna.
+- **Arrastre en E2E:** `dragTo` de Playwright no iniciaba el arrastre HTML5; con movimientos de mouse paso a paso sí. Además, las pruebas del tablero corrían en paralelo sobre la misma Org A y las tarjetas cambiaban de lugar a media prueba → el archivo corre en orden y los títulos son únicos (también con `--repeat-each`).
+- **Vitest `db`:** `leads.test.ts` creaba un contacto mientras `contacts.test.ts` contaba → los archivos de integración corren uno tras otro (`fileParallelism: false`).
+- **Servidor viejo en el puerto 4173:** había un `vite preview` iniciado a las 19:13 (antes de los cambios) que Playwright reutilizaba con el build anterior. No se detuvo (no hubo permiso y puede ser del usuario). Se agregó `E2E_PORT` y la suite se corrió en el 4174; los enlaces de correo funcionan porque Supabase Auth acepta el mismo host que `site_url`.
+
+**Verificación final, en orden (base recién reiniciada):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 198/198 (unit 172, db 23, worker 3), estable en 5 corridas;
+- `supabase test db` 560/560;
+- `pnpm build` 0;
+- `E2E_PORT=4174 pnpm test:e2e` 36/36 (las 7 de oportunidades, además, 21/21 con `--repeat-each=3`);
+- `pnpm check:secrets` "Sin secretos en dist/client (80 archivos revisados)";
+- `supabase db advisors --level warn` "No issues found"; `supabase db lint` "No schema errors found"; `pnpm test:coverage` 0.
+
+**Pendiente**
+- Detener el `vite preview` viejo del puerto 4173 para que `pnpm test:e2e` sin `E2E_PORT` use el build actual.
+- Sesión 6: `task_assignments`, `contact_id`/`lead_id` en `tasks`, vistas de tareas.

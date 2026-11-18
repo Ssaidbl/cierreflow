@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). Faltan `leads` (sesión 5) y `task_assignments` (sesión 6).
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. Falta `task_assignments` (sesión 6).
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -12,7 +12,7 @@ Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITE
 | Llaves primarias | `id uuid primary key default gen_random_uuid()`. Excepciones: tablas 1:1 (`organization_settings`, `organization_subscriptions` usan `organization_id` como PK), tablas puente (PK compuesta) y bitácoras de alto volumen (`usage_events`, `audit_logs` usan `bigint generated always as identity`). |
 | Aislamiento | Toda tabla con datos de una organización tiene `organization_id uuid not null` con FK a `organizations(id) on delete cascade` e índice cuyo primer campo es `organization_id`. |
 | Coherencia entre organizaciones | Las FK entre tablas de una organización son **compuestas** e incluyen `organization_id` (p. ej. `(organization_id, contact_id) → contacts(organization_id, id)`). Así la base de datos impide que una oportunidad de la organización A apunte a un contacto de la organización B, aunque la RLS fallara. Por eso cada tabla referenciada declara `unique (organization_id, id)`. |
-| Fechas | `timestamptz` para instantes (se guardan en UTC y se muestran en `America/Mexico_City`); `date` para fechas sin hora (`expected_close_date`). |
+| Fechas | `timestamptz` para instantes (se guardan en UTC y se muestran en `America/Mexico_City`); `date` para fechas sin hora (ninguna en el MVP por ahora). |
 | Auditoría mínima | `created_at timestamptz not null default now()`, `updated_at timestamptz not null default now()` (trigger `private.set_updated_at`). |
 | `created_by` | `uuid default auth.uid()` con FK a `profiles(id) on delete set null`. La política de insert exige `created_by = (select auth.uid())`. No se puede actualizar (sin privilegio de columna). |
 | Dinero | `numeric(14,2)` con `check (>= 0)`, en la moneda de la organización (MXN en el MVP). No se usa `float`. |
@@ -191,7 +191,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - UQ parcial `(organization_id, email_normalized) where deleted_at is null and email_normalized is not null`: duplicado por correo.
   - UQ parcial `(organization_id, phone) where deleted_at is null and phone is not null`: duplicado por teléfono.
   - `(organization_id, created_at desc) where deleted_at is null`: listado.
-- Trigger `private.prevent_contact_delete_with_active_leads`: impide poner `deleted_at` si el contacto tiene oportunidades activas (decisión del usuario, 2026-11-17).
+- Trigger `private.prevent_contact_delete_with_active_leads` (sesión 5): impide poner `deleted_at` si el contacto tiene oportunidades activas (decisión del usuario, 2026-11-17).
   - `(organization_id, display_name) where deleted_at is null`: orden alfabético.
   - `(organization_id, owner_id)`.
   - `(organization_id, deleted_at desc) where deleted_at is not null`: papelera.
@@ -248,42 +248,46 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 
 ### 3.10 `leads` (oportunidades, borrado lógico)
 
+**Implementada en la sesión 5** (`20261117200000_leads.sql`). Cambios respecto al diseño de la sesión 0, pedidos en el prompt de la sesión: `closed_at` en lugar de `won_at`/`lost_at`, y `status` (copia del tipo de la etapa) para no unir con `pipeline_stages` en cada consulta. Se quitó `expected_close_date`: ninguna pantalla la usa (CLAUDE.md: nada de capas que todavía no se usan).
+
 | Columna | Tipo | Restricciones |
 | --- | --- | --- |
 | `id` | uuid | PK; UQ `(organization_id, id)` |
 | `organization_id` | uuid | NN, FK → `organizations(id) on delete cascade` |
-| `contact_id` | uuid | NN. FK compuesta `(organization_id, contact_id)` → `contacts(organization_id, id) on delete restrict` |
-| `pipeline_id` | uuid | NN. FK compuesta `(organization_id, pipeline_id)` → `pipelines(organization_id, id) on delete restrict` |
-| `stage_id` | uuid | NN. FK compuesta `(pipeline_id, stage_id)` → `pipeline_stages(pipeline_id, id) on delete restrict`. Garantiza que la etapa pertenece al embudo. |
-| `title` | text | NN, `char_length between 1 and 150` |
-| `value` | numeric(14,2) | NN, default 0, `>= 0`. **Sin IVA** (decisión del usuario, 2026-11-17); la interfaz lo etiqueta "Valor sin IVA (MXN)". |
-| `expected_close_date` | date | null |
+| `contact_id` | uuid | NN. FK compuesta `leads_contact_fk` `(organization_id, contact_id)` → `contacts(organization_id, id) on delete restrict` |
+| `pipeline_id` | uuid | NN. FK compuesta `leads_pipeline_fk` `(organization_id, pipeline_id)` → `pipelines(organization_id, id) on delete restrict`. Sin privilegio de `UPDATE` e inmutable (trigger). |
+| `stage_id` | uuid | NN. FK compuesta `leads_stage_fk` `(pipeline_id, stage_id)` → `pipeline_stages(pipeline_id, id) on delete restrict`. Garantiza que la etapa es del embudo de la oportunidad, y el embudo, de su organización. |
+| `title` | text | NN, `char_length(trim(title)) between 1 and 150`. En la interfaz: "Servicio de interés". |
+| `value` | numeric(14,2) | NN, default 0, `>= 0`. **Valor estimado en MXN, sin IVA** (decisión del usuario, 2026-11-17); la interfaz lo etiqueta "Valor estimado sin IVA (MXN)". |
 | `next_follow_up_at` | timestamptz | null |
-| `owner_id` | uuid | null. FK compuesta a `organization_members on delete set null (owner_id)` |
-| `stage_changed_at` | timestamptz | NN, default now() (trigger) |
-| `won_at` | timestamptz | null (trigger al entrar a etapa `won`; se limpia al salir) |
-| `lost_at` | timestamptz | null (ídem con `lost`) |
-| `lost_reason` | text | null, `<= 500` |
+| `owner_id` | uuid | null. FK compuesta `leads_owner_fk` a `organization_members on delete set null (owner_id)`: el responsable debe ser miembro de la misma organización. |
+| `status` | text | NN, default `'open'`, `check in ('open','won','lost')`. Tipo de la etapa actual; **lo pone la base** (trigger), sin privilegio de escritura. `pipeline_stages.stage_type` es inmutable, así que nunca se desincroniza. |
+| `stage_changed_at` | timestamptz | NN, default now() (trigger al cambiar de etapa) |
+| `closed_at` | timestamptz | null. Se guarda al pasar a una etapa `won` o `lost` (nuevo cierre si pasa de ganada a perdida o al revés) y se limpia al reabrir. Sin privilegio de escritura. |
+| `lost_reason` | text | null, `<= 500`, opcional. Se guarda sin espacios de más; se limpia al salir de la etapa `lost`. |
 | `created_by` | uuid | FK → `profiles(id) on delete set null` |
 | `created_at`, `updated_at` | timestamptz | NN |
 | `deleted_at` | timestamptz | null |
 | `deleted_by` | uuid | null, FK → `profiles(id) on delete set null` |
 
-- Constraint: `check (won_at is null or lost_at is null)`.
-- Trigger `private.on_lead_stage_change`, al cambiar `stage_id`:
-  - actualiza `stage_changed_at`, `won_at` y `lost_at`;
-  - inserta una actividad `stage_change`.
+- Constraints: `leads_closed_check` `(status = 'open') = (closed_at is null)` y `leads_lost_reason_status_check` `status = 'lost' or lost_reason is null`.
+- Triggers:
+  - `prepare_lead_row` (`before insert or update`, invoker): con la etapa nueva pone `status`, `closed_at`, `stage_changed_at` y limpia `lost_reason`; si la etapa no cambia, conserva esos valores (ni la llave secreta los altera). Además, una oportunidad que **pasa a estar activa** (crear, cambiar de contacto, restaurar o reabrir) necesita un contacto activo; si no: `El contacto elegido no existe o está en la papelera.` Bloquea la fila del contacto (`for share`) para no chocar con un borrado simultáneo. Si quien escribe no es miembro, no responde nada propio: decide la RLS.
+  - `log_stage_change` (`after update of stage_id`, definer): inserta **una** actividad `stage_change` con `metadata` `{from_stage_id, from_stage_name, from_stage_type, to_stage_id, to_stage_name, to_stage_type}` y, si se perdió, el motivo como `body`.
+  - `enforce_plan_limits` (`before insert or update of deleted_at, stage_id`, definer): ver §4.3.
+  - `set_deleted_by`, `set_updated_at`, `prevent_immutable_changes` (`id`, `organization_id`, `pipeline_id`, `created_by`, `created_at`), `audit_row_change`, `record_usage_event` (`lead.created`; `lead.won` al crear en una etapa ganada o al pasar a ella).
 - Índices:
-  - `(organization_id, stage_id) where deleted_at is null`: Kanban.
-  - `(organization_id, next_follow_up_at) where deleted_at is null`: pendientes.
-  - `(organization_id, won_at) where deleted_at is null and won_at is not null`: ventas por periodo.
-  - `(organization_id, contact_id)`.
-  - `(organization_id, owner_id)`.
-- Definiciones (consultas o vistas `security_invoker`):
-  - **Venta registrada:** etapa `won` (equivale a `won_at is not null`), `deleted_at is null`; se suma `value`.
-  - **Activa:** `stage_type = 'open'` y `deleted_at is null`.
+  - `(organization_id, stage_id, next_follow_up_at) where deleted_at is null`: Kanban.
+  - `(organization_id, next_follow_up_at) where deleted_at is null and status = 'open'`: pendientes.
+  - `(organization_id, closed_at) where deleted_at is null and status = 'won'`: ventas por periodo.
+  - `(organization_id, contact_id)`, `(organization_id, pipeline_id)`, `(pipeline_id, stage_id)`, `(organization_id, owner_id)`, papelera `(organization_id, deleted_at desc) where deleted_at is not null`, `created_by`, `deleted_by`.
+- Definiciones (CLAUDE.md), implementadas en `src/features/leads/rules.ts` y en las consultas:
+  - **Venta registrada:** `status = 'won'` y `deleted_at is null`; se suma `value`.
+  - **Activa:** `status = 'open'` y `deleted_at is null`.
   - **Pendiente:** activa y (`next_follow_up_at is null` o `next_follow_up_at < now()`).
-- Orden dentro de una columna del Kanban: sin orden manual. Por `next_follow_up_at` ascendente (las vencidas quedan primero) y después las que no tienen fecha (decisión del usuario, 2026-11-17).
+- Orden dentro de una columna del Kanban: sin orden manual. Por `next_follow_up_at` ascendente (las vencidas quedan primero), después las que no tienen fecha; empate por `created_at` (decisión del usuario, 2026-11-17). El tablero muestra todas las abiertas y las ganadas o perdidas de los últimos 30 días; las demás están en la lista.
+
+**Vista `lead_list`** (`security_invoker = true`, solo `SELECT` para `authenticated`): las columnas de `leads` más `contact_name`, `contact_company` y `search_text` (servicio sin acentos ni mayúsculas + `contacts.search_text`). Aplica la RLS de `leads` y `contacts` de quien consulta. La usan la lista, el tablero y la ficha.
 
 ### 3.11 `activities` (historial de interacciones)
 
@@ -300,10 +304,11 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `created_by` | uuid | FK → `profiles(id) on delete set null` |
 | `created_at`, `updated_at` | timestamptz | NN |
 
-- **Implementada en la sesión 4** (adelantada de la 6, porque la ficha del contacto lleva notas e historial), todavía sin `lead_id`: la constraint `activities_target_check` es `check (contact_id is not null)` y la sesión 5 la reemplaza por la de abajo al agregar `lead_id`.
-- Constraint: `check (contact_id is not null or lead_id is not null)`.
+- **Implementada en la sesión 4** (adelantada de la 6); la sesión 5 agregó `lead_id` (FK compuesta `activities_lead_fk`).
+- Constraint `activities_target_check`: `num_nonnulls(contact_id, lead_id) = 1`. **Cambio de la sesión 5:** el diseño decía `contact_id is not null or lead_id is not null`; con exactamente uno, la visibilidad de cada actividad es clara (la del contacto o la de la oportunidad). El historial de una oportunidad no se repite en la ficha del contacto; la ficha del contacto muestra sus oportunidades.
+- `occurred_at` es la **fecha real** (p. ej. una llamada de ayer): el trigger `check_activity_occurred_at` rechaza fechas futuras (tolerancia de 5 minutos por relojes desfasados): `La fecha de la actividad no puede estar en el futuro.`; el check `activities_occurred_at_check` rechaza fechas antes del 2000. La interfaz captura fecha y hora en `America/Mexico_City` (`src/lib/datetime.ts`).
 - Constraint `activities_note_body_check`: una nota (`type = 'note'`) siempre tiene texto; una llamada o visita puede registrarse sin él.
-- `contact_id` no se puede cambiar (sin privilegio de columna y en `prevent_immutable_changes`).
+- `contact_id` y `lead_id` no se pueden cambiar (sin privilegio de columna y en `prevent_immutable_changes`).
 - Las actividades `stage_change` solo las crea el trigger y no se pueden editar.
 - Índices:
   - `(organization_id, contact_id, occurred_at desc)`.
@@ -434,14 +439,16 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `prevent_immutable_changes` | todas las que tienen `organization_id`, más `profiles` | invoker. Recibe la lista de columnas inmutables. Única excepción: deja que la FK `on delete set null` ponga `null` en `created_by`/`invited_by` cuando la cuenta referida ya no existe (si no, borrar una cuenta fallaría; lo detectó la prueba 24 en la sesión 2). |
 | `handle_new_user` / `sync_profile_email` | `auth.users` | definer (escribe en `public.profiles`). El nombre viene de `raw_user_meta_data.full_name`, recortado a 120 caracteres: solo es un nombre para mostrar, nunca da permisos. |
 | `ensure_owner_remains` | `organization_members` | **definer**, por sentencia (ver §3.4 y `SECURITY.md` §3) |
-| `on_lead_stage_change` | `leads` | invoker; registra la actividad con `private.log_stage_change` (definer), porque nadie puede insertar `stage_change` directamente |
+| `prepare_lead_row` | `leads` | invoker; `status`, `closed_at`, `stage_changed_at` y `lost_reason` desde la etapa, y contacto activo para una oportunidad activa (sesión 5; en el diseño se llamaba `on_lead_stage_change`) |
+| `log_stage_change` | `leads` (`after update of stage_id`) | definer: registra la actividad `stage_change`, porque nadie puede insertarla directamente |
+| `check_activity_occurred_at` | `activities` | invoker; la fecha real no puede ser futura |
 | `set_deleted_by` | `contacts`, `leads` | invoker; pone o limpia `deleted_by` cuando cambia `deleted_at` |
-| `prevent_contact_delete_with_active_leads` | `contacts` | invoker; rechaza el borrado lógico si hay oportunidades activas, con un mensaje propio |
+| `prevent_contact_delete_with_active_leads` | `contacts` | invoker; rechaza el borrado lógico si hay oportunidades activas, con un mensaje que dice cuántas y qué hacer (sesión 5). A quien no es Owner/Admin lo deja pasar para que lo rechace la RLS por su rol, sin revelar nada. |
 | `protect_pipeline_integrity` | `pipelines`, `pipeline_stages` | invoker |
 | `validate_timezone` | `organization_settings` | invoker |
 | `audit_row_change` | tablas auditadas | definer |
 | `record_usage_event` | `contacts`, `leads`, `organization_members`, `tasks` | definer |
-| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; **contactos desde la sesión 4: al crear y al restaurar** (`before insert or update of deleted_at`, cuenta los no borrados); oportunidades en la sesión 5. En `leads` se valida al crear, **al restaurar** (`deleted_at` → null) y **al reabrir** (de etapa `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). |
+| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; **contactos desde la sesión 4: al crear y al restaurar** (`before insert or update of deleted_at`, cuenta los no borrados); **oportunidades desde la sesión 5**: cuenta las activas y valida cuando una oportunidad **pasa a estar activa**: al crear en una etapa abierta, **al restaurar** (`deleted_at` → null) y **al reabrir** (de `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). Mensaje: `Tu plan permite hasta N oportunidades activas. Cierra (como ganada o perdida) o elimina alguna para agregar otra.` |
 | `protect_invitation` | `organization_invitations` | invoker |
 | `revoke_invitations_of_departed_member` | `organization_members` (`after delete`) | definer (ver `SECURITY.md` §3) |
 | `revoke_invitations_of_deleted_account` | `profiles` (`before delete`) | definer (ver `SECURITY.md` §3) |
@@ -547,7 +554,8 @@ erDiagram
         uuid stage_id FK
         numeric value
         timestamptz next_follow_up_at
-        timestamptz won_at
+        text status "open|won|lost"
+        timestamptz closed_at
         timestamptz deleted_at
     }
     activities {
@@ -593,7 +601,7 @@ Se omiten del diagrama las FK `created_by`, `deleted_by`, `invited_by`, `assigne
 
 - El plan `free` **no** va en la seed: lo crea una migración (ver §3.2).
 - Usuarios `owner.a@example.com`, `admin.a@example.com`, `member.a@example.com`, `owner.b@example.com` y `outsider@example.com`, con identidad de correo para poder iniciar sesión. Contraseña (solo local): `CierreFlow-Demo-2026`.
-- Organizaciones "Taller Demo A" (con owner, admin y member: llega al límite de 3) y "Taller Demo B", creadas con la RPC `create_organization`, y tareas de prueba. Contactos de prueba (sesión 4): 5 en la Org A (con correo, teléfono, origen y responsable variados, uno con número de EE. UU.) y 1 en la Org B, más una nota. Las oportunidades de prueba llegan en la sesión 5.
+- Organizaciones "Taller Demo A" (con owner, admin y member: llega al límite de 3) y "Taller Demo B", creadas con la RPC `create_organization`, y tareas de prueba. Contactos de prueba (sesión 4): 5 en la Org A (con correo, teléfono, origen y responsable variados, uno con número de EE. UU.) y 1 en la Org B, más una nota. Oportunidades de prueba (sesión 5): 6 en la Org A (una con seguimiento vencido, una sin fecha, una ganada, una perdida con motivo y una movida de etapa con su historial) y 1 en la Org B.
 - Las pruebas pgTAP **no** dependen de la seed: crean sus propios usuarios (`test.*@example.com`, UUID `f…`) dentro de una transacción que se deshace.
 
 ## 7. Decisiones del usuario (2026-11-17)
