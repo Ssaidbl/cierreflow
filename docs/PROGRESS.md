@@ -861,3 +861,60 @@ Nada de pago ni dominio. El usuario corrió `supabase login`, `wrangler login` y
 - CAPTCHA si se decide;
 - aviso de privacidad y ARCO;
 - plan Pro antes de clientes.
+
+## Sesión 9B — Piloto cerrado en producción, a costo $0 (2026-11-18)
+
+**Estado: ✅ desplegado en https://cierreflow.cierreflow.workers.dev como piloto cerrado.** Sin dominio ni proveedor de correo.
+
+**Datos del usuario:**
+- contacto: `cierreflow.contacto@gmail.com`;
+- responsable del aviso: Narciso Said Garrido Ortiz, Monterrey, Nuevo León;
+- el usuario creó la llave de los respaldos (`pnpm backup:keygen`) y el secret `SUPABASE_DB_URL`.
+
+**Hecho**
+1. **Modo piloto** (`src/lib/pilot*.ts`, variables `VITE_PILOT_*` de build; en local no se definen):
+   - login, registro, recuperación, invitación, portada y Mi perfil remiten al contacto, sin formularios que no podrían funcionar;
+   - en Auth de producción, `enable_signup = false`.
+
+   Pruebas: unitarias del contacto y proyecto E2E `pilot` (segundo servidor con el modo activo, 5 pruebas).
+2. **`OPERACION-PILOTO.md`** para alguien no técnico:
+   - crear cuentas confirmadas;
+   - cambiar la contraseña;
+   - restablecerla por SQL;
+   - agregar empleados;
+   - borrar las cuentas de prueba;
+   - restaurar un respaldo;
+   - solicitudes ARCO.
+
+   Los fragmentos SQL se probaron en la base local.
+3. **Aviso de privacidad** en `/privacidad` (borrador para la ley de 2025), enlazado desde todas las pantallas de acceso y la portada, con el responsable, los datos de los clientes de cada negocio (el negocio es el responsable), la base en Estados Unidos, la bitácora a 12 meses y los ARCO.
+
+   **Bitácora a 12 meses:** migración `20261118100000_audit_log_retention` con `pg_cron`. La prueba pgTAP `930` se escribió primero (14 aserciones); con 11 meses fallan la 2.1 y la 2.3.
+4. **Respaldos semanales cifrados** (`RESPALDOS.md`):
+   - workflow de GitHub Actions con las acciones fijadas por SHA;
+   - cifrado age con la llave pública en el repo; solo se sube el `.age` y se conserva 90 días;
+   - 4 corridas: la primera bien; luego dos correcciones (Storage y lista de migraciones); la última bien, con `migraciones.txt` y `commit.txt`.
+
+   **Prueba de restauración** en un proyecto local temporal (`OPERACION-PILOTO.md` §6). Con `schema.sql` la base quedaba con permisos abiertos y sin los triggers de `auth.users`. Con migraciones y luego solo datos:
+   - 12 de 12 conteos iguales a producción;
+   - **850 de 850 pgTAP**;
+   - una cuenta restaurada inicia sesión y solo ve su negocio.
+5. **`ROADMAP.md`:** fase "Lanzamiento abierto" (dominio, Resend, plantillas, Turnstile, HSTS, rate limiting, reabrir el registro).
+6. **Despliegue y verificación en producción:**
+   - registro por la API → `422 signup_disabled`, sin cuentas nuevas;
+   - en un navegador, a 1280 y 390 px: textos del piloto, contacto `mailto:`, aviso con el responsable, sin desborde y sin errores de consola;
+   - migraciones 18 de 18; trabajo `pg_cron` activo;
+   - advisors: 0 errores, los 6 avisos conocidos y 2 nuevos de Auth (contraseñas filtradas, MFA) documentados.
+
+**Errores encontrados y resueltos**
+- **Restauración con `schema.sql`:** inseguro (ver arriba). La guía usa las migraciones.
+- **Storage en el dump:** sus tablas vacías no se dejan escribir en un proyecto nuevo (`permission denied for table buckets_vectors`); el dump de datos se limitó a `auth` y `public`.
+- **`migration list` en GitHub:** fuera de un agente la CLI devuelve una tabla de texto; se pide `--output-format json` (reproducido en local con `CI=true --agent no`).
+- **Prueba E2E de la invitación:** el token debe tener 64 caracteres hexadecimales, como los genera `create_invitation`.
+- **Perfil:** en el piloto, el aviso "Te avisamos por correo" era falso y el código de reautenticación nunca llegaría. Ahora no promete correo y pide volver a iniciar sesión.
+
+**Pendiente**
+- El usuario confirma el login en producción con la cuenta creada desde el panel (Tienda A).
+- Revisión legal del aviso.
+- Purga física de la papelera y de `usage_events`.
+- Fase "Lanzamiento abierto".

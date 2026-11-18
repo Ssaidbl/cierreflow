@@ -102,9 +102,107 @@ Antes de borrarlas, úsalas para la última comprobación del despliegue (`DEPLO
 
 Esto quedó probado en la base local: se borran el negocio, sus datos y la cuenta, y la cuenta ya no puede entrar.
 
-## 6. Respaldos
+## 6. Respaldos y cómo restaurar uno
 
-Cada domingo se hace un respaldo cifrado de toda la base. La configuración, cómo descargarlos y cómo restaurarlos están en `RESPALDOS.md`. Si un respaldo falla, GitHub te avisa por correo.
+Cada domingo se hace un respaldo cifrado de toda la base (`RESPALDOS.md`). Si un respaldo falla, GitHub te avisa por correo.
+
+### Cuándo restaurar
+
+Solo si se perdieron datos de producción o el proyecto de Supabase ya no sirve. **Nunca se restaura encima del proyecto de producción**: se crea un proyecto **nuevo** y la app se cambia a él. Pide ayuda en una sesión de trabajo si tienes dudas: es una operación delicada.
+
+**Necesitas:**
+- esta computadora con el proyecto (`~/cierreflow`) y Docker encendido;
+- tu llave privada `~/cierreflow-respaldos.agekey`;
+- la sesión de `gh`, `supabase` y `wrangler` iniciada (`DEPLOYMENT.md` §2).
+
+### Paso a paso
+
+**1. Crea el proyecto nuevo en Supabase** (plan Free): en https://supabase.com/dashboard presiona **New project**. Elige la región **West US (Oregon)**, la misma de antes, y una contraseña de base que guardes en tu gestor de contraseñas. Copia la referencia del proyecto nuevo (20 letras, aparece en la dirección del panel); abajo la llamamos `REF_NUEVO`.
+
+**2. Descarga el respaldo que quieras restaurar** (normalmente el más reciente):
+
+```bash
+gh run list --workflow respaldo-semanal.yml --repo Ssaidbl/cierreflow --status success --limit 5
+```
+
+```bash
+gh run download <ID-de-la-corrida> --repo Ssaidbl/cierreflow --dir ~/respaldo-descargado
+```
+
+**3. Descífralo y ábrelo.** Lo descifrado es información personal: solo en tu computadora.
+
+```bash
+cd ~/cierreflow && pnpm backup:decrypt ~/respaldo-descargado/<carpeta>/<archivo>.tar.gz.age ~/cierreflow-respaldos.agekey ~/restaurar.tar.gz
+```
+
+```bash
+mkdir -p ~/restaurar && tar -xzf ~/restaurar.tar.gz -C ~/restaurar && tail -1 ~/restaurar/migraciones.txt && ls ~/cierreflow/supabase/migrations | tail -1
+```
+
+Los dos números del final deben ser iguales: la última migración del respaldo y la última del repo. **Si no coinciden, detente y pide ayuda**: el repo tiene una migración que la base respaldada todavía no tenía.
+
+**4. Crea las tablas en el proyecto nuevo con las migraciones del repo.** No se usa el `schema.sql` del respaldo: la prueba mostró que deja permisos abiertos y no trae los triggers de las cuentas. `link` pide la contraseña del paso 1.
+
+```bash
+cd ~/cierreflow && pnpm exec supabase link --project-ref REF_NUEVO
+```
+
+```bash
+pnpm exec supabase db push --remote
+```
+
+Desde aquí, los comandos de Supabase del repo apuntan al proyecto nuevo, que será el de producción.
+
+**5. Carga los datos del respaldo.** Busca la cadena del *session pooler* del proyecto nuevo (**Connect → Session pooler**, con su contraseña) y pégala en el lugar indicado:
+
+```bash
+docker run --rm -i -v ~/restaurar:/r postgres:17 psql --single-transaction --variable ON_ERROR_STOP=1 --command 'SET session_replication_role = replica' --command 'DELETE FROM public.plans' --file /r/data.sql --dbname "<cadena del session pooler del proyecto NUEVO>"
+```
+
+Debe terminar sin ningún `ERROR`. Todo va en una sola transacción: si algo falla, no queda nada a medias y puedes repetirlo. `DELETE FROM public.plans` quita el plan que acaba de crear la migración, porque el respaldo trae el de producción con su mismo identificador.
+
+**6. Configura Auth del proyecto nuevo:**
+1. En `deploy/supabase-production/supabase/config.toml`, cambia el `project_id` por `REF_NUEVO`.
+2. Corre:
+
+```bash
+pnpm exec supabase config diff --workdir deploy/supabase-production --remote=REF_NUEVO
+```
+
+```bash
+pnpm exec supabase config push --workdir deploy/supabase-production --remote=REF_NUEVO
+```
+
+**7. Cambia la app al proyecto nuevo:** compila con la URL y la llave publicable del proyecto nuevo (las ves con `pnpm exec supabase projects api-keys --project-ref REF_NUEVO`) y despliega, como en `DEPLOYMENT.md` §2, pasos 4 y 5.
+
+**8. Comprueba:**
+- entra a la app con una cuenta que conozcas;
+- las contraseñas son las de antes, porque viajan cifradas en el respaldo;
+- todos tendrán que volver a iniciar sesión.
+
+**9. Vuelve a encender los respaldos** con la conexión del proyecto nuevo:
+
+```bash
+gh secret set SUPABASE_DB_URL --repo Ssaidbl/cierreflow
+```
+
+**10. Borra lo descifrado:**
+
+```bash
+shred -u ~/restaurar.tar.gz ~/restaurar/* && rm -rf ~/restaurar ~/respaldo-descargado
+```
+
+### Prueba de restauración (sesión 9B)
+
+El 2026-11-18 se restauró el respaldo real de producción en un proyecto de Supabase **local y temporal**, vacío como uno nuevo. Nunca se tocó producción ni la base de desarrollo. Resultados:
+- **Primer intento**, cargando `schema.sql` como dice la guía general de Supabase: falló en Storage. Ya corregido, con el respaldo limitado a `auth` y `public`.
+- **Segundo intento:** cargó sin errores, pero **las pruebas de seguridad fallaron**. `anon` quedaba con 133 privilegios sobre las tablas, `authenticated` podía cambiar columnas protegidas y faltaba el trigger que crea el perfil. Por eso esta guía **no** usa `schema.sql`.
+- **Con este procedimiento** (migraciones y luego solo datos):
+  - los 12 conteos coinciden con producción (cuentas, negocios, membresías, embudos, etapas, bitácora, 41 políticas de seguridad, 42 funciones…);
+  - **pasan las 850 pruebas de seguridad (pgTAP)** contra la base restaurada;
+  - una cuenta restaurada inicia sesión y solo ve su negocio.
+
+Al terminar, lo descifrado se borró con `shred` y el proyecto temporal se eliminó con sus datos. Conviene repetir la prueba cada 3 meses (`RESPALDOS.md` §4).
 
 ## 7. Aviso de privacidad
 

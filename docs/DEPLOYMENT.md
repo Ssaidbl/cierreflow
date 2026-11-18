@@ -1,6 +1,12 @@
 # Despliegue
 
-> Estado: **producción desplegada en `workers.dev` (sesión 9A, 2026-11-18)**, con el correo incluido de Supabase. **Todavía no está lista para clientes:** sin SMTP propio solo reciben correo las direcciones del equipo de Supabase (§5). Pendiente para la 9B: SMTP, plantillas en español y rate limiting del Worker.
+> Estado: **piloto cerrado en producción (sesión 9B, 2026-11-18)**, a costo $0:
+> - sin dominio y sin proveedor de correo;
+> - **registro público cerrado**: las cuentas se crean en el panel (`OPERACION-PILOTO.md`);
+> - aviso de privacidad en borrador;
+> - respaldos semanales cifrados (`RESPALDOS.md`).
+>
+> El paso a clientes abiertos está en `ROADMAP.md`, fase "Lanzamiento abierto".
 
 ## 1. Producción hoy
 
@@ -11,6 +17,8 @@
 | URL de la API de Supabase | `https://dpqcnkhzsamtifyxiaux.supabase.co` |
 | Llave del frontend | La **publicable** (`sb_publishable_…`), que es pública por diseño. Se lee con `supabase projects api-keys`. |
 | Secrets del Worker | **Ninguno.** El Worker solo sirve la app, `/api/v1/health` y el rate limiting; no usa la llave secreta. No se sube hasta que una ruta la necesite (§6). |
+| Modo | **Piloto cerrado** (sesión 9B): `enable_signup = false` en Auth y la app compilada con `VITE_PILOT_MODE=closed`. Contacto publicado: `cierreflow.contacto@gmail.com`. |
+| Migraciones | 18 de 18 (sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC). |
 | Seed | **No se cargó.** `db push` no la incluye (`"seeds": []` en el dry-run) y nunca se usa `--include-seed`. |
 
 `supabase/config.toml` solo aplica a Supabase local. Las migraciones viajan con `db push`. La configuración de Auth de la nube está en `deploy/supabase-production/supabase/config.toml` (§3).
@@ -25,9 +33,9 @@ Lo que pide abrir el navegador lo corre el usuario en su terminal. La contraseñ
    - `pnpm exec supabase db push --remote --dry-run`: muestra las migraciones pendientes y `"seeds": []`;
    - `pnpm exec supabase db push --remote --yes`: aplicó las 17 migraciones;
    - `pnpm exec supabase migration list --remote`: **17 de 17 coinciden** con las locales, en el mismo orden.
-4. **Build de producción** con las variables de producción en el entorno (no se toca `.env.local`):
+4. **Build de producción** con las variables de producción en el entorno (no se toca `.env.local`). Desde la sesión 9B incluye el **piloto cerrado** (`src/lib/pilot.ts`); si falta el contacto o no es válido, el build se detiene:
    ```bash
-   VITE_SUPABASE_URL=https://dpqcnkhzsamtifyxiaux.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=<llave publicable> pnpm build
+   VITE_SUPABASE_URL=https://dpqcnkhzsamtifyxiaux.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=<llave publicable> VITE_PILOT_MODE=closed VITE_PILOT_CONTACT=cierreflow.contacto@gmail.com VITE_PILOT_CONTACT_URL=mailto:cierreflow.contacto@gmail.com pnpm build
    pnpm check:secrets
    ```
    Comprobado:
@@ -72,6 +80,12 @@ Lo que pide abrir el navegador lo corre el usuario en su terminal. La contraseñ
 - `Accept-Profile: private` (tabla) y `Content-Profile: private` (RPC `is_org_member`) → `PGRST106 Invalid schema: private`. GraphQL: "pg_graphql extension is not enabled".
 - `organizations` sin sesión → `42501 permission denied`.
 - Después del push, `config diff` solo muestra 4 ajustes `remote_only` que este archivo no declara y que **no se tocaron**: el pool de conexiones (15/200, el del plan Free), `storage.vector` (apagado) y `auth.sms.enable_confirmations` (SMS está apagado).
+
+**Sesión 9B — registro cerrado:** `enable_signup = false` (en `[auth]` y en `[auth.email]`). Comprobado:
+- `POST /auth/v1/signup` → `422 signup_disabled` ("Signups not allowed for this instance"), y no se crea ninguna cuenta;
+- `/auth/v1/settings` → `disable_signup: true`.
+
+Las cuentas se crean en el panel con "Auto Confirm User" (`OPERACION-PILOTO.md` §1).
 
 **Ajustes que sigue sin cubrir `config.toml`:** Storage, Realtime y Edge Functions no se usan (`ARCHITECTURE.md` §6). No se crean buckets ni funciones.
 
@@ -126,6 +140,12 @@ Riesgo hoy: bajo. La API del Worker solo tiene `/api/v1/health`, y los datos van
 | `change_member_role`, `transfer_ownership` | `authenticated` | Cambian `role`, que nadie puede actualizar directamente, y validan que quien llama sea owner de ese negocio. |
 
 Justificación completa en `SECURITY.md` §3. Revocar `EXECUTE` rompería las invitaciones y la creación de negocios, así que se aceptan. El linter local no tiene estas dos reglas (en sesiones anteriores daba "No issues found"). Rendimiento: "No issues found".
+
+**Sesión 9B:** además aparecen 2 avisos de Auth, sin errores:
+- `auth_leaked_password_protection`: la revisión de contraseñas filtradas es una función de los planes de pago;
+- `auth_insufficient_mfa_options`: TOTP está apagado porque la app no tiene MFA.
+
+Quedan para el lanzamiento abierto (`ROADMAP.md`).
 
 ## 8. Prueba de humo en producción (sesión 9A, con el usuario)
 

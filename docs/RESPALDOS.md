@@ -5,7 +5,7 @@ Supabase Free no tiene respaldos descargables. Para no perder datos sin pagar el
 | Qué | Cómo |
 | --- | --- |
 | Cuándo | Domingos 04:23 (hora de la Ciudad de México), y a mano cuando quieras. |
-| Qué incluye | Roles, esquema y **todos los datos**, también las cuentas de acceso (`supabase db dump`, el método que recomienda Supabase). |
+| Qué incluye | Los datos de `auth` (cuentas de acceso) y `public` (la app), más el esquema y los roles como referencia (`supabase db dump`). También `migraciones.txt`, las migraciones aplicadas en producción en ese momento, y `commit.txt`, el commit del repo. Storage no se respalda: la app no lo usa y sus tablas vacías rompían la restauración. |
 | Cifrado | [age](https://age-encryption.org) con la librería oficial en JavaScript (`age-encryption`). Se cifra con la **llave pública** (`deploy/backups/recipient.txt`, en el repo) y solo se descifra con la **llave privada**, que tienes tú. **La llave privada nunca está en GitHub ni en el repo**, así que GitHub no puede leer los respaldos. |
 | Dónde | Artefacto del workflow "Respaldo semanal de producción", en el repo privado. **Solo se sube el `.age`**: un paso lo comprueba antes de subir y lo sin cifrar se borra del runner (`shred`). |
 | Cuánto duran | 90 días (unos 12 respaldos); después GitHub los borra solo. |
@@ -62,23 +62,20 @@ pnpm backup:verify ~/respaldos-cierreflow/<carpeta>/<archivo>.tar.gz.age ~/cierr
 
 ## 3. Restaurar (solo en una emergencia)
 
-Se restaura en un proyecto **nuevo** de Supabase, nunca encima del de producción. Contiene datos personales: haz esto solo en tu computadora y borra los archivos sin cifrar al terminar.
+**El procedimiento paso a paso está en `OPERACION-PILOTO.md` §6.** En resumen: proyecto nuevo, migraciones del repo con `db push` y luego **solo** `data.sql`. **No restaures con `schema.sql`:** la prueba de restauración mostró que deja a `anon` y `authenticated` con privilegios que las migraciones quitan (133 privilegios de más y columnas protegidas editables) y que no trae los triggers de `auth.users`. Se guarda solo como referencia.
 
-```bash
-pnpm backup:decrypt <archivo>.tar.gz.age ~/cierreflow-respaldos.agekey ~/restaurar.tar.gz
-```
+## 4. Prueba de restauración (cada 3 meses)
 
-```bash
-mkdir -p ~/restaurar && tar -xzf ~/restaurar.tar.gz -C ~/restaurar
-```
+Se hace en un proyecto de Supabase **local y temporal**, nunca en producción ni en la base de desarrollo:
+1. `supabase stop` en el proyecto, para liberar memoria.
+2. `supabase init` en una carpeta temporal, con Storage encendido y lo demás apagado, y `supabase start`.
+3. Pasos 3 a 5 de `OPERACION-PILOTO.md` §6, apuntando a `postgresql://postgres:postgres@127.0.0.1:54322/postgres` (en `docker run`, con `--network host`).
+4. Copiar `supabase/tests` a esa carpeta y correr `supabase test db`: deben pasar todas.
+5. `supabase stop --no-backup`, borrar lo descifrado con `shred` y volver a `supabase start` en el proyecto.
 
-```bash
-docker run --rm -i -v ~/restaurar:/r postgres:17 psql --single-transaction --variable ON_ERROR_STOP=1 --file /r/roles.sql --file /r/schema.sql --command 'SET session_replication_role = replica' --file /r/data.sql --dbname "<cadena del session pooler del proyecto NUEVO>"
-```
+Resultado de la primera prueba (sesión 9B): `OPERACION-PILOTO.md` §6.
 
-Al terminar: `shred -u ~/restaurar.tar.gz ~/restaurar/*`. Después configura Auth del proyecto nuevo con `deploy/supabase-production/` (`DEPLOYMENT.md` §3).
-
-## 4. Si un respaldo falla
+## 5. Si un respaldo falla
 
 GitHub te avisa por correo cuando un workflow falla. Causas probables:
 
