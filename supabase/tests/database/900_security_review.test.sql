@@ -48,8 +48,8 @@ select throws_ok(format($$insert into public.pipeline_stages (organization_id, p
 select throws_ok(format($$insert into public.pipeline_stages (organization_id, pipeline_id, name, position)
                           values (%L, %L, 'Etapa intrusa', 9)$$, :'org_a', :'pipeline_a'),
   '42501', null, 'A3. owner_b no crea etapas en la Org A');
--- HALLAZGO 1 (confirmado 2026-11-17): fallan A4 y A4b. Se dejan como TODO hasta corregir enforce_plan_limits.
-select todo('Hallazgo 1: enforce_plan_limits (security definer, BEFORE INSERT) corre antes que la RLS y revela el límite del plan de otra organización', 2);
+-- Hallazgo 1 (corregido en 20261117180000_security_fixes.sql): antes, enforce_plan_limits corría antes que la RLS
+-- y respondía "Tu plan permite hasta 1 embudo." para una organización ajena real.
 select throws_ok(format($$insert into public.pipelines (organization_id, name) values (%L, 'Intruso')$$, :'org_a'),
   '42501', null, 'A4. owner_b no crea embudos en la Org A (y el error no revela nada de A)');
 -- Oráculo: el trigger security definer enforce_plan_limits corre ANTES que la RLS (WITH CHECK).
@@ -193,9 +193,9 @@ select is((select count(*)::int from public.get_invitation(pg_temp.token_hash(:'
 select is((select count(*)::int from public.get_invitation('')), 0, 'D10. get_invitation con token vacío no devuelve nada');
 select is((select count(*)::int from public.get_invitation(null)), 0, 'D11. get_invitation con null no devuelve nada');
 
--- ── E. Observación: invitaciones de quien ya no es admin ────────────────────
--- admin_a invita a un tercero, el owner lo saca del negocio y la invitación sigue sirviendo.
--- Este bloque documenta el comportamiento actual (no es acceso entre organizaciones).
+-- ── E. Invitaciones de quien ya no está en el negocio ───────────────────────
+-- admin_a invita a un tercero y el owner lo saca del negocio: la invitación se revoca sola
+-- (decisión del usuario, 2026-11-17; pruebas completas en 080_invitation_revocation).
 \set tercero 'eeeeeeee-0000-4000-8000-000000000003'
 select pg_temp.logout();
 insert into auth.users (id, aud, role, email, email_confirmed_at) values
@@ -205,9 +205,8 @@ select public.create_invitation(:'org_a', 'tercero@example.com', 'member') as to
 select pg_temp.login_as(:'owner_a');
 delete from public.organization_members where organization_id = :'org_a' and user_id = :'admin_a';
 select pg_temp.login_as(:'tercero');
-select todo('Observación: decidir si una invitación pierde vigencia cuando quien la creó deja el negocio', 1);
 select throws_ok(format($$select public.accept_invitation(%L)$$, :'token_tercero'),
-  null, null, 'E1. la invitación de un admin que ya salió del negocio deja de servir');
+  'P0001', 'Esta invitación fue cancelada.', 'E1. la invitación de un admin que ya salió del negocio deja de servir');
 
 select * from finish();
 rollback;
