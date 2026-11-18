@@ -1254,6 +1254,22 @@ export type Database = {
           total_leads: number
         }[]
       }
+      find_contact_duplicates: {
+        Args: {
+          p_display_name?: string
+          p_email?: string
+          p_exclude_id?: string
+          p_organization_id: string
+          p_phone?: string
+        }
+        Returns: {
+          display_name: string
+          email: string
+          id: string
+          phone: string
+          reason: string
+        }[]
+      }
       get_invitation: {
         Args: { p_token: string }
         Returns: {
@@ -1265,6 +1281,68 @@ export type Database = {
       reorder_pipeline_stages: {
         Args: { p_pipeline_id: string; p_stage_ids: string[] }
         Returns: undefined
+      }
+      search_contacts: {
+        Args: { p_organization_id: string; p_search?: string }
+        Returns: {
+          company_name: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          display_name: string | null
+          email: string | null
+          email_normalized: string | null
+          first_name: string
+          id: string
+          job_title: string | null
+          last_name: string | null
+          notes: string | null
+          organization_id: string
+          owner_id: string | null
+          phone: string | null
+          search_text: string | null
+          source: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'contacts'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      search_leads: {
+        Args: { p_organization_id: string; p_search?: string }
+        Returns: {
+          closed_at: string | null
+          contact_company: string | null
+          contact_id: string
+          contact_name: string | null
+          created_at: string
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          lost_reason: string | null
+          next_follow_up_at: string | null
+          organization_id: string
+          owner_id: string | null
+          pipeline_id: string
+          search_text: string | null
+          stage_changed_at: string
+          stage_id: string
+          status: string
+          title: string
+          updated_at: string
+          value: number
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'lead_list'
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       transfer_ownership: {
         Args: { p_new_owner_id: string; p_organization_id: string }

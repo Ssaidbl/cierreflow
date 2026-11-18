@@ -14,13 +14,15 @@ select is((select count(*)::int from public.audit_logs
 select is((select count(*)::int from public.usage_events where organization_id = :'org_a' and event_type = 'member.added'), 3,
   'cada miembro agregado registra un evento de uso (owner, admin y member)');
 
--- Un update registra solo lo que cambió, con el valor anterior y el nuevo.
+-- Un update registra solo lo que cambió. En organizations (datos del negocio, personales en una persona física)
+-- solo QUÉ campo cambió, sin valores (S9-3, sesión 9); las tablas sin datos personales conservan el valor
+-- anterior y el nuevo (910, pruebas 2.12 y 2.13).
 select pg_temp.login_as(:'admin_a');
 update public.organizations set city = 'Puebla', name = name where id = :'org_a';
 select pg_temp.logout();
 select is((select changes from public.audit_logs where organization_id = :'org_a' and table_name = 'organizations'
            and action = 'update' order by id desc limit 1),
-  '{"city": [null, "Puebla"]}'::jsonb, 'el diff solo contiene las columnas cambiadas');
+  '{"city": true}'::jsonb, 'el diff solo contiene las columnas cambiadas (sin valores en el negocio)');
 select is((select actor_id from public.audit_logs where organization_id = :'org_a' and table_name = 'organizations'
            and action = 'update' order by id desc limit 1),
   :'admin_a'::uuid, 'el actor es quien hizo el cambio');

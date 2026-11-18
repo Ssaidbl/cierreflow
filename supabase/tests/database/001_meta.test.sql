@@ -136,8 +136,8 @@ select is(
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
   array['accept_invitation', 'add_pipeline_stage', 'change_member_role', 'create_invitation',
         'create_organization', 'create_task', 'dashboard_pipeline_value', 'dashboard_recent_activity',
-        'dashboard_summary', 'get_invitation', 'reorder_pipeline_stages', 'transfer_ownership',
-        'update_task'],
+        'dashboard_summary', 'find_contact_duplicates', 'get_invitation', 'reorder_pipeline_stages',
+        'search_contacts', 'search_leads', 'transfer_ownership', 'update_task'],
   'authenticated solo ejecuta las RPC documentadas');
 
 -- En private, authenticated solo ejecuta las funciones auxiliares de RLS; anon no tiene acceso.
