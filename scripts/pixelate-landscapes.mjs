@@ -34,9 +34,12 @@ const MAX_BYTES = 200 * 1024
  * grid: ancho × alto de la cuadrícula (pixeles "de verdad"). scale: factor entero del archivo final.
  * crop: rectángulo del original en pixeles. focus: punto que se conserva al recortar con
  * object-fit: cover (en %), lo usa <Landscape>. cutout: fondo liso que se vuelve transparente.
+ * mirror: espejo horizontal (después del recorte).
  */
 const SCENES = [
-  { name: 'login', grid: [320, 180], scale: 6, focus: [62, 55] },
+  // En el original el árbol ocupa la esquina superior izquierda; en espejo, ese lado queda con cielo libre
+  // para el texto del inicio de sesión.
+  { name: 'login', grid: [320, 180], scale: 6, mirror: true, focus: [40, 55] },
   { name: 'onboarding', grid: [320, 180], scale: 6, focus: [55, 60] },
   // La franja del Inicio: solo la parte baja (nubes del horizonte, cerros y el campo de agaves).
   {
@@ -93,6 +96,7 @@ const dist2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) 
 async function toGrid(scene) {
   let pipeline = sharp(path.join(SOURCE_DIR, `${scene.name}.png`)).removeAlpha()
   if (scene.crop) pipeline = pipeline.extract(scene.crop)
+  if (scene.mirror) pipeline = pipeline.flop()
   const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true })
   const [gw, gh] = scene.grid
   const out = new Uint8ClampedArray(gw * gh * 4)

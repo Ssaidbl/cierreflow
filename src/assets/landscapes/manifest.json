@@ -7,10 +7,10 @@
     "scale": 6,
     "width": 1920,
     "height": 1080,
-    "bytes": 18474,
-    "colors": 32,
+    "bytes": 18744,
+    "colors": 31,
     "focus": [
-      62,
+      40,
       55
     ],
     "transparent": false
@@ -23,7 +23,7 @@
     "scale": 6,
     "width": 1920,
     "height": 1080,
-    "bytes": 20444,
+    "bytes": 19658,
     "colors": 32,
     "focus": [
       55,
@@ -39,7 +39,7 @@
     "scale": 4,
     "width": 1680,
     "height": 220,
-    "bytes": 9776,
+    "bytes": 9778,
     "colors": 32,
     "focus": [
       50,
@@ -55,8 +55,8 @@
     "scale": 4,
     "width": 440,
     "height": 392,
-    "bytes": 4120,
-    "colors": 29,
+    "bytes": 4116,
+    "colors": 28,
     "focus": [
       50,
       50
@@ -71,8 +71,8 @@
     "scale": 4,
     "width": 280,
     "height": 400,
-    "bytes": 2298,
-    "colors": 29,
+    "bytes": 2288,
+    "colors": 27,
     "focus": [
       50,
       50
@@ -87,8 +87,8 @@
     "scale": 4,
     "width": 448,
     "height": 316,
-    "bytes": 3126,
-    "colors": 28,
+    "bytes": 3164,
+    "colors": 27,
     "focus": [
       50,
       50
@@ -103,8 +103,8 @@
     "scale": 4,
     "width": 640,
     "height": 640,
-    "bytes": 7868,
-    "colors": 26,
+    "bytes": 8250,
+    "colors": 27,
     "focus": [
       50,
       60

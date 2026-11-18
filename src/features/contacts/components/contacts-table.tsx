@@ -38,10 +38,10 @@ export function ContactsTable({
   actions?: (contact: Contact) => ReactNode
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-card">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/40">
+          <TableRow>
             <TableHead>Nombre</TableHead>
             <TableHead className="hidden md:table-cell">Correo</TableHead>
             <TableHead className="hidden md:table-cell">Teléfono</TableHead>
@@ -64,7 +64,7 @@ export function ContactsTable({
                 ) : (
                   <Link
                     to={`/app/${organizationId}/contactos/${contact.id}`}
-                    className="font-medium underline-offset-4 hover:underline focus-visible:underline"
+                    className="font-medium underline-offset-4 hover:text-sky-ink hover:underline focus-visible:underline"
                   >
                     {contact.display_name}
                   </Link>
@@ -74,13 +74,13 @@ export function ContactsTable({
                 )}
                 <div className="space-y-0.5 text-xs text-muted-foreground md:hidden">
                   {contact.email && <p className="truncate">{contact.email}</p>}
-                  {contact.phone && <p>{formatPhone(contact.phone)}</p>}
+                  {contact.phone && <p className="numeric">{formatPhone(contact.phone)}</p>}
                 </div>
               </TableCell>
               <TableCell className="hidden max-w-[14rem] truncate md:table-cell">
                 {contact.email ?? <span className="text-muted-foreground">—</span>}
               </TableCell>
-              <TableCell className="hidden md:table-cell">
+              <TableCell className="numeric hidden md:table-cell">
                 {contact.phone ? (
                   formatPhone(contact.phone)
                 ) : (
@@ -99,7 +99,7 @@ export function ContactsTable({
                   <span className="text-muted-foreground">Sin responsable</span>
                 )}
               </TableCell>
-              <TableCell className="hidden text-muted-foreground sm:table-cell">
+              <TableCell className="numeric hidden text-muted-foreground sm:table-cell">
                 {formatDate(dateOf(contact))}
               </TableCell>
               {actions && <TableCell className="text-right">{actions(contact)}</TableCell>}
@@ -114,7 +114,7 @@ export function ContactsTable({
 export function ContactsTableSkeleton() {
   return (
     <div
-      className="space-y-3 rounded-xl border p-4"
+      className="space-y-3 rounded-xl border bg-card p-4 shadow-card"
       aria-busy="true"
       aria-label="Cargando contactos"
     >

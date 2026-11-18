@@ -12,6 +12,8 @@ import { ErrorState } from '@/components/shared/error-state'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { KeyValueList, KeyValueRow } from '@/components/shared/key-value-list'
+import { ProgressBar } from '@/components/shared/progress-bar'
 import type { RecentActivity, StageValue } from '@/features/dashboard/api'
 import {
   activityTitle,
@@ -24,6 +26,14 @@ import { cn } from '@/lib/utils'
 
 const count = new Intl.NumberFormat('es-MX')
 
+/** Proporción que acompaña a una métrica: la barra y, escrito, contra qué se compara. */
+export type MetricProgress = {
+  value: number
+  max: number
+  caption: string
+  tone?: 'sky' | 'danger'
+}
+
 /** Un número con su explicación y, si aplica, un enlace a la lista que lo forma. */
 export function MetricCard({
   label,
@@ -31,6 +41,7 @@ export function MetricCard({
   hint,
   href,
   icon: Icon,
+  progress,
   testId,
 }: {
   label: string
@@ -38,28 +49,32 @@ export function MetricCard({
   hint: string
   href?: string
   icon: LucideIcon
+  progress?: MetricProgress
   testId: string
 }) {
   return (
     <Card size="sm" data-testid={testId}>
       <CardHeader>
-        <CardDescription className="flex items-center gap-2">
-          <Icon className="size-4" aria-hidden="true" />
+        <CardDescription className="eyebrow flex items-center gap-2">
+          <Icon className="size-3.5" aria-hidden="true" />
           {label}
         </CardDescription>
         <CardTitle>
-          <p className="text-3xl font-semibold tabular-nums" data-testid={`${testId}-value`}>
+          <p className="numeric text-3xl font-semibold" data-testid={`${testId}-value`}>
             {count.format(value)}
           </p>
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-2 text-sm text-muted-foreground">
+      <CardContent className="flex flex-1 flex-col gap-3 text-sm text-muted-foreground">
+        {progress && (
+          <div className="space-y-1.5">
+            <ProgressBar value={progress.value} max={progress.max} tone={progress.tone} />
+            <p className="numeric text-xs">{progress.caption}</p>
+          </div>
+        )}
         <p>{hint}</p>
         {href && (
-          <Link
-            to={href}
-            className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
-          >
+          <Link to={href} className="link mt-auto inline-flex w-fit items-center gap-1">
             Ver
             <span className="sr-only"> {label.toLowerCase()}</span>
             <ArrowRightIcon className="size-3.5" aria-hidden="true" />
@@ -75,21 +90,25 @@ export function SalesCard({ amount, salesCount }: { amount: number; salesCount: 
   return (
     <Card data-testid="dashboard-sales">
       <CardHeader>
-        <CardDescription>Ventas registradas</CardDescription>
+        <CardDescription className="eyebrow">Ventas registradas</CardDescription>
         <CardTitle>
-          <p className="text-3xl font-semibold tabular-nums" data-testid="dashboard-sales-amount">
+          <p className="numeric text-3xl font-semibold" data-testid="dashboard-sales-amount">
             {formatCurrency(amount)}
           </p>
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-1 text-sm text-muted-foreground">
-        <p data-testid="dashboard-sales-count">
-          {salesCount === 1
-            ? '1 oportunidad ganada'
-            : `${count.format(salesCount)} oportunidades ganadas`}{' '}
-          en el periodo. Valores sin IVA.
-        </p>
-        <p>Solo cuentan las ganadas: una cotización enviada todavía no es una venta.</p>
+      <CardContent className="space-y-4">
+        <KeyValueList>
+          <KeyValueRow label="En el periodo" valueTestId="dashboard-sales-count">
+            {salesCount === 1
+              ? '1 oportunidad ganada'
+              : `${count.format(salesCount)} oportunidades ganadas`}
+          </KeyValueRow>
+          <KeyValueRow label="Valores">Sin IVA</KeyValueRow>
+        </KeyValueList>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <p>Solo cuentan las ganadas: una cotización enviada todavía no es una venta.</p>
+        </div>
       </CardContent>
     </Card>
   )
@@ -108,29 +127,24 @@ export function ClosingCard({
   return (
     <Card data-testid="dashboard-closing">
       <CardHeader>
-        <CardDescription>Tasa de cierre</CardDescription>
+        <CardDescription className="eyebrow">Tasa de cierre</CardDescription>
         <CardTitle>
-          <p className="text-3xl font-semibold tabular-nums" data-testid="dashboard-close-rate">
+          <p className="numeric text-3xl font-semibold" data-testid="dashboard-close-rate">
             {closeRateLabel(rate)}
           </p>
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <dl className="grid grid-cols-2 gap-3">
-          <div className="rounded-lg border p-3">
-            <dt className="text-muted-foreground">Ganadas</dt>
-            <dd className="text-xl font-semibold tabular-nums" data-testid="dashboard-won">
-              {count.format(won)}
-            </dd>
-          </div>
-          <div className="rounded-lg border p-3">
-            <dt className="text-muted-foreground">Perdidas</dt>
-            <dd className="text-xl font-semibold tabular-nums" data-testid="dashboard-lost">
-              {count.format(lost)}
-            </dd>
-          </div>
-        </dl>
-        <p className="text-muted-foreground">
+      <CardContent className="space-y-4">
+        <ProgressBar value={won} max={won + lost} tone="success" />
+        <KeyValueList>
+          <KeyValueRow label="Ganadas" valueClassName="numeric" valueTestId="dashboard-won">
+            {count.format(won)}
+          </KeyValueRow>
+          <KeyValueRow label="Perdidas" valueClassName="numeric" valueTestId="dashboard-lost">
+            {count.format(lost)}
+          </KeyValueRow>
+        </KeyValueList>
+        <p className="text-sm text-muted-foreground">
           {rate === null
             ? 'Todavía no cierras oportunidades en este periodo.'
             : 'De las oportunidades que cerraste en el periodo, cuántas ganaste.'}
@@ -164,7 +178,7 @@ export function PipelineValueCard({
       <CardHeader>
         <CardTitle>
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <KanbanIcon className="size-4" aria-hidden="true" />
+            <KanbanIcon className="size-4 text-muted-foreground" aria-hidden="true" />
             Valor del embudo activo
           </h2>
         </CardTitle>
@@ -188,7 +202,7 @@ export function PipelineValueCard({
               <li key={stage.stageId} className="space-y-1.5" data-testid="dashboard-stage-value">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="truncate font-medium">{stage.name}</span>
-                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                  <span className="numeric shrink-0 text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">
                       {formatCurrency(stage.totalValue)}
                     </span>{' '}
@@ -198,15 +212,7 @@ export function PipelineValueCard({
                       : `${count.format(stage.leadCount)} oportunidades`}
                   </span>
                 </div>
-                <div className="h-2 w-full" aria-hidden="true">
-                  <div
-                    className={cn(
-                      'h-full rounded-full bg-primary',
-                      stage.totalValue === 0 && 'bg-transparent',
-                    )}
-                    style={{ width: `${shareOf(stage.totalValue, values) * 100}%` }}
-                  />
-                </div>
+                <ProgressBar value={shareOf(stage.totalValue, values)} max={1} />
               </li>
             ))}
           </ol>
@@ -237,7 +243,7 @@ export function RecentActivityCard({
       <CardHeader>
         <CardTitle>
           <h2 className="flex items-center gap-2 text-base font-semibold">
-            <HistoryIcon className="size-4" aria-hidden="true" />
+            <HistoryIcon className="size-4 text-muted-foreground" aria-hidden="true" />
             Actividad reciente
           </h2>
         </CardTitle>
@@ -282,7 +288,7 @@ export function RecentActivityCard({
                     {target?.label && (
                       <>
                         {' · '}
-                        <Link to={target.href} className="underline-offset-4 hover:underline">
+                        <Link to={target.href} className="link">
                           {target.label}
                         </Link>
                       </>
@@ -293,7 +299,9 @@ export function RecentActivityCard({
                   )}
                   <p className="text-xs text-muted-foreground">
                     {item.authorName ?? 'Alguien que ya no tiene cuenta'} ·{' '}
-                    <time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time>
+                    <time dateTime={item.occurredAt} className="numeric">
+                      {formatDateTime(item.occurredAt)}
+                    </time>
                   </p>
                 </li>
               )
@@ -322,7 +330,7 @@ export function GettingStartedCard({
   }
   const next = steps.find((step) => !step.done)
   return (
-    <Card data-testid="dashboard-getting-started" className={cn(prominent && 'border-primary/30')}>
+    <Card data-testid="dashboard-getting-started" className={cn(prominent && 'border-sky/40')}>
       <CardHeader>
         <CardTitle>
           <h2 className="text-base font-semibold">
@@ -340,7 +348,7 @@ export function GettingStartedCard({
           {steps.map((step, index) => (
             <li key={step.key} className="flex items-center gap-3 text-sm">
               {step.done ? (
-                <CircleCheckIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                <CircleCheckIcon className="size-5 shrink-0 text-success" aria-hidden="true" />
               ) : (
                 <CircleIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
               )}

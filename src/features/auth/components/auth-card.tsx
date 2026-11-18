@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
-import { BrandMark } from '@/components/shared/brand'
+import { SceneShell } from '@/components/shared/scene-shell'
 import {
   Card,
   CardContent,
@@ -18,22 +18,15 @@ type AuthCardProps = {
   footer?: ReactNode
 }
 
-/** Marco común de las pantallas de acceso: marca, tarjeta centrada y pie con enlaces. */
+/** Marco común de las pantallas de acceso: paisaje con la marca y tarjeta con el formulario. */
 export function AuthCard({ title, description, children, footer }: AuthCardProps) {
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center bg-muted/40 px-4 py-10">
+    <SceneShell scene="login" tagline="Tus clientes, oportunidades y tareas, en un solo lugar.">
       <title>{`${title} · CierreFlow`}</title>
-      <Link
-        to="/"
-        className="mb-6 flex items-center gap-2 rounded-md text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-4"
-      >
-        <BrandMark />
-        CierreFlow
-      </Link>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl font-semibold">{title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           </CardTitle>
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
@@ -44,16 +37,13 @@ export function AuthCard({ title, description, children, footer }: AuthCardProps
           </CardFooter>
         )}
       </Card>
-    </main>
+    </SceneShell>
   )
 }
 
 export function TextLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link
-      to={to}
-      className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
-    >
+    <Link to={to} className="link">
       {children}
     </Link>
   )

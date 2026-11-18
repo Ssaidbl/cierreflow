@@ -20,6 +20,17 @@ export const router = createBrowserRouter([
     hydrateFallbackElement: <FullPageLoader />,
     children: [
       { path: '/', element: <HomePage /> },
+      // Catálogo del sistema de diseño: solo en desarrollo (en producción esta rama no existe en el build).
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: '/design-preview',
+              lazy: async () => ({
+                Component: (await import('@/app/routes/design-preview-page')).DesignPreviewPage,
+              }),
+            },
+          ]
+        : []),
       // Enlaces de los correos (confirmación y recuperación): con o sin sesión.
       { path: '/auth/confirmar', element: <AuthCallbackPage /> },
       // "Te invitaron a…": con o sin sesión (sin sesión pide iniciar sesión o crear la cuenta).

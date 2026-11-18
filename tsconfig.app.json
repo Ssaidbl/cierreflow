@@ -20,6 +20,7 @@
     "noUncheckedIndexedAccess": true,
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
 
     "paths": {
       "@/*": ["./src/*"]

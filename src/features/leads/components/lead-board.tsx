@@ -91,10 +91,10 @@ function LeadCard({
       onDragEnd={onDragEnd}
       data-lead-id={lead.id}
       className={cn(
-        'space-y-2 rounded-lg border bg-card p-3 text-card-foreground shadow-xs transition-shadow',
+        'space-y-2 rounded-lg border bg-card p-3 text-card-foreground shadow-card transition-shadow',
         !isMobile && 'cursor-grab active:cursor-grabbing',
         isDragging && 'opacity-50',
-        isPicked && 'shadow-md ring-2 ring-ring',
+        isPicked && 'shadow-raised ring-2 ring-ring',
       )}
     >
       <div className="flex items-start gap-2">
@@ -102,7 +102,7 @@ function LeadCard({
           <Link
             to={`/app/${lead.organization_id}/oportunidades/${lead.id}`}
             draggable={false}
-            className="font-medium break-words underline-offset-4 hover:underline focus-visible:underline"
+            className="font-medium break-words underline-offset-4 hover:text-sky-ink hover:underline focus-visible:underline"
           >
             {lead.title}
           </Link>
@@ -128,7 +128,7 @@ function LeadCard({
           </Button>
         )}
       </div>
-      <p className="text-sm font-medium tabular-nums">{formatCurrency(lead.value)}</p>
+      <p className="numeric text-sm font-semibold">{formatCurrency(lead.value)}</p>
       <div className="text-xs">
         <FollowUpInfo lead={lead} now={now} />
       </div>
@@ -308,11 +308,11 @@ export function LeadBoard({
                   }}
                   onDrop={(event) => handleDrop(event, stage)}
                   className={cn(
-                    'relative flex h-full flex-col rounded-xl border bg-muted/40 transition-colors',
-                    isTarget && 'bg-accent ring-2 ring-ring',
+                    'relative flex h-full flex-col rounded-xl border bg-muted/50 transition-colors',
+                    isTarget && 'border-sky bg-sky-soft/70 ring-2 ring-sky/40',
                   )}
                 >
-                  <header className="space-y-1 border-b p-3">
+                  <header className="space-y-1 border-b px-3 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <h2 id={headingId} className="truncate text-sm font-semibold">
                         {stage.name}
@@ -322,13 +322,13 @@ export function LeadBoard({
                         <span className="sr-only"> oportunidades</span>
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground tabular-nums">
+                    <p className="numeric text-xs text-muted-foreground">
                       {formatCurrency(total)}
                       {stage.stage_type !== 'open' && ` · últimos ${BOARD_CLOSED_DAYS} días`}
                     </p>
                   </header>
                   {stageLeads.length === 0 ? (
-                    <p className="m-3 rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+                    <p className="m-3 rounded-lg border border-dashed bg-card/50 p-4 text-center text-sm text-muted-foreground">
                       {isTarget ? 'Suelta aquí' : 'Sin oportunidades'}
                     </p>
                   ) : (
@@ -382,7 +382,7 @@ export function LeadBoardSkeleton() {
   return (
     <div className="flex gap-4 overflow-hidden" aria-busy="true" aria-label="Cargando el tablero">
       {Array.from({ length: 4 }, (_, index) => (
-        <div key={index} className="w-72 shrink-0 space-y-3 rounded-xl border p-3">
+        <div key={index} className="w-72 shrink-0 space-y-3 rounded-xl border bg-muted/50 p-3">
           <Skeleton className="h-5 w-32" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />

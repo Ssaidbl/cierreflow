@@ -2,12 +2,26 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 
+/* La app no tiene modo oscuro: la clase .dark nunca se aplica. Se conserva la variante para que los
+   `dark:` de los componentes de shadcn no se activen con la preferencia del sistema. */
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Sistema de diseño de CierreFlow. TODOS los colores, tipografías, radios y sombras salen de aquí;
+ * los componentes solo usan los nombres (bg-card, text-sky-ink, shadow-card, font-mono…).
+ * Contrastes (WCAG) medidos contra --background y --card: docs/DESIGN.md.
+ */
 @theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SFMono-Regular', monospace;
+
+  --text-eyebrow: 0.6875rem;
+  --text-eyebrow--line-height: 1rem;
+  --text-eyebrow--letter-spacing: 0.06em;
+
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -39,6 +53,21 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+
+  /* Acento azul cielo: enlaces, foco, selección y etapa activa. */
+  --color-sky: var(--sky);
+  --color-sky-ink: var(--sky-ink);
+  --color-sky-soft: var(--sky-soft);
+  /* Pastillas de estado y cambios. */
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  /* Pista de las barras de progreso. */
+  --color-track: var(--track);
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -46,85 +75,130 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  --shadow-xs: var(--elevation-xs);
+  --shadow-card: var(--elevation-card);
+  --shadow-raised: var(--elevation-raised);
+  --shadow-overlay: var(--elevation-overlay);
+  --shadow-selected: var(--elevation-selected);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  /* Fondo blanco hueso cálido; las superficies, un poco más claras. */
+  --background: #f5f4f0;
+  --foreground: #23221f;
+  --card: #fbfaf7;
+  --card-foreground: #23221f;
+  --popover: #ffffff;
+  --popover-foreground: #23221f;
+  /* Botón principal casi negro; el secundario, blanco con borde. */
+  --primary: #1b1a18;
+  --primary-foreground: #faf9f6;
+  --secondary: #ffffff;
+  --secondary-foreground: #23221f;
+  --muted: #edebe5;
+  /* Gris medio: segunda parte de los títulos, descripciones y etiquetas. 5.4:1 sobre el fondo. */
+  --muted-foreground: #67645d;
+  --accent: #edebe5;
+  --accent-foreground: #23221f;
+  --destructive: #b9342a;
+  /* Bordes decorativos (tarjetas, divisores) suaves; el de los campos llega a 3:1 (WCAG 1.4.11). */
+  --border: #e2dfd8;
+  --input: #8e8a82;
+  --ring: #1f7fd0;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --sky: #2389db;
+  --sky-ink: #0a62ab;
+  --sky-soft: #ddeefc;
+  --success: #1b6a34;
+  --success-soft: #e3f2e5;
+  --danger: #a3271b;
+  --danger-soft: #fbe6e2;
+  --warning: #875000;
+  --warning-soft: #fbf0d9;
+  --track: #e8e6df;
+
+  --chart-1: #2389db;
+  --chart-2: #0a62ab;
+  --chart-3: #1b6a34;
+  --chart-4: #875000;
+  --chart-5: #67645d;
+
+  --radius: 0.625rem;
+
+  --elevation-xs: 0 1px 1px rgb(35 34 31 / 0.04);
+  --elevation-card: 0 1px 2px rgb(35 34 31 / 0.04), 0 2px 8px -2px rgb(35 34 31 / 0.05);
+  --elevation-raised: 0 2px 4px rgb(35 34 31 / 0.05), 0 8px 20px -6px rgb(35 34 31 / 0.12);
+  --elevation-selected: 0 0 0 1px var(--border), 0 1px 2px rgb(35 34 31 / 0.06);
+  --elevation-overlay: 0 4px 12px rgb(35 34 31 / 0.08), 0 16px 40px -12px rgb(35 34 31 / 0.18);
+
+  --sidebar: #f5f4f0;
+  --sidebar-foreground: #23221f;
+  --sidebar-primary: #1b1a18;
+  --sidebar-primary-foreground: #faf9f6;
+  /* Fondo del elemento activo y del hover del menú: una superficie, no un color. */
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #23221f;
+  --sidebar-border: #e2dfd8;
+  --sidebar-ring: #1f7fd0;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
   }
   body {
     @apply bg-background text-foreground;
   }
-  html {
-    @apply font-sans;
+  ::selection {
+    background-color: var(--sky-soft);
+    color: var(--foreground);
+  }
+  /* Foco del teclado visible en todo lo que no dibuja su propio anillo. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  a:not([data-slot]) {
+    text-underline-offset: 4px;
+  }
+}
+
+/* Etiqueta pequeña en mayúsculas y monoespaciada (encabezados de tabla, "etiqueta → valor", secciones). */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-eyebrow);
+  line-height: var(--text-eyebrow--line-height);
+  letter-spacing: var(--text-eyebrow--letter-spacing);
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/* Números, montos y fechas: monoespaciados y con cifras de ancho fijo para que se alineen. */
+@utility numeric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Paisajes: cada pixel de la cuadrícula se ve como un cuadro nítido al escalar. */
+@utility pixelated {
+  image-rendering: pixelated;
+}
+
+/* Enlace de texto con el acento. */
+@utility link {
+  color: var(--sky-ink);
+  font-weight: 500;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in oklab, var(--sky-ink) 35%, transparent);
+  text-underline-offset: 4px;
+  &:hover {
+    text-decoration-color: var(--sky-ink);
   }
 }

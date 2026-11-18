@@ -6,8 +6,8 @@ import { Controller, useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
-import { BrandMark } from '@/components/shared/brand'
 import { FormAlert } from '@/components/shared/form-alert'
+import { SceneShell } from '@/components/shared/scene-shell'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -80,16 +80,15 @@ export function CreateOrganizationPage() {
   const hasOrganizations = (organizations.data?.length ?? 0) > 0
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center bg-muted/40 px-4 py-10">
+    <SceneShell
+      scene="onboarding"
+      tagline="Prepara el espacio de tu negocio y empieza a vender en orden."
+    >
       <title>Crea tu negocio · CierreFlow</title>
-      <div className="mb-6 flex items-center gap-2 text-lg font-semibold">
-        <BrandMark />
-        CierreFlow
-      </div>
       <Card className="w-full max-w-lg">
         <CardHeader>
           <CardTitle>
-            <h1 className="text-xl font-semibold">Crea tu negocio</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Crea tu negocio</h1>
           </CardTitle>
           <CardDescription>
             Con esto preparamos tu espacio: un embudo de ventas listo para usar y tu equipo. Solo el
@@ -198,17 +197,13 @@ export function CreateOrganizationPage() {
               </SubmitButton>
               <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
                 {hasOrganizations && (
-                  <Link to="/app" className="text-foreground underline underline-offset-4">
+                  <Link to="/app" className="link">
                     Cancelar y volver
                   </Link>
                 )}
                 <p>
                   {user?.email && <>Entraste como {user.email}. </>}
-                  <button
-                    type="button"
-                    className="text-foreground underline underline-offset-4"
-                    onClick={() => void signOut()}
-                  >
+                  <button type="button" className="link" onClick={() => void signOut()}>
                     Cerrar sesión
                   </button>
                 </p>
@@ -217,6 +212,6 @@ export function CreateOrganizationPage() {
           </form>
         </CardContent>
       </Card>
-    </main>
+    </SceneShell>
   )
 }
