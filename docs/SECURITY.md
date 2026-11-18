@@ -199,7 +199,7 @@ Si alguien sale del negocio, sus asignaciones se borran en cascada (las tareas s
   - En las respuestas de la API, el middleware `secureHeaders` de Hono.
   - En los estáticos, un archivo `public/_headers` con CSP, `X-Content-Type-Options`, `Referrer-Policy` y `frame-ancestors 'none'`.
 - **CORS:** mismo origen. La API solo acepta el dominio propio; no se habilita `*`.
-- **Rate limiting (sesión 8; sesión 9: todo `/api/*`, hallazgo S9-2):** binding de Rate Limiting de Cloudflare en todo `/api/*` (cabeceras de seguridad incluidas): 60 peticiones por minuto por IP, `429` con `Retry-After` y mensaje en español; si el binding falla, deja pasar. Es aproximado (por ubicación). **No cubre** el tráfico directo del navegador a Supabase, que usa los límites de Supabase. Detalle, opciones evaluadas y fuentes: `ARCHITECTURE.md` §5.3. Prueba: `tests/integration/worker/rate-limit.test.ts` (workerd).
+- **Rate limiting (sesión 8; sesión 9: todo `/api/*`, hallazgo S9-2):** binding de Rate Limiting de Cloudflare en todo `/api/*` (cabeceras de seguridad incluidas): 60 peticiones por minuto por IP, `429` con `Retry-After` y mensaje en español; si el binding falla, deja pasar. Es aproximado (por ubicación). **No cubre** el tráfico directo del navegador a Supabase, que usa los límites de Supabase. Detalle, opciones evaluadas y fuentes: `ARCHITECTURE.md` §5.3. Prueba: `tests/integration/worker/rate-limit.test.ts` (workerd). **En producción (cuenta Free, sesión 9A) el binding no aplica el límite:** más de 250 peticiones desde la misma IP y la misma ubicación, todas `200` y sin errores (`DEPLOYMENT.md` §4). Hoy el Worker solo expone `/api/v1/health`; antes de agregar rutas reales hay que cambiarlo a Durable Objects o a una regla del WAF (decisión en la 9B).
 
 ## 6. Pruebas de acceso cruzado (pgTAP, `supabase/tests/`)
 
@@ -315,7 +315,9 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 | Registros masivos o abuso del plan gratuito | Límites de Auth de Supabase y confirmación de correo obligatoria. **Sin CAPTCHA en el MVP** (decisión del usuario, 2026-11-17); se decide antes de producción (Turnstile es gratuito). |
 | Datos personales (Ley Federal de Protección de Datos Personales en Posesión de los Particulares, LFPDPPP) | Lo borrado lógicamente sigue en la base de datos. Antes de producción: aviso de privacidad, purga física programada de lo borrado y proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición). **Entregable aparte, obligatorio antes del lanzamiento** (decisión del usuario, 2026-11-17; ver `ROADMAP.md`). |
 | Crecimiento de `audit_logs` y `usage_events` (500 MB gratis) | Diff solo de las columnas cambiadas, sin `notes`; purga a 12 meses. |
-| Rate limiting aproximado en el Worker | Aceptable para el MVP; si hace falta un límite estricto, Durable Objects. |
+| Rate limiting aproximado en el Worker | Aceptable para el MVP; si hace falta un límite estricto, Durable Objects. **En la cuenta Free no se aplica** (sesión 9A): se resuelve antes de agregar rutas reales al Worker. |
+| Avisos de los advisors de Supabase Cloud (lints 0028/0029, sesión 9A) | 6 avisos por funciones `SECURITY DEFINER` ejecutables por la API: `get_invitation` (también `anon`), `accept_invitation`, `create_organization`, `change_member_role` y `transfer_ownership`. Son las RPC justificadas en §3; validan por dentro a quien llama. Riesgo aceptado; detalle en `DEPLOYMENT.md` §7. |
+| Correo de Auth en producción sin SMTP propio (sesión 9A) | El correo incluido de Supabase solo entrega al equipo de Supabase, 2 por hora, y en el plan Free no deja cambiar las plantillas (llegan en inglés). No se abre la app a clientes hasta tener SMTP propio (9B). |
 | Exportación CSV con inyección de fórmulas | Cuando exista la exportación, escapar los valores que empiezan con `=`, `+`, `-`, `@`. |
 
 ## 8. Revisión de seguridad independiente (sesión 9, 2026-11-17)

@@ -813,3 +813,51 @@ Mutaciones comprobadas: la frase visible en celular da 1.2:1 a 3.2:1, y la frase
 - capturas nuevas de Inicio, Contactos y Oportunidades a 1280 y 390 px: 0 px de desborde y 0 avisos flotantes en el Inicio.
 
 **Pendiente:** el despliegue (requiere que el usuario cree las cuentas).
+
+## Sesión 9A — Primer despliegue (2026-11-18)
+
+**Estado: ✅ desplegado en https://cierreflow.cierreflow.workers.dev.** Todavía no está listo para clientes: sin SMTP propio, solo el equipo de Supabase recibe los correos de confirmación (9B). Detalle completo: `DEPLOYMENT.md`.
+
+**Autorizado por el usuario:**
+- vincular el proyecto de Supabase "CierreFlow" (ya creado, plan Free) y aplicar las migraciones;
+- configurar Auth;
+- desplegar en `workers.dev` con sus variables y secrets.
+
+Nada de pago ni dominio. El usuario corrió `supabase login`, `wrangler login` y `supabase link` (la contraseña de la base solo en su terminal), y la parte de la prueba de humo en el navegador.
+
+**Hecho**
+1. **Migraciones:** `db push --remote` aplicó las 17 (el dry-run mostró `"seeds": []`); `migration list --remote` da 17 de 17 coincidencias. La seed no se cargó.
+2. **Auth con `config push`** desde `deploy/supabase-production/supabase/config.toml`, que solo declara lo de producción:
+   - Site URL y una redirección exacta (`/auth/confirmar**`) en `workers.dev`;
+   - contraseña de 8 con letras y dígitos, `secure_password_change`, OTP de 6 y sin TOTP;
+   - Data API solo con `public` y `graphql_public`.
+
+   Verificado desde fuera:
+   - `mailer_autoconfirm: false`;
+   - `weak_password` con 7 caracteres y sin números;
+   - `PGRST106` para `private`;
+   - `42501` sin sesión.
+
+   El pool de conexiones y Storage no se tocaron (diff posterior).
+3. **Build de producción** con la URL y la llave publicable de producción (sin tocar `.env.local`); `check:secrets` 0 secretos; `wrangler deploy`.
+   - En la dirección real: CSP con el Supabase de producción en `connect-src` y `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `Permissions-Policy` y COOP.
+   - **Rate limiting: no se aplica en la cuenta Free** (más de 250 peticiones, 0 `429`, sin errores en `wrangler tail`).
+4. **Advisors de seguridad en la nube:** 0 errores y 6 avisos (lints 0028/0029), las RPC `SECURITY DEFINER` justificadas en `SECURITY.md` §3. Riesgo aceptado y documentado. Rendimiento: sin avisos.
+5. **Prueba de humo con el usuario:**
+   - cuenta B (correo del equipo de Supabase): registro → correo → enlace → "Tienda B";
+   - cuenta A: el correo nunca llegó (límite del correo incluido); se creó confirmada desde el panel → "Tienda A";
+   - **B abrió la dirección de Tienda A y vio "No tienes acceso"**; la base confirma que el id era el de Tienda A;
+   - estado final: 2 cuentas, 2 negocios con 1 owner cada uno, 0 datos de la seed.
+6. `DEPLOYMENT.md` reescrito con lo que se hizo, cómo repetirlo y los límites reales del plan gratuito; `SECURITY.md` actualizado.
+
+**Errores encontrados y resueltos**
+- **`config push` con las plantillas en español falló:** `400 entitlement_required: auth.email_templates`. En el plan Free, con el correo incluido, no se pueden cambiar las plantillas, y como el push es atómico no se aplicó nada. Se creó un `config.toml` solo de producción, sin plantillas, y se quitó el bloque `[remotes.production]` del de local. El primer `config diff` además intentaba subir el pool de conexiones y `storage.vector` locales; no se subieron.
+- **La dirección `workers.dev` respondía `TLS alert, handshake failure`** justo después del primer despliegue: era el certificado del subdominio nuevo. Quedó lista a los ~2 minutos.
+- **"Enviamos demasiados correos" en el tercer registro:** límite de 2 correos por hora del correo incluido. Además, el correo de la cuenta A nunca llegó: solo se entrega a direcciones del equipo de Supabase.
+
+**Pendiente (9B):**
+- SMTP propio y plantillas en español;
+- rate limiting del Worker (Durable Objects o WAF con dominio);
+- CAPTCHA si se decide;
+- aviso de privacidad y ARCO;
+- plan Pro antes de clientes.

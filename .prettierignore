@@ -6,6 +6,7 @@ test-results
 .wrangler
 worker-configuration.d.ts
 supabase/.temp
+deploy/supabase-production/supabase/.temp
 
 # Documentos escritos a mano: no se reformatean.
 CLAUDE.md
