@@ -1,12 +1,17 @@
 import path from 'node:path'
 import { cloudflareTest } from '@cloudflare/vitest-plugin'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
     coverage: {
       provider: 'v8',
-      include: ['src/features/**/schemas.ts', 'src/lib/{errors,phone,safe-redirect}.ts'],
+      include: [
+        'src/features/**/schemas.ts',
+        'src/features/contacts/{search,errors}.ts',
+        'src/lib/{errors,phone,safe-redirect}.ts',
+      ],
       reporter: ['text'],
       // ROADMAP sesión 3, criterio 7: ≥ 90 % de líneas en los esquemas de autenticación.
       thresholds: {
@@ -23,6 +28,21 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['tests/unit/**/*.test.{ts,tsx}', 'tests/config/**/*.test.ts'],
+        },
+      },
+      {
+        // Integración contra Supabase LOCAL (requiere `pnpm db:start` y la seed de `pnpm db:reset`).
+        // Usa el código real de src/features/*/api.ts con sesiones de los usuarios de la seed.
+        resolve: {
+          alias: { '@': path.resolve(import.meta.dirname, './src') },
+        },
+        test: {
+          name: 'db',
+          environment: 'node',
+          include: ['tests/integration/db/**/*.test.ts'],
+          // Solo la URL y la llave publicable de .env.local (`pnpm env:local`); nunca la llave secreta.
+          env: loadEnv('test', import.meta.dirname, 'VITE_'),
+          testTimeout: 15_000,
         },
       },
       {
