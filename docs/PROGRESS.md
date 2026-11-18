@@ -308,3 +308,67 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 - `pnpm test:e2e` 24/24, sin fallos esperados.
 
 **Pendiente para producción:** en el panel de Supabase hay que configurar `secure_password_change`, las plantillas de reautenticación y de aviso, y la lista de URLs de redirección (`config.toml` solo aplica en local).
+
+## Sesión 4 — Contactos (2026-11-17)
+
+**Estado: ✅ cerrada.** Los 5 criterios del ROADMAP y los 7 puntos del prompt de la sesión.
+
+**0. Configuración manual de producción:** `docs/DEPLOYMENT.md` no existía; se creó con la lista que la sesión anterior dejó pendiente: `secure_password_change`, plantillas de correo en español (confirmación, recuperación, reautenticación), aviso "Tu contraseña cambió", Site URL y URLs de redirección sin comodines amplios, políticas de contraseña, Data API (`private` no expuesto) y cabeceras de `public/_headers` (incluido que el build de producción necesita `VITE_SUPABASE_URL` de producción para la CSP).
+
+**Orden de trabajo:** primero las pruebas pgTAP. Sin la migración fallaron como se esperaba (`relation "public.contacts" does not exist`).
+
+**Hecho**
+- **Migración** `20261117190000_contacts_and_activities.sql`:
+  - `contacts` con borrado lógico: solo Owner y Admin borran, ven la papelera y restauran; nadie borra físicamente por la API.
+  - Duplicados: índices únicos parciales por correo en minúsculas y por teléfono E.164, por organización y solo entre los no borrados.
+  - El responsable (`owner_id`) debe ser miembro de la misma organización (FK compuesta); si sale, queda sin responsable.
+  - `search_text` generada (sin acentos ni mayúsculas) para buscar por nombre, correo, teléfono y empresa.
+  - `set_deleted_by`: la fecha de borrado es `now()` y `deleted_by` es quien borró.
+  - `enforce_plan_limits`: límite de contactos al crear **y al restaurar**, verificando `is_org_member` antes de leer el plan.
+  - Bitácora: `soft_delete` y `restore`; no copia `notes`. Evento de uso `contact.created`.
+  - `activities` (adelantada de la sesión 6): notas, llamadas, correos, reuniones, WhatsApp (solo registro manual) y visitas. Solo el autor edita; borran el autor, Owner o Admin; un member no ve ni agrega notas de un contacto en la papelera.
+- **Seed:** 5 contactos de demo en la Org A, 1 en la Org B y una nota.
+- **Interfaz** (`src/features/contacts/`), rutas `/app/:orgId/contactos[/nuevo|/papelera|/:id|/:id/editar]`:
+  - listado con búsqueda (sin acentos, por teléfono con o sin espacios), filtros de origen y responsable, orden y paginación de 25 del lado del servidor; el estado vive en la URL;
+  - crear y editar con React Hook Form + Zod (mismos límites que la base), teléfono normalizado a E.164 y correo a minúsculas;
+  - aviso de duplicado mientras se escribe (correo o teléfono bloquean, el mismo nombre solo avisa) y revisión final antes de guardar; si aun así choca, el `23505` se traduce ("Ya existe un contacto con ese correo en tu negocio.");
+  - ficha con datos, notas generales e historial (agregar, editar el propio, borrar);
+  - papelera con búsqueda y "Restaurar"; al borrar, el aviso trae "Deshacer";
+  - estados vacíos, skeletons, toasts, diálogo de confirmación; en el celular la tabla muestra correo y teléfono bajo el nombre (sin desbordarse);
+  - "Contactos" ya es un enlace en el sidebar; el resto sigue como "Próximamente".
+- **Pruebas de integración contra la base local:** nuevo proyecto `db` de Vitest (`tests/integration/db/`, `tsconfig.integration.json`) que ejecuta el `api.ts` real con la llave publicable y sesiones de los usuarios de la seed. Requiere Supabase local y `.env.local`; borra lo que crea.
+
+**Criterios de aceptación del ROADMAP (comprobados el 2026-11-17)**
+1. ✅ pgTAP `090_contacts.test.sql`: 89 aserciones (pruebas 9, 12–15, 17–19, 31 y 32; member no borra; correo duplicado con otras mayúsculas falla; límite del plan; notas). A4 extendida a `contacts` en `900_security_review` (A4d–A4g: con la Org A llena, owner_b, outsider y un id inventado reciben exactamente el mismo `42501`).
+2. ✅ Unitarias: `"55 1234 5678"` → `"+525512345678"`, `"+1 415 555 0100"` → `"+14155550100"`, `"123"` → error (`tests/unit/contacts.test.ts`, 41 pruebas de validación, normalización, búsqueda y mensajes).
+3. ✅ E2E `contacts.spec.ts`: crear → buscar → editar → borrar → restaurar (admin); con member el botón "Eliminar" no aparece y un `PATCH` directo con su sesión responde `403 42501`.
+4. ✅ E2E: capturar un correo de la seed con otras mayúsculas muestra "Este contacto ya existe" antes de guardar, y no se guarda.
+5. ✅ Con 1,005 contactos: primera página 5.8 ms, búsqueda 5.8 ms, página 10 con filtro 1.7 ms (`explain analyze` como `authenticated`, `scripts/sql/measure-contacts-list.sql`). No hace falta `pg_trgm`.
+
+**Pruebas de mutación** (se relajó una regla a propósito y luego `db:reset`):
+- dar a cualquier miembro la política de Owner/Admin → fallan 7 pruebas de `090`;
+- quitar `is_org_member` del límite de contactos → fallan A4e y A4f;
+- quitar de `activities_insert` el contacto visible y el `stage_change` → fallan 4 pruebas.
+- Relajar solo el `with check` de los members **no** abre el hueco: la política `SELECT` también se aplica a la fila nueva. Se dejó documentado en `SECURITY.md` §4.
+
+**Errores encontrados y resueltos**
+- **Advisor 0006** (dos políticas `UPDATE` permisivas en `contacts`): se unieron en una equivalente. `supabase db advisors --level warn` → `No issues found`.
+- **Debounce que nunca terminaba:** el aviso de duplicados aplazaba un objeto nuevo en cada render; se aplaza cada texto por separado.
+- **Concordancia:** "Los apellidos puede tener…" → mensajes por campo.
+- **Componentes shadcn nuevos** importaban `cn` directo del paquete; se alinearon con `@/lib/utils`.
+- **E2E:** los localizadores de Playwright comparan por subcadena; "Papelera de contactos" coincidía con "Contactos" y "Buscar en la papelera" con "Buscar". Ahora usan `exact`.
+- **Interrupción:** WSL se reinició y Docker Desktop quedó apagado (igual que en la sesión 3). Se abrió Docker Desktop, se encendió Supabase local y se reinició la base local antes de las pruebas finales.
+
+**Verificación final, en orden:**
+- `pnpm typecheck` 0;
+- `pnpm lint` 0;
+- `pnpm test` 129/129 (unit 116, db 10, worker 3);
+- `supabase test db` 434/434;
+- `pnpm build` 0;
+- `pnpm test:e2e` 29/29 (las 5 de contactos, además, 15/15 en 3 repeticiones);
+- `pnpm check:secrets` "Sin secretos en dist/client (50 archivos revisados)";
+- `pnpm format:check` 0; `pnpm test:coverage` 0; `supabase db lint` y `db advisors --level warn` sin hallazgos.
+
+**Pendiente**
+- Sesión 5: `lead_id` en `activities` y el trigger `prevent_contact_delete_with_active_leads`.
+- La fecha de una actividad es la de su registro; capturar otra fecha (p. ej. una llamada de ayer) queda para la sesión 6.

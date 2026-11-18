@@ -39,7 +39,7 @@ Todas llevan `set search_path = ''`, nombres totalmente calificados (`public.x`,
 | `private.is_org_member`, `private.has_org_role`, `private.shares_org_with` | Leen `organization_members` desde las políticas. Con `invoker`, la política de `organization_members` se llamaría a sí misma (recursión) y además sería más lenta. Solo devuelven `boolean` sobre el usuario actual. |
 | `private.handle_new_user`, `private.sync_profile_email` (triggers en `auth.users`) | Se ejecutan en el contexto de Supabase Auth, que no tiene privilegios en `public.profiles`. |
 | `private.audit_row_change`, `private.record_usage_event`, `private.log_stage_change` | Escriben en `audit_logs`, `usage_events` y `activities` (tipo `stage_change`). Ningún usuario tiene política de inserción ahí, a propósito: así no pueden falsificar la bitácora. |
-| `private.enforce_plan_limits` | Necesita leer `organization_subscriptions` y `plans`, que un member no puede ver, y contar todas las filas de la organización. **Primero verifica que quien inserta tenga el rol necesario en esa organización** y, si no, responde `42501` igual que la RLS: un trigger `BEFORE` se ejecuta antes que el `WITH CHECK` y, sin esa verificación, revelaba el plan de una organización ajena (revisión de seguridad, 2026-11-17). |
+| `private.enforce_plan_limits` | Necesita leer `organization_subscriptions` y `plans`, que un member no puede ver, y contar todas las filas de la organización. **Primero verifica que quien inserta tenga el rol necesario en esa organización** (embudos: owner o admin; contactos, desde la sesión 4: `is_org_member`) y, si no, responde `42501` igual que la RLS: un trigger `BEFORE` se ejecuta antes que el `WITH CHECK` y, sin esa verificación, revelaba el plan de una organización ajena (revisión de seguridad, 2026-11-17). |
 | `private.revoke_invitations_of_departed_member` (trigger `after delete` en `organization_members`) | Revoca las invitaciones pendientes que creó quien sale o es removido del negocio (decisión del usuario, 2026-11-17). Quien sale ya no pasa la RLS de `organization_invitations` (y un member nunca tuvo `UPDATE` ahí). Solo revoca las de ese negocio y no devuelve datos. |
 | `private.revoke_invitations_of_deleted_account` (trigger `before delete` en `profiles`) | Lo mismo al borrar una cuenta: la FK `on delete set null` pondría `invited_by = null` antes de que el trigger anterior encontrara las invitaciones. Corre antes de las cascadas. |
 | `private.ensure_owner_remains` | Trigger por sentencia que comprueba, al terminar un `update` o `delete` en `organization_members`, que la organización sigue teniendo su owner. Tiene que leer la organización y sus miembros aunque quien ejecuta ya no sea miembro (p. ej. el owner que intenta salirse): con `invoker`, la RLS le ocultaría la organización y el owner podría irse. Solo lanza un error; no devuelve datos. |
@@ -114,11 +114,14 @@ Además, cuando quien creó una invitación sale o es removido del negocio, o se
 | --- | --- | --- |
 | select | `(M and deleted_at is null) or OA` | Miembros ven los activos; Owner y Admin también ven los borrados (para restaurar) |
 | insert | with check `M and created_by = uid and deleted_at is null` | Todos los miembros |
-| update (1) | using `M and deleted_at is null`, with check `M and deleted_at is null` | Members: editan, pero no pueden borrar ni restaurar |
-| update (2) | using OA, with check OA | Owner, Admin: editan, borran (`deleted_at = now()`) y restauran (`deleted_at = null`) |
+| update | **una sola política** `contacts_update`: using y with check `(M and deleted_at is null) or OA` | Members: editan los activos, pero no pueden borrar ni restaurar (la fila nueva también debe quedar activa). Owner, Admin: editan, borran (`deleted_at = now()`) y restauran (`deleted_at = null`) |
 | delete | — (no hay borrado físico por la API) | Nadie |
 
-`deleted_by` lo pone un trigger cuando `deleted_at` cambia; no es editable.
+En el diseño eran dos políticas de `UPDATE` (members y OA); en la sesión 4 se unieron en una equivalente porque el advisor de Supabase (0006, *multiple permissive policies*) avisa que Postgres evalúa todas en cada fila. Además, como el `UPDATE` lleva `WHERE`, Postgres aplica la política `SELECT` a la fila nueva: un member que intenta poner `deleted_at` recibe `42501` por dos caminos (comprobado con una prueba de mutación).
+
+`deleted_at` y `deleted_by` los pone el trigger `private.set_deleted_by` (invoker): la fecha siempre es `now()` (no la que envía el cliente) y `deleted_by` es quien borró; al restaurar se limpian los dos. `deleted_by` no es editable.
+
+**Implementado para `contacts` en la sesión 4** (`20261117190000_contacts_and_activities.sql`); `leads` llega en la sesión 5.
 
 Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_contact_delete_with_active_leads` lo rechaza con un mensaje propio (decisión del usuario, 2026-11-17).
 
@@ -131,10 +134,12 @@ Un contacto con oportunidades activas no se puede borrar: el trigger `prevent_co
 | delete | OA, más los triggers de integridad y las FK `restrict` | Owner, Admin |
 
 ### `activities`
+**Se adelantó a la sesión 4** (notas e historial de la ficha del contacto). Por ahora solo cuelga de contactos; `lead_id` llega en la sesión 5.
+
 | Op. | Regla | Quién |
 | --- | --- | --- |
-| select | M | Miembros |
-| insert | with check `M and created_by = uid and type <> 'stage_change'` | Miembros (`stage_change` solo por trigger) |
+| select | `M and exists (contacto visible)` | Miembros. La subconsulta a `contacts` pasa por su RLS: un member no ve las notas de un contacto en la papelera; Owner y Admin sí |
+| insert | with check `M and created_by = uid and type <> 'stage_change' and exists (contacto activo)` | Miembros (`stage_change` solo por trigger); nadie agrega notas a un contacto en la papelera |
 | update | using y with check `M and created_by = uid and type <> 'stage_change'` | Solo el autor (decisión del usuario, 2026-11-17) |
 | delete | `(created_by = uid or OA) and M and type <> 'stage_change'` | El autor, Owner, Admin (decisión del usuario, 2026-11-17) |
 
@@ -252,7 +257,7 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 37. Un usuario no puede ser owner de más de 2 organizaciones: la tercera llamada a `create_organization` falla.
 38. Límite de embudos del plan (1): `admin_a` no puede crear un segundo embudo.
 
-**Dónde están (sesión 2):** `supabase/tests/database/`: `001_meta` (1–5), `010_read_isolation` (7–11), `020_write_isolation` (12–17, 20, 25, 29), `030_members_and_roles` (22–24), `040_invitations` (21, 27, 28, 36), `050_organizations_and_pipelines` (26, 33, 37, 38), `060_tasks` (35, parte de tareas) y `070_audit_and_usage`. La prueba meta 6 está en `tests/config/supabase-config.test.ts` (Vitest). Las pruebas de `contacts`, `leads` y `activities` (9, 15, 18, 19, 30–32, 34 y la parte de notas de 35) llegan con esas tablas.
+**Dónde están (sesión 2):** `supabase/tests/database/`: `001_meta` (1–5), `010_read_isolation` (7–11), `020_write_isolation` (12–17, 20, 25, 29), `030_members_and_roles` (22–24), `040_invitations` (21, 27, 28, 36), `050_organizations_and_pipelines` (26, 33, 37, 38), `060_tasks` (35, parte de tareas) y `070_audit_and_usage`. La prueba meta 6 está en `tests/config/supabase-config.test.ts` (Vitest). **Sesión 4:** `090_contacts` cubre 9, 12–15, 17–19, 31 y 32 para `contacts`, el límite de contactos del plan y las notas (parte de 35) en `activities`; `900_security_review` extiende A4 a `contacts` (A4d–A4g). Las de `leads` (15 con etapas, 30, 34) llegan en la sesión 5.
 
 **Fuera de pgTAP**
 - Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.

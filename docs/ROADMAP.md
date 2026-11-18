@@ -86,6 +86,9 @@ Reglas para todas las sesiones (de CLAUDE.md):
 7. Pruebas unitarias de los esquemas Zod de autenticación con cobertura ≥ 90 % de líneas en `features/auth/schemas`.
 
 ## Sesión 4 — Contactos
+
+**Estado: ✅ cerrada (2026-11-17).** Además del backlog: notas e historial en la ficha (se adelantó `activities`), papelera y filtros. Ver `PROGRESS.md`.
+
 **Backlog**
 - Migración y pruebas pgTAP de `contacts`.
 - Listado con búsqueda, paginación (25 por página) y orden.
@@ -108,6 +111,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 ## Sesión 5 — Embudos y oportunidades (Kanban)
 **Backlog**
 - Migraciones y pruebas de `leads` y del trigger de cambio de etapa.
+- `activities`: agregar `lead_id` (FK compuesta), reemplazar `activities_target_check` por `contact_id is not null or lead_id is not null` y ajustar `activities_select`/`activities_insert`, que hoy exigen un contacto visible (pendiente de la sesión 4).
 - Contactos: trigger `prevent_contact_delete_with_active_leads` (depende de `leads`) y mensaje claro en la interfaz.
 - Orden de las tarjetas: por próximo seguimiento, vencidas primero; sin orden manual.
 - Kanban con arrastrar y soltar, que también funcione con teclado y en móvil (columnas con scroll horizontal y "Mover a…").
@@ -124,8 +128,8 @@ Reglas para todas las sesiones (de CLAUDE.md):
 
 ## Sesión 6 — Actividades y tareas
 **Backlog**
-- Migraciones y pruebas de `activities` y `task_assignments`; migración que agrega `contact_id` y `lead_id` a `tasks` (la tabla se creó en la sesión 2).
-- Historial (timeline) en el contacto y en la oportunidad.
+- Migraciones y pruebas de `task_assignments`; migración que agrega `contact_id` y `lead_id` a `tasks` (la tabla se creó en la sesión 2). `activities` y el historial del contacto ya existen desde la sesión 4; la sesión 5 agrega `lead_id`.
+- Historial (timeline) en la oportunidad.
 - Tareas: crear, asignar a miembros, completar.
 - Vistas "Mis tareas", "Vencidas" y "Próximas".
 - Fechas en `America/Mexico_City`.

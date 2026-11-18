@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. Faltan `contacts`, `leads`, `activities` y `task_assignments` (sesiones 4 a 6).
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). Faltan `leads` (sesión 5) y `task_assignments` (sesión 6).
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -194,7 +194,8 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Trigger `private.prevent_contact_delete_with_active_leads`: impide poner `deleted_at` si el contacto tiene oportunidades activas (decisión del usuario, 2026-11-17).
   - `(organization_id, display_name) where deleted_at is null`: orden alfabético.
   - `(organization_id, owner_id)`.
-  - La búsqueda por texto con `pg_trgm` se evalúa en la sesión 4 según el volumen.
+  - `(organization_id, deleted_at desc) where deleted_at is not null`: papelera.
+  - **Búsqueda (sesión 4):** columna generada `search_text` = nombre, apellidos, correo, teléfono y empresa en minúsculas y sin acentos (`translate`). La interfaz normaliza el término igual (`src/features/contacts/search.ts`) y busca con `ilike '%…%'`. **Sin `pg_trgm`:** con 1,005 contactos en una organización el listado tarda menos de 6 ms (`scripts/sql/measure-contacts-list.sql`, `explain analyze` como `authenticated`), y el plan free limita a 500 contactos por organización. Se reevalúa con planes de más contactos.
 - La interfaz advierte el duplicado antes de guardar (consulta previa). El índice único es la garantía final; el error `23505` se traduce a un mensaje claro.
 - Un contacto borrado libera su correo y teléfono. Restaurarlo falla si mientras tanto se creó otro con los mismos datos; la interfaz lo explica.
 
@@ -299,7 +300,10 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `created_by` | uuid | FK → `profiles(id) on delete set null` |
 | `created_at`, `updated_at` | timestamptz | NN |
 
+- **Implementada en la sesión 4** (adelantada de la 6, porque la ficha del contacto lleva notas e historial), todavía sin `lead_id`: la constraint `activities_target_check` es `check (contact_id is not null)` y la sesión 5 la reemplaza por la de abajo al agregar `lead_id`.
 - Constraint: `check (contact_id is not null or lead_id is not null)`.
+- Constraint `activities_note_body_check`: una nota (`type = 'note'`) siempre tiene texto; una llamada o visita puede registrarse sin él.
+- `contact_id` no se puede cambiar (sin privilegio de columna y en `prevent_immutable_changes`).
 - Las actividades `stage_change` solo las crea el trigger y no se pueden editar.
 - Índices:
   - `(organization_id, contact_id, occurred_at desc)`.
@@ -437,7 +441,7 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `validate_timezone` | `organization_settings` | invoker |
 | `audit_row_change` | tablas auditadas | definer |
 | `record_usage_event` | `contacts`, `leads`, `organization_members`, `tasks` | definer |
-| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; contactos y oportunidades en su sesión. En `leads` se valida al crear, **al restaurar** (`deleted_at` → null) y **al reabrir** (de etapa `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). |
+| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; **contactos desde la sesión 4: al crear y al restaurar** (`before insert or update of deleted_at`, cuenta los no borrados); oportunidades en la sesión 5. En `leads` se valida al crear, **al restaurar** (`deleted_at` → null) y **al reabrir** (de etapa `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). |
 | `protect_invitation` | `organization_invitations` | invoker |
 | `revoke_invitations_of_departed_member` | `organization_members` (`after delete`) | definer (ver `SECURITY.md` §3) |
 | `revoke_invitations_of_deleted_account` | `profiles` (`before delete`) | definer (ver `SECURITY.md` §3) |
@@ -589,7 +593,7 @@ Se omiten del diagrama las FK `created_by`, `deleted_by`, `invited_by`, `assigne
 
 - El plan `free` **no** va en la seed: lo crea una migración (ver §3.2).
 - Usuarios `owner.a@example.com`, `admin.a@example.com`, `member.a@example.com`, `owner.b@example.com` y `outsider@example.com`, con identidad de correo para poder iniciar sesión. Contraseña (solo local): `CierreFlow-Demo-2026`.
-- Organizaciones "Taller Demo A" (con owner, admin y member: llega al límite de 3) y "Taller Demo B", creadas con la RPC `create_organization`, y tareas de prueba. Los contactos y oportunidades de prueba llegan en las sesiones 4 y 5.
+- Organizaciones "Taller Demo A" (con owner, admin y member: llega al límite de 3) y "Taller Demo B", creadas con la RPC `create_organization`, y tareas de prueba. Contactos de prueba (sesión 4): 5 en la Org A (con correo, teléfono, origen y responsable variados, uno con número de EE. UU.) y 1 en la Org B, más una nota. Las oportunidades de prueba llegan en la sesión 5.
 - Las pruebas pgTAP **no** dependen de la seed: crean sus propios usuarios (`test.*@example.com`, UUID `f…`) dentro de una transacción que se deshace.
 
 ## 7. Decisiones del usuario (2026-11-17)
