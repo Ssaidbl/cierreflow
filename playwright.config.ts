@@ -9,9 +9,15 @@ const BASE_URL = `http://localhost:${PORT}`
 // Las pruebas E2E corren contra el build de producción servido por el Worker
 // en workerd (`vite preview` con @cloudflare/vite-plugin). Requieren Supabase local encendido
 // (`pnpm db:start`) con la seed cargada (`pnpm db:reset`); los correos se leen de Mailpit.
+// Máximo 2 navegadores a la vez (pedido del usuario, sesión 9): con 16 GB y Docker con Supabase local, más
+// workers agotaban la memoria y Docker Desktop se apagó dos veces. Se puede bajar a 1 con E2E_WORKERS=1;
+// nunca sube de 2.
+const WORKERS = Math.min(2, Math.max(1, Number(process.env.E2E_WORKERS ?? 2) || 2))
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  workers: WORKERS,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? 'github' : 'list',
