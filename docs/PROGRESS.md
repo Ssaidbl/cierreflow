@@ -568,3 +568,71 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 - La bitácora no muestra contactos ni oportunidades (sí se registran).
 - El enlace de invitación solo se ve al crearlo; si se pierde, se cancela y se crea otro (decisión de diseño: en la base solo queda el hash).
 - Purga de `audit_logs` a 12 meses (sesión 9), que ahora también incluye nombres y correos en `actor_label`/`subject_label`.
+
+## Sesión 8 — Panel de Inicio y rate limiting (2026-11-17)
+
+**Estado: ✅ cerrada.** Los 7 puntos del prompt. También cierra el criterio 5 de la sesión 7 (RFC en la interfaz y en la base).
+
+**Orden de trabajo:** primero las pruebas pgTAP (`140_dashboard`, 47 aserciones). Con los datos cargados y sin la migración fallaron como se esperaba (`function public.dashboard_summary(unknown, unknown, unknown) does not exist`). Después, la migración. Commits por cada parte que funcionó (pedido del usuario a mitad de la sesión).
+
+**Hecho**
+- **Migración** `20261117240000_dashboard.sql` (ver `DATABASE.md` §4.2, `SECURITY.md` §4):
+  - `dashboard_summary(org, periodo, now)`: clientes, oportunidades registradas, activas, pendientes, tareas vencidas, ventas registradas (suma y número), perdidas, tasa de cierre y si ya hubo alguna venta, con las definiciones de CLAUDE.md. Lo que está en la papelera no cuenta. Una cotización no es venta (se cuenta por etapa `won`).
+  - Periodos `this_month`, `last_month` y `last_90_days` (hoy y los 89 días anteriores) cortados en `America/Mexico_City`; inicio incluido, fin excluido.
+  - `dashboard_pipeline_value(org)` (etapas abiertas, en orden, con cuántas y cuánto) y `dashboard_recent_activity(org, límite)`.
+  - Las tres son `security invoker`; verifican la membresía y responden `42501` igual para un negocio ajeno o inventado. Al navegador solo llegan totales.
+  - Índices parciales para cerradas por fecha y actividades por fecha.
+- **Inicio** (`src/features/dashboard/`):
+  - "Hoy": clientes, activas, pendientes y tareas vencidas, cada una con su explicación y "Ver" a la lista que la forma;
+  - selector de periodo en la URL (`?periodo=mes-pasado|90-dias`) con el rango mostrado ("1 nov 2026 – 30 nov 2026, hora de la Ciudad de México");
+  - ventas registradas (MXN, sin IVA, "una cotización enviada todavía no es una venta") y tasa de cierre con ganadas y perdidas como números (sin gráfica: son tres datos);
+  - una sola gráfica, la que ayuda a decidir: valor del embudo activo por etapa, barras de un solo color con los montos escritos;
+  - actividad reciente con enlace al contacto u oportunidad;
+  - negocio nuevo: solo "Empieza en 3 pasos" (cliente → oportunidad → ganarla) con el botón del siguiente paso; con datos, los pasos pendientes siguen arriba hasta la primera venta;
+  - se refresca cada minuto y después de cualquier escritura exitosa (como los seguimientos).
+- **Datos del negocio:** RFC (se quitan espacios y guiones y se pasa a mayúsculas), dirección y código postal, opcionales, con las mismas reglas que los checks de la base.
+- **Rate limiting** (`ARCHITECTURE.md` §5.3, `SECURITY.md` §5):
+  - opciones evaluadas: binding de Rate Limiting, Durable Objects, reglas del WAF y contador en memoria;
+  - implementado el binding `API_RATE_LIMITER` en todo `/api/v1/*`: 60 por minuto por IP, `429` con `Retry-After: 60` y mensaje en español; si el binding falla, deja pasar;
+  - **no cubre** el tráfico del navegador a Supabase (usa los límites de Supabase);
+  - la documentación oficial sigue sin decir si el binding está en el plan Free (solo una respuesta de la comunidad dice que sí): se confirma al desplegar.
+
+**Pruebas nuevas**
+- pgTAP `140_dashboard` (47):
+  - cada número con datos conocidos y los bordes de fecha: 31-oct 23:59:59 CDMX es octubre; 1-nov 00:00 es noviembre; los 90 días empiezan el 20-ago 00:00; 30-nov 23:59:59 CDMX (1-dic en UTC) sigue siendo noviembre;
+  - una cotización y una ganada en la papelera no son venta; sin cierres, la tasa es null y las ventas $0;
+  - B no obtiene nada de A (también con un negocio inventado), outsider y anon;
+  - funciones `invoker` y RLS por rol (un member no cuenta tareas de algo en la papelera);
+  - RFC, dirección y código postal.
+  - **Mutación:** con 90 días en lugar de 89 y contando la papelera, fallan 2.2, 2.3 y 6.3.
+- Integración `tests/integration/db/dashboard.test.ts` (7, sesiones reales de la seed):
+  - cada métrica de los 3 periodos contra una consulta SQL independiente (con `status` y cortes calculados aparte): diferencia 0;
+  - valor por etapa y actividad reciente;
+  - crear en "Cotización enviada" no cambia las ventas y pasarla a Ganado suma su valor;
+  - owner_b recibe `42501` en la Org A.
+- Worker (workerd) `rate-limit.test.ts` (3): 60 pasan y la 61 da `429` con mensaje, `Retry-After` y cabeceras de seguridad; otra IP sigue pasando; las rutas inexistentes también cuentan.
+- Unitarias `dashboard.test.ts` y `settings.test.ts`: periodos, rango mostrado, tasa de cierre, barras, actividad, pasos para empezar, RFC y dirección.
+- E2E:
+  - `dashboard.spec.ts`: negocio nuevo con los pasos y sin tarjetas en cero; contacto → oportunidad + cotización → ganar → Inicio con $12,500.00, 1 ganada, 100 %, 1 activa, la cotización solo en el valor del embudo, el cierre en la actividad, "Mes pasado" en $0 y "Últimos 90 días" con la venta;
+  - `team.spec.ts`: RFC inválido y código postal de 4 dígitos rechazados en línea (sin guardar); RFC con guiones y minúsculas guardado normalizado.
+- Capturas a 1280 y 390 px del Inicio (este mes y 90 días): sin desborde horizontal.
+
+**Errores encontrados y resueltos**
+- **Docker Desktop se apagó dos veces** durante la sesión; la segunda vez el gateway (Kong) no volvió a levantar y la API respondía "fetch failed". Se encendió Docker Desktop desde WSL y se reinició Supabase local (`db:stop` + `db:start`).
+- **Tipos generados con un error:** con Docker apagado, `pnpm db:types` escribió el JSON del error dentro de `src/types/database.ts` (172 errores de lint). Se regeneraron con la base encendida.
+- **E2E intermitente del Inicio:** con toda la suite en paralelo, el clic en el selector de etapa (Radix Select) a veces llegaba mientras la ficha se volvía a pintar y el menú no abría (3 de 5 corridas). La prueba ahora reintenta abrir el menú hasta ver la opción. En la primera corrida completa después del cambio hubo 1 falla que no alcancé a identificar (el reporte se sobrescribió); después, **6 corridas completas seguidas con 50/50**.
+- Una prueba unitaria reemplazó por error el objeto esperado (`business_phone` contiene `phone:`); se corrigió en la prueba.
+
+**Verificación final, en orden (base recién reiniciada):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 296/296 (unit 235, db 55, worker 6);
+- `supabase test db` 779/779 (16 archivos);
+- `pnpm build` 0;
+- `pnpm test:e2e` 50/50 (6 corridas seguidas);
+- `pnpm check:secrets` "Sin secretos en dist/client (117 archivos revisados)";
+- `supabase db advisors --local --level warn --fail-on warn` "No issues found" (código 0); `supabase db lint` "No schema errors found"; `pnpm test:coverage` 0.
+
+**Pendiente**
+- Confirmar en Cloudflare, al desplegar, que el binding de Rate Limiting funciona en la cuenta Free (si no: Durable Objects o reglas del WAF).
+- La llave del rate limiting es la IP; cuando haya rutas autenticadas en el Worker, pasará a ser el usuario.
+- El panel usa siempre la hora de CDMX (no la zona de `organization_settings`, que no se edita en la interfaz).
