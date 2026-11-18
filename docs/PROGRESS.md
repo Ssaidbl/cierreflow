@@ -1041,3 +1041,26 @@ Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presen
 - Usuario: crear UptimeRobot Free (`MONITORING.md` §3.6), hacer la prueba de alerta y confirmar en Cloudflare → `cierreflow` → Settings → Observability que los registros están activos y los invocation logs apagados.
 - `minimatch` (moderada, solo desarrollo, vía `shadcn`): actualizar cuando `shadcn` publique una versión con `minimatch` ≥ 11.0.1.
 - Reescritura de RLS (requisito en `ROADMAP.md`), fase 4 (después del piloto) y "Lanzamiento abierto".
+
+## Escaneo de secretos de todo el repositorio (2026-11-18)
+
+**Pedido del usuario:** que no se repita lo de la llave local en `log.test.ts` (commit `eb75cd9`).
+
+**Hecho**
+- `pnpm check:repo-secrets` (`scripts/check-repo-secrets.mjs`): gitleaks 8.30.1 (MIT, release del 2026-03-21), descargado a `node_modules/.cache` y verificado con el SHA-256 de su release antes de ejecutarlo; sin instalación global. Escanea **todo el historial de Git** (todas las ramas locales) con las reglas de gitleaks más `supabase-secret-key` y `supabase-db-url` (`.gitleaks.toml`).
+- **Única excepción:** las 3 llaves locales por defecto de la CLI de Supabase, comparadas por valor exacto. `.gitleaksignore` lista 5 hallazgos históricos revisados (4 contraseñas de cuentas desechables de las E2E y la llave inventada de `b45ed13`), cada uno por commit, archivo, regla y línea.
+- **Autodiagnóstico en cada corrida:** llaves inventadas con formato real generadas en una carpeta temporal (Supabase, GitHub, Stripe y una que difiere en un carácter de la local permitida); el script falla si alguna no se detecta o si se marca alguna de las locales permitidas.
+- `.github/workflows/secretos.yml`: en cada push y PR de cualquier rama, sin excluir documentación, con `fetch-depth: 0`.
+- En `log.test.ts`, la llave y el JWT de ejemplo se arman en tiempo de ejecución.
+
+**Comprobado**
+- Primer escaneo del historial: 7 hallazgos, revisados uno por uno:
+  - 2 falsos positivos de la regla de Postgres (un marcador `[YOUR-PASSWORD]` y la cadena local con el backtick de Markdown): la regla se ajustó.
+  - 4 contraseñas de cuentas desechables de las E2E y la llave inventada: van a `.gitleaksignore`.
+- Clon desechable con un commit que agrega una `sb_secret_` inventada al azar: "leaks found: 1", código 1.
+- El escaneo atrapó su propio error: el primer commit de esta parte repetía la llave inventada en un comentario de `.gitleaksignore`. Se corrigió antes de publicar (`--amend` de un commit local).
+- Repositorio actual: "Sin secretos en el historial de Git (98 commits revisados, todas las ramas)".
+
+**Suite local:** `typecheck` 0, `lint` 0, `format:check` 0; `pnpm test` 345/345; `supabase test db` 951/951; `build` 0; `check:secrets` sin secretos; `test:e2e` 84/84, "Seed intacta".
+
+**Pendiente:** el resultado de la prueba de alerta de UptimeRobot (llegó o no el correo de "caído"): el mensaje del usuario traía la plantilla sin llenar.
