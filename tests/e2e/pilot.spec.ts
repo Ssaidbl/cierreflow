@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
+import { expectAccessible } from './support/axe'
 import { expect, test } from './support/fixtures'
 import { signIn } from './support/helpers'
 import { ageSessions, localSql } from './support/local-db'
@@ -74,6 +75,18 @@ test('invitación sin sesión: solo "Iniciar sesión" y el contacto, sin "Crear 
   await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
   await expect(page.getByText('Entra con la cuenta que te dieron.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
+  await expectAccessible(page, 'Invitación (piloto)')
+})
+
+test('las pantallas de acceso del piloto pasan el escaneo de accesibilidad (axe)', async ({
+  page,
+}) => {
+  // Son las que ve producción (piloto cerrado): portada, login, registro y recuperación sin formularios.
+  for (const path of ['/', '/login', '/registro', '/recuperar', '/privacidad']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+    await expectAccessible(page, `${path} (piloto)`)
+  }
 })
 
 test('Mi perfil: con más de 24 h de sesión pide volver a entrar (no un código que no llegaría) y después cambia la contraseña', async ({

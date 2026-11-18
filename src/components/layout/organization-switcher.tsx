@@ -23,7 +23,10 @@ const MAX_OWNED_ORGANIZATIONS = 2
 
 function OrganizationBadge({ name }: { name: string }) {
   return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
+    >
       {name.charAt(0).toUpperCase()}
     </span>
   )
@@ -51,15 +54,18 @@ export function OrganizationSwitcher({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              aria-label={`Negocio activo: ${current.name}. Cambiar de negocio`}
-            >
+            {/* Sin aria-label: el nombre accesible incluye el texto visible (WCAG 2.5.3, axe
+                label-content-name-mismatch) y el contexto va como texto solo para lectores de pantalla. */}
+            <SidebarMenuButton size="lg">
               <OrganizationBadge name={current.name} />
               <span className="grid flex-1 text-left leading-tight">
-                <span className="truncate font-semibold">{current.name}</span>
+                <span className="truncate font-semibold">
+                  <span className="sr-only">Negocio activo: </span>
+                  {current.name}
+                </span>
                 <span className="truncate text-xs text-muted-foreground">
                   {ROLE_LABELS[current.role]}
+                  <span className="sr-only">. Cambiar de negocio</span>
                 </span>
               </span>
               <ChevronsUpDownIcon className="ml-auto size-4" aria-hidden="true" />

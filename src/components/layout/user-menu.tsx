@@ -47,14 +47,18 @@ export function UserMenu({ organizationId }: { organizationId: string }) {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton size="lg" aria-label={`Tu cuenta: ${name}`}>
-              <Avatar className="size-8 rounded-lg">
+            {/* Sin aria-label: el nombre accesible incluye el texto visible (WCAG 2.5.3). */}
+            <SidebarMenuButton size="lg">
+              <Avatar className="size-8 rounded-lg" aria-hidden="true">
                 <AvatarFallback className="rounded-lg">
                   {initialsOf(profile.data?.fullName, email || '?')}
                 </AvatarFallback>
               </Avatar>
               <span className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{name}</span>
+                <span className="truncate font-medium">
+                  <span className="sr-only">Tu cuenta: </span>
+                  {name}
+                </span>
                 <span className="truncate text-xs text-muted-foreground">{email}</span>
               </span>
               <ChevronsUpDownIcon className="ml-auto size-4" aria-hidden="true" />

@@ -22,3 +22,8 @@ minimumReleaseAgeExclude:
   - wrangler@4.164.0
 
 saveExact: true
+
+# axe-core 4.14.1 salió el 2026-11-16 (2 días antes de instalarlo): se fija la 4.14.0, del 2026-10-05, que
+# cumple el rango `~4.14.0` de @axe-core/playwright 4.14.0. Revisar al actualizar @axe-core/playwright.
+overrides:
+  axe-core: 4.14.0
