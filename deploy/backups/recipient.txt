@@ -1,0 +1,2 @@
+# Llave PÚBLICA para cifrar los respaldos (docs/RESPALDOS.md). Es seguro tenerla en el repo.
+age19hc68ykv0l6y4gvuhn2hapj087mt03y8t6qzgm28yp7g50thra4qt0885e
