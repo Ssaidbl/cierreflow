@@ -1064,3 +1064,15 @@ Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presen
 **Suite local:** `typecheck` 0, `lint` 0, `format:check` 0; `pnpm test` 345/345; `supabase test db` 951/951; `build` 0; `check:secrets` sin secretos; `test:e2e` 84/84, "Seed intacta".
 
 **Pendiente:** el resultado de la prueba de alerta de UptimeRobot (llegó o no el correo de "caído"): el mensaje del usuario traía la plantilla sin llenar.
+
+## UptimeRobot configurado (2026-11-18)
+
+Lo configuró Codex en el navegador del usuario, con las instrucciones de esta sesión; el usuario lo reportó con capturas.
+
+- **Monitores** (5 min, alerta a `cierreflow.contacto@gmail.com`; no hay página de estado):
+  - "CierreFlow API": Keyword `"status":"ok"` en `/api/v1/health`. **Up**.
+  - "CierreFlow app": Keyword `CierreFlow` en `/`. **Up**.
+  - "Supabase Auth": HTTP(s) a `/auth/v1/health?apikey=<publicable>`. **Down con `405 Method Not Allowed`**. No era una caída: el tipo HTTP(s) consulta con `HEAD` y Supabase responde `405` a `HEAD` y `200` a `GET` (comprobado con `curl`). Corrección enviada: cambiarlo a Keyword con la palabra `GoTrue`. **Pendiente de confirmar que quede en Up.**
+- En el plan Free, las cabeceras HTTP personalizadas son Premium: la llave publicable va en el parámetro `apikey` de la URL (es pública: ya va en el JavaScript de la app).
+- **Prueba de alerta:** el monitor temporal a `/api/v1/no-existe` se marcó Down el 2026-11-18 a las 17:32:07 (hora de la Ciudad de México) con `404 Not Found`. El usuario confirmó que llegó el correo "Monitor is DOWN" y el monitor temporal se borró. También se borró, con autorización del usuario, un monitor previo llamado `gmail.com` que ya existía en la cuenta.
+- `MONITORING.md` §3.6 corregido para que el monitor 3 sea Keyword desde el principio.

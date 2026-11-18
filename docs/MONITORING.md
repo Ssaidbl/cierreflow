@@ -1,6 +1,6 @@
 # Propuesta de monitoreo gratuito
 
-> Estado (2026-11-18, decisiones del usuario): **Workers Logs activo** en el plan gratuito, sin datos personales (§2.3). **UptimeRobot Free autorizado**; lo crea el usuario con el paso a paso de §3.6 (pendiente). El endpoint propio para errores del navegador (§2.4) **sigue como propuesta**: es una ruta pública y el rate limiting del Worker no se aplica en la cuenta Free.
+> Estado (2026-11-18, decisiones del usuario): **Workers Logs activo** en el plan gratuito, sin datos personales (§2.3). **UptimeRobot Free configurado el 2026-11-18** (§3.6): 3 monitores y prueba de alerta con correo recibido. Falta confirmar que "Supabase Auth" pasa a Up después de cambiarlo a Keyword (estaba en Down por `405`, §3.6 paso 6). El endpoint propio para errores del navegador (§2.4) **sigue como propuesta**: es una ruta pública y el rate limiting del Worker no se aplica en la cuenta Free.
 >
 > Documentación oficial consultada el **2026-11-18** (lista en §6). Los planes gratuitos cambian: se vuelven a revisar antes de activar. Lo que no pude confirmar en una fuente oficial está marcado como **"sin verificar"**.
 
@@ -156,7 +156,7 @@ La CSP actual (`public/_headers`) es `connect-src 'self' __SUPABASE_CONNECT_SRC_
 | --- | --- | --- | --- | --- |
 | 1 | Worker / API | `https://cierreflow.cierreflow.workers.dev/api/v1/health` | `200` y contiene `"status":"ok"` | 1 petición del Worker por revisión (cada 5 min = 288 al día de 100,000) |
 | 2 | SPA (estáticos) | `https://cierreflow.cierreflow.workers.dev/` | `200` y contiene `CierreFlow` | Gratis: los estáticos no ejecutan el Worker |
-| 3 | Supabase Auth | `https://dpqcnkhzsamtifyxiaux.supabase.co/auth/v1/health?apikey=<llave publicable>` (o la cabecera `apikey`) | `200` | Ninguno |
+| 3 | Supabase Auth | `https://dpqcnkhzsamtifyxiaux.supabase.co/auth/v1/health?apikey=<llave publicable>` | contiene `GoTrue` (con `GET`; con `HEAD` responde `405`) | Ninguno |
 
 - Para el #3 se usa la llave **publicable** (`sb_publishable_…`), que es pública por diseño: ya va en el JavaScript de la app. **Nunca la llave secreta.** Sin llave, Supabase responde `401`, y el mensaje indica que acepta la llave en la cabecera o en el parámetro de la URL (comprobado, §1).
 - `/api/v1/health` solo demuestra que el Worker responde; no revisa Supabase. Por eso el #3 va aparte.
@@ -228,8 +228,9 @@ Además, GitHub avisa que las ejecuciones programadas pueden **retrasarse o desc
 5. **Monitor 2, "CierreFlow app":** tipo Keyword, URL `https://cierreflow.cierreflow.workers.dev/`, palabra `CierreFlow`, alerta "si no aparece", 5 minutos.
 6. **Monitor 3, "Supabase Auth":**
    - copia la llave publicable desde el panel de Supabase: proyecto **CierreFlow** → **Project Settings** → **API Keys** → la que empieza con `sb_publishable_` (es pública: ya va en el JavaScript de la app). **Nunca** copies la que empieza con `sb_secret_`;
-   - tipo **HTTP(s)**, URL `https://dpqcnkhzsamtifyxiaux.supabase.co/auth/v1/health?apikey=<llave publicable>`, 5 minutos;
-   - si el plan permite cabeceras personalizadas, mejor envía la llave en la cabecera `apikey` y deja la URL sin el parámetro.
+   - tipo **Keyword** (no HTTP(s)), URL `https://dpqcnkhzsamtifyxiaux.supabase.co/auth/v1/health?apikey=<llave publicable>`, palabra `GoTrue`, alerta "si no aparece", 5 minutos;
+   - **por qué Keyword:** el tipo HTTP(s) de UptimeRobot consulta con `HEAD` y esa ruta de Supabase responde `405 Method Not Allowed` a `HEAD` (con `GET`, `200`; comprobado con `curl` el 2026-11-18). El tipo Keyword descarga la página con `GET`;
+   - la llave va en la URL: en el plan Free, las cabeceras HTTP personalizadas son Premium (visto en el panel el 2026-11-18).
 7. **No publiques una página de estado** por ahora. Si la creas, que no muestre las URL de los monitores.
 8. **Prueba de alerta:**
    - crea un monitor temporal tipo HTTP(s) a `https://cierreflow.cierreflow.workers.dev/api/v1/no-existe`, que responde `404`;
