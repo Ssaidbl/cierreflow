@@ -997,3 +997,11 @@ Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presen
 - `pnpm check:prod-auth`: 4 de 4 (registro cerrado, proveedor de correo encendido, `signup_disabled`, `invalid_credentials`).
 - Desde fuera: `/api/v1/health` 200; `X-Frame-Options: DENY` y CSP; `create_organization` y `create_task` con `p_request_id` sin sesión → `401 42501`; `purge_trash` no está expuesta (`PGRST202`).
 - Advisors en la nube: los mismos 8 avisos conocidos (6 de funciones `security definer`, 2 de Auth); rendimiento sin avisos.
+- Segundo despliegue (redirección a HTTPS, versión `58554b37`): en Chromium, `http://cierreflow.cierreflow.workers.dev/login` termina en `https://…/login` con "Inicia sesión" y 0 errores de consola; `/privacidad` dice que la papelera se borra a los 30 días.
+- Segunda corrida de GitHub Actions (run 44412470648 sobre `965ae06`): ✅ `success` en 4 min 6 s; Vitest 339/339, pgTAP 951/951, Playwright 80/80, "Seed intacta".
+
+**Pendiente**
+- Tu autorización para: la cuenta de UptimeRobot y `observability` en el Worker (`MONITORING.md`); `@axe-core/playwright` (MPL-2.0).
+- Reescribir las políticas RLS para 10,000 filas por negocio antes de un plan con más volumen (`ROADMAP.md`).
+- HSTS, rate limiting real y lo demás de "Lanzamiento abierto" (requiere dominio).
+- Fases 4 y 5 (`ROADMAP.md`), con las decisiones que ahí se listan.
