@@ -639,7 +639,7 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 
 ## Sesión 9 (parte 1) — Revisión de seguridad independiente (2026-11-17)
 
-**Estado: ✅ revisión cerrada; 2 hallazgos corregidos y 2 esperan una decisión del usuario.** No se escribieron funcionalidades nuevas. Detalle y tabla de hallazgos: `SECURITY.md` §8.
+**Estado: ✅ revisión cerrada; los 4 hallazgos corregidos (S9-3 y S9-4 en la parte 2, con las decisiones del usuario).** No se escribieron funcionalidades nuevas. Detalle y tabla de hallazgos: `SECURITY.md` §8.
 
 **Revisado:** las 15 migraciones (RLS, privilegios por columna, funciones `definer`/`invoker`, triggers), las funciones del Inicio, invitaciones por enlace, editor del embudo, bitácora, sesión, redirecciones, cabeceras y CSP, rate limiting del Worker y uso de llaves (Git y `dist/client`).
 
@@ -661,6 +661,35 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 - `pnpm test:e2e` 50/50 con 2 workers (51 s);
 - `pnpm check:secrets` "Sin secretos en dist/client (117 archivos revisados)"; `supabase db advisors --local --level warn --fail-on warn` "No issues found"; `supabase db lint` sin resultados.
 
+**Pendiente:** ver la parte 2.
+
+## Sesión 9 (parte 2) — Correcciones de privacidad S9-3 y S9-4 (2026-11-18)
+
+**Estado: ✅ cerrada.** Decisiones del usuario aplicadas; sin marcas TODO, `it.fails` ni `skip` en ninguna prueba. **El despliegue NO empezó** (pedido del usuario: antes viene una sesión de diseño, y desplegar requiere que el usuario cree las cuentas).
+
+**S9-3 — bitácora sin valores personales** (`20261118010000_audit_and_search_privacy.sql`):
+- `contacts`, `leads` y `organizations`: `audit_logs.changes` guarda solo qué campos cambiaron (`{campo: true}`), quién y cuándo; nunca el valor anterior ni el nuevo. `organization_invitations`: sin el correo (el rol se conserva: no es personal y la bitácora del equipo dice "como Administrador"). Las tablas sin datos personales conservan sus valores.
+- Limpieza de los registros que ya existían con la misma función (`private.redact_audit_changes`): en la base local, **103 registros** con valores personales (25 de contactos, 71 de oportunidades, 5 del negocio, 2 de invitaciones) → **0** después de aplicar la migración.
+- La pantalla "Bitácora" entiende los campos sin valor (`AuditChange = [anterior, nuevo] | true`).
+- Pruebas: pgTAP `910` 2.1–2.19 (antes de la migración fallaron 8, p. ej. 2.5 y 2.9), `070` ajustada, unitaria en `settings.test.ts`.
+
+**S9-4 — ningún dato personal en la URL:**
+- RPC `search_contacts`, `search_leads` y `find_contact_duplicates` (security invoker, RLS de quien llama, comparación literal sin comodines), llamadas por POST: el término, el correo y el teléfono van en el cuerpo. Usan las RPC: la lista de contactos, la de oportunidades, el selector de contacto y la revisión de duplicados.
+- Revisión de las demás consultas: el resto filtra solo por ids, estados y fechas; Auth manda los datos en el cuerpo. Se encontró y corrigió una fuga más: las listas guardaban el término en la URL de la página (`?q=`), que se envía al servidor al recargar y queda en el historial. Ahora va en `history.state` (`src/hooks/use-list-params.ts`): sobrevive a recargar y a "atrás", y un enlace viejo con `?q=` se limpia.
+- Pruebas: pgTAP `920` (31 aserciones: búsqueda, papelera por rol, nada de otro negocio, `%`/`_` literales, duplicados); integración S9-4 ya sin `it.fails` (después de buscar con el código real, el log del gateway muestra los POST a las 3 RPC y ninguno de los valores); E2E nueva en `security-review.spec.ts` que captura todas las peticiones del navegador al buscar, revisar duplicados y elegir contacto (0 URLs con datos personales) y comprueba que la búsqueda sobrevive a recargar. Además, el log del gateway de la corrida completa de E2E: 715 peticiones, ninguna de la app con un correo o teléfono en la URL.
+
+**Otros cambios:** `Strict-Transport-Security` anotada como pendiente para cuando haya dominio propio (`DEPLOYMENT.md` §3). Se corrigió una prueba intermitente de `leads.test.ts` que comparaba fechas como texto (Postgres omite los ceros finales de los milisegundos).
+
+**Verificación final, en orden (base recién reiniciada con `supabase db reset`):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 307/307 (24 archivos);
+- `supabase test db` 836/836 (18 archivos);
+- `pnpm build` 0;
+- `pnpm test:e2e` 51/51 con 2 workers (54 s);
+- `pnpm check:secrets` "Sin secretos en dist/client (118 archivos revisados)"; `supabase db advisors --level warn --fail-on warn` "No issues found"; `supabase db lint` sin resultados.
+
 **Pendiente**
-- Decidir S9-3 y S9-4 (ver el reporte de la sesión).
-- `Strict-Transport-Security` con dominio propio, al desplegar.
+- Sesión de diseño (siguiente, según el usuario). Después, el despliegue: requiere que el usuario cree las cuentas.
+- `Strict-Transport-Security` cuando haya dominio propio.
+- Purga de `audit_logs` a 12 meses.
+
