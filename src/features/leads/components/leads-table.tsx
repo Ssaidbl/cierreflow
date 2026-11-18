@@ -13,7 +13,8 @@ import {
 import type { Lead, Stage } from '@/features/leads/api'
 import { FollowUpInfo, StageBadge } from '@/features/leads/components/lead-badges'
 import { memberLabel, type TeamMember } from '@/features/organizations/team'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, formatDate } from '@/lib/format'
+import { purgeDateOf } from '@/lib/trash'
 
 /**
  * Tabla de oportunidades. En el celular se ocultan columnas: la etapa y el contacto se ven debajo del
@@ -61,7 +62,12 @@ export function LeadsTable({
               <TableRow key={lead.id}>
                 <TableCell className="max-w-64 whitespace-normal">
                   {lead.deleted_at ? (
-                    <span className="font-medium">{lead.title}</span>
+                    <>
+                      <span className="font-medium">{lead.title}</span>
+                      <p className="pt-0.5 text-xs text-muted-foreground">
+                        Se borra a partir del {formatDate(purgeDateOf(lead.deleted_at))}
+                      </p>
+                    </>
                   ) : (
                     <Link
                       to={`/app/${organizationId}/oportunidades/${lead.id}`}

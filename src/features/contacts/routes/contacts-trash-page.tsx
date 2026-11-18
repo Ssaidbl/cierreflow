@@ -16,6 +16,7 @@ import { useTeamMembers } from '@/features/organizations/team'
 import { useRestoreContact } from '@/features/contacts/mutations'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { purgeDateOf, TRASH_RETENTION_DAYS } from '@/lib/trash'
 
 function TrashList({ organizationId }: { organizationId: string }) {
   const team = useTeamMembers(organizationId)
@@ -64,7 +65,7 @@ function TrashList({ organizationId }: { organizationId: string }) {
           description={
             search
               ? 'Revisa cómo lo escribiste.'
-              : 'Cuando elimines un contacto aparecerá aquí, y podrás restaurarlo.'
+              : `Cuando elimines un contacto aparecerá aquí, y podrás restaurarlo durante ${TRASH_RETENTION_DAYS} días.`
           }
         />
       ) : (
@@ -73,8 +74,10 @@ function TrashList({ organizationId }: { organizationId: string }) {
             organizationId={organizationId}
             contacts={list.data.contacts}
             team={team.data}
-            dateLabel="Eliminado"
-            dateOf={(contact) => contact.deleted_at ?? contact.updated_at}
+            dateLabel="Se borra a partir del"
+            dateOf={(contact) =>
+              purgeDateOf(contact.deleted_at ?? contact.updated_at).toISOString()
+            }
             actions={(contact) => (
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" size="sm" asChild>
@@ -128,7 +131,11 @@ export function ContactsTrashPage() {
         <PageTitle>Papelera de contactos</PageTitle>
         <p className="text-muted-foreground">
           Los contactos eliminados se guardan aquí. Al restaurarlos vuelven a la lista con todo su
-          historial.
+          historial.{' '}
+          <strong className="font-medium text-foreground">
+            Pasados {TRASH_RETENTION_DAYS} días se borran definitivamente
+          </strong>
+          , junto con sus oportunidades, notas y tareas, y ya no se pueden recuperar.
         </p>
       </div>
       {canManage ? (

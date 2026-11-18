@@ -16,6 +16,7 @@ import { useRestoreLead } from '@/features/leads/mutations'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useTeamMembers } from '@/features/organizations/team'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { TRASH_RETENTION_DAYS } from '@/lib/trash'
 
 function TrashList({ organizationId }: { organizationId: string }) {
   const team = useTeamMembers(organizationId)
@@ -66,7 +67,7 @@ function TrashList({ organizationId }: { organizationId: string }) {
           description={
             search
               ? 'Revisa cómo lo escribiste.'
-              : 'Cuando elimines una oportunidad aparecerá aquí, y podrás restaurarla.'
+              : `Cuando elimines una oportunidad aparecerá aquí, y podrás restaurarla durante ${TRASH_RETENTION_DAYS} días.`
           }
         />
       ) : (
@@ -130,7 +131,11 @@ export function LeadsTrashPage() {
         <PageTitle>Papelera de oportunidades</PageTitle>
         <p className="text-muted-foreground">
           Las oportunidades eliminadas se guardan aquí. Al restaurarlas vuelven con todo su
-          historial.
+          historial.{' '}
+          <strong className="font-medium text-foreground">
+            Pasados {TRASH_RETENTION_DAYS} días se borran definitivamente
+          </strong>
+          , junto con sus notas y tareas, y ya no se pueden recuperar.
         </p>
       </div>
       {canManage ? (

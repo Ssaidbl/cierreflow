@@ -85,6 +85,8 @@ test('crear → buscar → editar → borrar → restaurar (admin)', async ({ pa
   await expect(
     dialog.getByRole('heading', { name: `¿Eliminar a ${firstName} Ñúñez?` }),
   ).toBeVisible()
+  // Avisa que la papelera se vacía sola (private.purge_trash, 30 días).
+  await expect(dialog).toContainText('durante 30 días; después se borra definitivamente')
   await dialog.getByRole('button', { name: 'Eliminar contacto' }).click()
   await expect(page.getByText(`Mandamos a ${firstName} Ñúñez a la papelera.`)).toBeVisible()
   await expect(
@@ -98,6 +100,16 @@ test('crear → buscar → editar → borrar → restaurar (admin)', async ({ pa
   // Restaurar desde la papelera.
   await page.getByRole('link', { name: 'Papelera' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Papelera de contactos' })).toBeVisible()
+  await expect(page.getByText('Pasados 30 días se borran definitivamente')).toBeVisible()
+  // Eliminado hoy → se borra a partir de dentro de 30 días (fecha de la Ciudad de México).
+  const purgeDay = new Intl.DateTimeFormat('es-MX', {
+    dateStyle: 'medium',
+    timeZone: 'America/Mexico_City',
+  }).format(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
+  await expect(page.getByRole('columnheader', { name: 'Se borra a partir del' })).toBeVisible()
+  await expect(
+    page.getByRole('row', { name: new RegExp(`${firstName} Ñúñez`) }).getByText(purgeDay),
+  ).toBeVisible()
   await page.getByRole('button', { name: `Restaurar a ${firstName} Ñúñez` }).click()
   await expect(page.getByText(`Restauramos a ${firstName} Ñúñez.`)).toBeVisible()
 
