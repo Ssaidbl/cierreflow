@@ -75,7 +75,7 @@ test('crear → buscar → editar → borrar → restaurar (admin)', async ({ pa
 
   // Editar.
   await page.getByRole('link', { name: `${firstName} Ñúñez` }).click()
-  await page.getByRole('link', { name: 'Editar' }).click()
+  await page.getByRole('link', { name: 'Editar', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Editar contacto' })).toBeVisible()
   await page.getByLabel('Empresa (opcional)').fill('Autopartes E2E')
   await page.getByRole('button', { name: 'Guardar cambios' }).click()
@@ -83,7 +83,7 @@ test('crear → buscar → editar → borrar → restaurar (admin)', async ({ pa
   await expect(page.getByText('Autopartes E2E').first()).toBeVisible()
 
   // Borrar (a la papelera).
-  await page.getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(
     dialog.getByRole('heading', { name: `¿Eliminar a ${firstName} Ñúñez?` }),
@@ -155,8 +155,8 @@ test('un member no puede borrar contactos: ni en la interfaz ni directo contra l
   await search(page, 'lucia demo')
   await page.getByRole('link', { name: 'Lucía Demo Hernández' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Lucía Demo Hernández' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Editar' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Eliminar' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Editar', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Eliminar', exact: true })).toHaveCount(0)
   const contactId = new URL(page.url()).pathname.split('/').pop() ?? ''
 
   // Saltarse la interfaz: PATCH con la sesión real del member.

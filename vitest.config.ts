@@ -11,6 +11,8 @@ export default defineConfig({
         'src/features/**/schemas.ts',
         'src/features/contacts/{search,errors}.ts',
         'src/features/leads/{rules,errors}.ts',
+        'src/features/tasks/{rules,errors}.ts',
+        'src/features/follow-ups/channels.ts',
         'src/lib/{errors,phone,safe-redirect,datetime,format}.ts',
       ],
       reporter: ['text'],

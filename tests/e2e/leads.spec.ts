@@ -315,8 +315,8 @@ test('un member no puede borrar oportunidades: ni en la interfaz ni directo cont
 
   await card(page, title).getByRole('link', { name: title }).click()
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Editar' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Eliminar' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Editar', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Eliminar', exact: true })).toHaveCount(0)
 
   const response = await patchAsCurrentUser(page, 'leads', leadId, {
     deleted_at: new Date().toISOString(),
@@ -349,7 +349,7 @@ test('un contacto con oportunidades activas no se puede eliminar y se explica po
     }),
   ).toBeVisible()
 
-  await page.getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(
     dialog.getByRole('heading', { name: 'No se puede eliminar a Lucía Demo Hernández' }),
