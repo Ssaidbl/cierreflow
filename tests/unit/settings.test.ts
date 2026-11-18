@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  actorText,
+  AUDIT_CATEGORY_TABLES,
+  describeAuditEntry,
+  toAuditItems,
+  type AuditEntry,
+} from '@/features/settings/audit'
+import {
+  businessSchema,
+  isDuplicateStageName,
+  stageNameSchema,
+  toBusinessUpdate,
+} from '@/features/settings/schemas'
+
+let nextId = 1
+function entry(partial: Partial<AuditEntry>): AuditEntry {
+  return {
+    id: nextId++,
+    action: 'update',
+    table_name: 'organizations',
+    record_id: 'r',
+    actor_id: 'u1',
+    actor_label: 'Ana (ana@example.com)',
+    subject_label: null,
+    changes: {},
+    created_at: '2026-11-17T18:00:00Z',
+    ...partial,
+  }
+}
+
+describe('bitácora en palabras', () => {
+  it('equipo: entrar, salir, quitar, cambiar rol y transferir', () => {
+    expect(
+      describeAuditEntry(
+        entry({
+          action: 'member_join',
+          table_name: 'organization_members',
+          subject_label: 'Luis (luis@example.com)',
+          changes: { role: [null, 'admin'] },
+        }),
+      ),
+    ).toBe('Luis (luis@example.com) entró al equipo como Administrador')
+    expect(describeAuditEntry(entry({ action: 'member_leave', subject_label: 'Luis' }))).toBe(
+      'Luis salió del negocio',
+    )
+    expect(describeAuditEntry(entry({ action: 'member_remove', subject_label: 'Luis' }))).toBe(
+      'Quitó a Luis del equipo',
+    )
+    expect(
+      describeAuditEntry(
+        entry({
+          action: 'role_change',
+          subject_label: 'Luis',
+          changes: { role: ['member', 'admin'] },
+        }),
+      ),
+    ).toBe('Cambió el rol de Luis de Miembro a Administrador')
+    expect(describeAuditEntry(entry({ action: 'ownership_transfer', subject_label: 'Luis' }))).toBe(
+      'Transfirió la propiedad del negocio a Luis',
+    )
+  })
+
+  it('invitaciones: crear, cancelar, aceptar', () => {
+    expect(
+      describeAuditEntry(
+        entry({
+          action: 'invitation_create',
+          table_name: 'organization_invitations',
+          subject_label: 'eva@example.com',
+          changes: { role: [null, 'member'] },
+        }),
+      ),
+    ).toBe('Invitó a eva@example.com como Miembro')
+    expect(
+      describeAuditEntry(entry({ action: 'invitation_revoke', subject_label: 'eva@example.com' })),
+    ).toBe('Canceló la invitación de eva@example.com')
+    expect(
+      describeAuditEntry(entry({ action: 'invitation_accept', subject_label: 'eva@example.com' })),
+    ).toBe('eva@example.com aceptó su invitación')
+  })
+
+  it('embudo: agregar, renombrar, reordenar y eliminar etapas', () => {
+    const stage = { table_name: 'pipeline_stages', subject_label: 'Visita' }
+    expect(describeAuditEntry(entry({ ...stage, action: 'insert' }))).toBe(
+      'Agregó la etapa "Visita"',
+    )
+    expect(describeAuditEntry(entry({ ...stage, action: 'delete' }))).toBe(
+      'Eliminó la etapa "Visita"',
+    )
+    expect(
+      describeAuditEntry(entry({ ...stage, changes: { name: ['Contactado', 'Primer contacto'] } })),
+    ).toBe('Renombró la etapa "Contactado" a "Primer contacto"')
+    expect(describeAuditEntry(entry({ ...stage, changes: { position: [1, 2] } }))).toBe(
+      'Cambió el orden de las etapas del embudo',
+    )
+  })
+
+  it('datos del negocio: lista los campos cambiados', () => {
+    expect(
+      describeAuditEntry(
+        entry({
+          changes: { name: ['A', 'B'], city: [null, 'Puebla'], business_phone: [null, 'x'] },
+        }),
+      ),
+    ).toBe('Actualizó los datos del negocio: nombre, ciudad y teléfono')
+  })
+
+  it('autor: nombre guardado, cuenta borrada o sistema', () => {
+    expect(actorText({ actor_id: 'u1', actor_label: 'Ana (ana@example.com)' })).toBe(
+      'Ana (ana@example.com)',
+    )
+    expect(actorText({ actor_id: 'u1', actor_label: null })).toBe('Alguien que ya no tiene cuenta')
+    expect(actorText({ actor_id: null, actor_label: null })).toBe('El sistema')
+  })
+
+  it('reordenar varias etapas a la vez se muestra como un solo renglón', () => {
+    const at = '2026-11-17T19:00:00Z'
+    const moves = [1, 2, 3].map((n) =>
+      entry({ table_name: 'pipeline_stages', created_at: at, changes: { position: [n, n + 1] } }),
+    )
+    const items = toAuditItems(moves)
+    expect(items).toHaveLength(1)
+    expect(items[0]?.text).toBe('Cambió el orden de las etapas del embudo')
+  })
+
+  it('la renumeración al agregar una etapa no aparece aparte', () => {
+    const at = '2026-11-17T20:00:00Z'
+    const items = toAuditItems([
+      entry({
+        table_name: 'pipeline_stages',
+        action: 'insert',
+        subject_label: 'Visita',
+        created_at: at,
+      }),
+      entry({ table_name: 'pipeline_stages', created_at: at, changes: { position: [4, 5] } }),
+      entry({ table_name: 'pipeline_stages', created_at: at, changes: { position: [5, 6] } }),
+    ])
+    expect(items.map((item) => item.text)).toEqual(['Agregó la etapa "Visita"'])
+  })
+
+  it('"Todo" incluye exactamente las tablas de las categorías', () => {
+    const { todo, ...rest } = AUDIT_CATEGORY_TABLES
+    expect([...todo].sort()).toEqual(Object.values(rest).flat().sort())
+  })
+})
+
+describe('datos del negocio', () => {
+  it('normaliza el teléfono a E.164 y guarda null en lo vacío', () => {
+    const values = businessSchema.parse({
+      name: '  Taller Demo ',
+      industry: '',
+      city: ' Puebla ',
+      state: 'Puebla',
+      phone: '222 123 4567',
+    })
+    expect(toBusinessUpdate(values)).toEqual({
+      name: 'Taller Demo',
+      industry: null,
+      city: 'Puebla',
+      state: 'Puebla',
+      business_phone: '+522221234567',
+    })
+  })
+
+  it('rechaza un nombre corto y un teléfono inválido', () => {
+    const result = businessSchema.safeParse({
+      name: 'A',
+      industry: '',
+      city: '',
+      state: '',
+      phone: '123',
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((issue) => issue.path[0]).sort()).toEqual(['name', 'phone'])
+  })
+
+  it('acepta un sector anterior que no está en la lista', () => {
+    expect(
+      businessSchema.safeParse({
+        name: 'Taller',
+        industry: 'Taller mecánico (demo)',
+        city: '',
+        state: 'CDMX',
+        phone: '',
+      }).success,
+    ).toBe(true)
+  })
+})
+
+describe('nombres de etapas', () => {
+  const stages = [
+    { id: '1', name: 'Nuevo' },
+    { id: '2', name: 'Cotización enviada' },
+  ]
+
+  it('no repite nombres sin importar mayúsculas, salvo la etapa que se edita', () => {
+    expect(isDuplicateStageName(' nuevo ', stages)).toBe(true)
+    expect(isDuplicateStageName('COTIZACIÓN ENVIADA', stages)).toBe(true)
+    expect(isDuplicateStageName('Nuevo', stages, '1')).toBe(false)
+    expect(isDuplicateStageName('Visita', stages)).toBe(false)
+  })
+
+  it('de 1 a 60 caracteres', () => {
+    expect(stageNameSchema.safeParse('   ').success).toBe(false)
+    expect(stageNameSchema.safeParse('x'.repeat(61)).success).toBe(false)
+    expect(stageNameSchema.parse('  Visita  ')).toBe('Visita')
+  })
+})
