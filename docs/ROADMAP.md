@@ -222,7 +222,7 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 6. **HSTS** en el dominio: `Strict-Transport-Security: max-age=31536000` en `public/_headers` o en Cloudflare. Decidir `includeSubDomains` y `preload` según los subdominios (`DEPLOYMENT.md` §4).
 7. **Rate limiting real del Worker**, antes de agregarle rutas: el binding no se aplica en la cuenta Free (`DEPLOYMENT.md` §4). Opciones: regla de rate limiting del WAF en la zona del dominio, o Durable Objects. Prueba: 61 peticiones seguidas → `429`.
 8. **Reabrir el registro:**
-   - `enable_signup = true` en el `config.toml` de producción y `config push`;
+   - `enable_signup = true` en `[auth]` del `config.toml` de producción, `config push` y `pnpm check:prod-auth` (ajustado para esperar el registro abierto);
    - compilar **sin** `VITE_PILOT_MODE`: vuelven "Crea una gratis", "¿Olvidaste tu contraseña?" y la recuperación por correo;
    - prueba de humo con dos correos cualesquiera, que ya no necesitan ser del equipo de Supabase.
 

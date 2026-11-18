@@ -17,7 +17,7 @@
 | URL de la API de Supabase | `https://dpqcnkhzsamtifyxiaux.supabase.co` |
 | Llave del frontend | La **publicable** (`sb_publishable_…`), que es pública por diseño. Se lee con `supabase projects api-keys`. |
 | Secrets del Worker | **Ninguno.** El Worker solo sirve la app, `/api/v1/health` y el rate limiting; no usa la llave secreta. No se sube hasta que una ruta la necesite (§6). |
-| Modo | **Piloto cerrado** (sesión 9B): `enable_signup = false` en Auth y la app compilada con `VITE_PILOT_MODE=closed`. Contacto publicado: `cierreflow.contacto@gmail.com`. |
+| Modo | **Piloto cerrado** (sesión 9B): `enable_signup = false` en `[auth]` (el proveedor de correo sigue encendido) y la app compilada con `VITE_PILOT_MODE=closed`. Contacto publicado: `cierreflow.contacto@gmail.com`. |
 | Migraciones | 18 de 18 (sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC). |
 | Seed | **No se cargó.** `db push` no la incluye (`"seeds": []` en el dry-run) y nunca se usa `--include-seed`. |
 
@@ -81,9 +81,23 @@ Lo que pide abrir el navegador lo corre el usuario en su terminal. La contraseñ
 - `organizations` sin sesión → `42501 permission denied`.
 - Después del push, `config diff` solo muestra 4 ajustes `remote_only` que este archivo no declara y que **no se tocaron**: el pool de conexiones (15/200, el del plan Free), `storage.vector` (apagado) y `auth.sms.enable_confirmations` (SMS está apagado).
 
-**Sesión 9B — registro cerrado:** `enable_signup = false` (en `[auth]` y en `[auth.email]`). Comprobado:
-- `POST /auth/v1/signup` → `422 signup_disabled` ("Signups not allowed for this instance"), y no se crea ninguna cuenta;
-- `/auth/v1/settings` → `disable_signup: true`.
+**Sesión 9B — registro cerrado:** `enable_signup = false` **solo en `[auth]`**. En `[auth.email]` va `enabled = true`.
+
+> ⚠️ **No pongas `enable_signup = false` en `[auth.email]`.** Ahí es el nombre antiguo del interruptor del proveedor de correo: en `false` apaga **todo** el inicio de sesión con correo, no solo el registro. Pasó en la 9B: el registro quedó cerrado, pero el login respondía `422 email_provider_disabled` ("Email logins are disabled") y la app mostraba "Ocurrió un error inesperado". Se corrigió con un `config push` (diff: un solo cambio, `auth.email` de `false` a `true`).
+
+Comprobación, después de cada `config push` de Auth:
+
+```bash
+SUPABASE_URL=https://dpqcnkhzsamtifyxiaux.supabase.co SUPABASE_PUBLISHABLE_KEY=<llave publicable> pnpm check:prod-auth
+```
+
+Resultado real tras la corrección:
+- registro cerrado (`disable_signup=true`);
+- login con correo encendido (`external.email=true`);
+- `POST /auth/v1/signup` → `422 signup_disabled`, sin crear ninguna cuenta;
+- login con una cuenta inexistente → `400 invalid_credentials`.
+
+Además, el usuario cerró sesión y volvió a entrar con la cuenta de Tienda A: `last_sign_in_at` quedó en 21:38 UTC.
 
 Las cuentas se crean en el panel con "Auto Confirm User" (`OPERACION-PILOTO.md` §1).
 

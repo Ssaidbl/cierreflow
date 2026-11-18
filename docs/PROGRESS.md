@@ -913,8 +913,41 @@ Nada de pago ni dominio. El usuario corrió `supabase login`, `wrangler login` y
 - **Prueba E2E de la invitación:** el token debe tener 64 caracteres hexadecimales, como los genera `create_invitation`.
 - **Perfil:** en el piloto, el aviso "Te avisamos por correo" era falso y el código de reautenticación nunca llegaría. Ahora no promete correo y pide volver a iniciar sesión.
 
+**Cierre de la 9B (2026-11-18, tarde): el login de producción estaba apagado**
+
+Al confirmar el login con la cuenta del panel (Tienda A), la app mostró "Ocurrió un error inesperado".
+- **Causa:** `[auth.email] enable_signup = false` en el `config.toml` de producción. En la nube es el interruptor de todo el proveedor de correo (`external.email=false`), así que el login respondía `422 email_provider_disabled`.
+- **Por qué no se detectó:**
+  - en la 9B solo se probó que el registro fallara;
+  - la sesión abierta del navegador seguía renovándose (`refreshed_at` 21:18 UTC, sesión creada a las 09:23), sin volver a pedir la contraseña;
+  - la E2E corre contra Auth local.
+- **Corrección:**
+  - `enabled = true` en `[auth.email]`; el registro se cierra solo con `[auth] enable_signup = false`;
+  - `config diff` con un único cambio declarado; `config push` con "1 property pushed".
+- **Para que no se repita:** `pnpm check:prod-auth` (`scripts/check-production-auth.mjs`), solo con la API pública: registro cerrado, proveedor encendido, `signup` → `signup_disabled`, login de una cuenta inexistente → `invalid_credentials`. Con el estado roto fallaban dos de las cuatro comprobaciones; tras la corrección pasan las 4.
+- **Comprobado:**
+  - el usuario cerró sesión y volvió a entrar con Tienda A; la base registra `last_sign_in_at` a las 21:38:28 UTC;
+  - siguen siendo 2 cuentas.
+
+**Verificación final en producción** (navegador sin sesión, solo lectura), 18 de 18 comprobaciones y 0 errores de consola:
+- login con el texto del piloto y `mailto:`;
+- sin "Crea una gratis" ni "¿Olvidaste tu contraseña?";
+- portada "El acceso es por invitación";
+- `/privacidad` enlazada desde login y portada, con el responsable, "borrador", ARCO, Estados Unidos y 12 meses;
+- registro sin formulario;
+- invitación sin "Crear mi cuenta".
+
+Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presente, última corrida `success` sobre el commit vigente del workflow.
+
+**Suite local** (después de reiniciar el stack local; Kong no había arrancado):
+- `typecheck` 0 y `lint` 0;
+- `pnpm test` 314/314;
+- `supabase test db` 850/850;
+- `build` correcto;
+- `test:e2e` 70/70, incluido el proyecto `pilot`.
+
 **Pendiente**
-- El usuario confirma el login en producción con la cuenta creada desde el panel (Tienda A).
 - Revisión legal del aviso.
+- La app muestra "Ocurrió un error inesperado" ante `email_provider_disabled`; podría decir "El inicio de sesión no está disponible" (menor; ya no debería ocurrir).
 - Purga física de la papelera y de `usage_events`.
 - Fase "Lanzamiento abierto".

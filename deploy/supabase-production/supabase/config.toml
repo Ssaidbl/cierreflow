@@ -34,7 +34,10 @@ minimum_password_length = 8
 password_requirements = "letters_digits"
 
 [auth.email]
-enable_signup = false
+# El proveedor de correo SIEMPRE encendido: es el inicio de sesión con correo y contraseña. El registro se cierra
+# solo con `enable_signup = false` de [auth]. Aquí `enable_signup` es el nombre antiguo de este mismo interruptor:
+# en false apagó todo el login ("email_provider_disabled", sesión 9B). scripts/check-production-auth.mjs lo vigila.
+enabled = true
 enable_confirmations = true
 double_confirm_changes = true
 # Con una sesión de más de 24 h, cambiar la contraseña exige el código del correo.
