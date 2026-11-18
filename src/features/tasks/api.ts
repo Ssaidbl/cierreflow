@@ -7,6 +7,7 @@ import {
 import { upcomingWindowEnd } from '@/features/tasks/rules'
 import type { TaskWrite } from '@/features/tasks/schemas'
 import { errorCode, NotAvailableError } from '@/lib/errors'
+import { newRequestId } from '@/lib/idempotency'
 import { supabase } from '@/lib/supabase'
 
 // Acceso a datos de tareas con supabase-js y la sesión del usuario: la RLS decide qué se ve y qué se puede
@@ -153,7 +154,9 @@ export async function createTask(
   organizationId: string,
   values: TaskWrite,
   target: TaskTarget | null,
+  requestId: string = newRequestId(),
 ): Promise<string> {
+  // Con el mismo requestId (envío repetido), la RPC devuelve la tarea que ya se creó.
   const { data, error } = await supabase.rpc('create_task', {
     p_organization_id: organizationId,
     p_title: values.title,
@@ -163,6 +166,7 @@ export async function createTask(
     p_contact_id: target?.kind === 'contact' ? target.id : undefined,
     p_lead_id: target?.kind === 'lead' ? target.id : undefined,
     p_assignee_ids: values.assignee_ids,
+    p_request_id: requestId,
   })
   if (error) throw error
   return data

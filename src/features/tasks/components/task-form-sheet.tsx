@@ -38,6 +38,7 @@ import type { Task, TaskTarget } from '@/features/tasks/api'
 import { TASK_PRIORITIES } from '@/features/tasks/catalogs'
 import { taskErrorMessage } from '@/features/tasks/errors'
 import { useCreateTask, useUpdateTask } from '@/features/tasks/mutations'
+import { useSubmitOnce } from '@/hooks/use-submit-once'
 import {
   emptyTaskForm,
   taskFormSchema,
@@ -111,13 +112,16 @@ function TaskForm({
     mode: 'onTouched',
   })
   const isSubmitting = create.isPending || update.isPending
+  const once = useSubmitOnce()
 
   async function submit(values: TaskFormValues) {
     setFormError(null)
     const write = toTaskWrite(values)
     try {
       if (mode.kind === 'edit') await update.mutateAsync({ taskId: mode.task.id, values: write })
-      else await create.mutateAsync({ values: write, target: mode.target })
+      else {
+        await create.mutateAsync({ values: write, target: mode.target, requestId: once.requestId })
+      }
       onDone()
     } catch (error) {
       setFormError(taskErrorMessage(error))
@@ -143,7 +147,9 @@ function TaskForm({
     <form
       noValidate
       className="px-4 pb-4"
-      onSubmit={(event) => void form.handleSubmit(submit)(event)}
+      onSubmit={(event) =>
+        void form.handleSubmit((values) => once.run(() => submit(values)))(event)
+      }
     >
       <FieldGroup>
         <FormAlert message={formError} />

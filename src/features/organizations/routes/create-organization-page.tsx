@@ -32,6 +32,7 @@ import {
 import { INVITATION_PATH, readPendingInvitation } from '@/features/team/invitation-link'
 import { toUserMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import { useSubmitOnce } from '@/hooks/use-submit-once'
 
 export function CreateOrganizationPage() {
   const navigate = useNavigate()
@@ -48,8 +49,9 @@ export function CreateOrganizationPage() {
     mode: 'onTouched',
   })
 
+  const once = useSubmitOnce()
   const mutation = useMutation({
-    mutationFn: createOrganization,
+    mutationFn: (values: CreateOrganizationValues) => createOrganization(values, once.requestId),
     onSuccess: async ({ organizationId, detailsSaved }) => {
       await queryClient.invalidateQueries({ queryKey: myOrganizationsQueryKey(user?.id ?? '') })
       if (detailsSaved) toast.success('¡Listo! Tu negocio está creado.')
@@ -73,8 +75,10 @@ export function CreateOrganizationPage() {
   }
 
   function onSubmit(values: CreateOrganizationValues) {
-    setFormError(null)
-    mutation.mutate(values)
+    return once.run(() => {
+      setFormError(null)
+      return mutation.mutateAsync(values)
+    })
   }
 
   const hasOrganizations = (organizations.data?.length ?? 0) > 0

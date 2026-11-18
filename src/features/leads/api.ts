@@ -7,6 +7,7 @@ import {
 } from '@/features/leads/catalogs'
 import type { LeadWrite } from '@/features/leads/schemas'
 import { errorCode, NotAvailableError } from '@/lib/errors'
+import { insertOnce, newRequestId } from '@/lib/idempotency'
 import { supabase } from '@/lib/supabase'
 
 // Acceso a datos de oportunidades con supabase-js y la sesión del usuario: la RLS decide qué se ve y qué se
@@ -192,18 +193,39 @@ export async function listContactLeads(organizationId: string, contactId: string
   return data as Lead[]
 }
 
+/** Crea la oportunidad. Con el mismo `requestId` (envío repetido) devuelve la que ya se creó. */
 export async function createLead(
   organizationId: string,
   pipelineId: string,
   values: LeadWrite,
+  requestId: string = newRequestId(),
 ): Promise<string> {
-  const { data, error } = await supabase
-    .from('leads')
-    .insert({ organization_id: organizationId, pipeline_id: pipelineId, ...values })
-    .select('id')
-    .single()
-  if (error) throw error
-  return data.id
+  return insertOnce(
+    async () => {
+      const { data, error } = await supabase
+        .from('leads')
+        .insert({
+          organization_id: organizationId,
+          pipeline_id: pipelineId,
+          ...values,
+          request_id: requestId,
+        })
+        .select('id')
+        .single()
+      if (error) throw error
+      return data.id
+    },
+    async () => {
+      const { data, error } = await supabase
+        .from('leads')
+        .select('id')
+        .eq('organization_id', organizationId)
+        .eq('request_id', requestId)
+        .maybeSingle()
+      if (error) throw error
+      return data?.id ?? null
+    },
+  )
 }
 
 export async function updateLead(

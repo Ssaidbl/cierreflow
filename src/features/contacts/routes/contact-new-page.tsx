@@ -18,6 +18,7 @@ import {
   type ContactFormValues,
 } from '@/features/contacts/schemas'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { useSubmitOnce } from '@/hooks/use-submit-once'
 
 export function ContactNewPage() {
   const { organization } = useCurrentOrganization()
@@ -26,10 +27,11 @@ export function ContactNewPage() {
   const queryClient = useQueryClient()
   const [formError, setFormError] = useState<string | null>(null)
   const listPath = `/app/${organization.id}/contactos`
+  const once = useSubmitOnce()
 
   const mutation = useMutation({
     mutationFn: (values: ContactFormValues) =>
-      createContact(organization.id, toContactWrite(values)),
+      createContact(organization.id, toContactWrite(values), once.requestId),
     onSuccess: async (contactId, values) => {
       toast.success(`Guardamos a ${`${values.firstName} ${values.lastName}`.trim()}.`)
       await queryClient.invalidateQueries({ queryKey: contactKeys.all(organization.id) })
@@ -62,10 +64,12 @@ export function ContactNewPage() {
             isSubmitting={mutation.isPending}
             formError={formError}
             cancelTo={listPath}
-            onSubmit={(values) => {
-              setFormError(null)
-              mutation.mutate(values)
-            }}
+            onSubmit={(values) =>
+              void once.run(() => {
+                setFormError(null)
+                return mutation.mutateAsync(values)
+              })
+            }
           />
         </CardContent>
       </Card>

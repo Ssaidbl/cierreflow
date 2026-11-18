@@ -3,6 +3,7 @@ import { CONTACTS_PAGE_SIZE } from '@/features/contacts/catalogs'
 import type { ContactWrite } from '@/features/contacts/schemas'
 import { normalizeSearchTerm } from '@/features/contacts/search'
 import { errorCode, NotAvailableError } from '@/lib/errors'
+import { insertOnce, newRequestId } from '@/lib/idempotency'
 import { supabase } from '@/lib/supabase'
 
 // Acceso a datos de contactos con supabase-js y la sesión del usuario: la RLS decide qué se ve y qué se
@@ -145,14 +146,33 @@ export async function findDuplicates(
   }))
 }
 
-export async function createContact(organizationId: string, values: ContactWrite): Promise<string> {
-  const { data, error } = await supabase
-    .from('contacts')
-    .insert({ organization_id: organizationId, ...values })
-    .select('id')
-    .single()
-  if (error) throw error
-  return data.id
+/** Crea el contacto. Con el mismo `requestId` (envío repetido) devuelve el que ya se creó, sin duplicarlo. */
+export async function createContact(
+  organizationId: string,
+  values: ContactWrite,
+  requestId: string = newRequestId(),
+): Promise<string> {
+  return insertOnce(
+    async () => {
+      const { data, error } = await supabase
+        .from('contacts')
+        .insert({ organization_id: organizationId, ...values, request_id: requestId })
+        .select('id')
+        .single()
+      if (error) throw error
+      return data.id
+    },
+    async () => {
+      const { data, error } = await supabase
+        .from('contacts')
+        .select('id')
+        .eq('organization_id', organizationId)
+        .eq('request_id', requestId)
+        .maybeSingle()
+      if (error) throw error
+      return data?.id ?? null
+    },
+  )
 }
 
 export async function updateContact(

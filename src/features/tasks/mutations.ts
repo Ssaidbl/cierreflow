@@ -17,8 +17,15 @@ import type { TaskWrite } from '@/features/tasks/schemas'
 export function useCreateTask(organizationId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ values, target }: { values: TaskWrite; target: TaskTarget | null }) =>
-      createTask(organizationId, values, target),
+    mutationFn: ({
+      values,
+      target,
+      requestId,
+    }: {
+      values: TaskWrite
+      target: TaskTarget | null
+      requestId: string
+    }) => createTask(organizationId, values, target, requestId),
     onSuccess: async (_, { values }) => {
       toast.success(`Creamos la tarea "${values.title}".`)
       await queryClient.invalidateQueries({ queryKey: taskKeys.all(organizationId) })

@@ -34,6 +34,7 @@ import {
 } from '@/features/team/schemas'
 import { toUserMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
+import { useSubmitOnce } from '@/hooks/use-submit-once'
 
 const INVITATION_DAYS = 7
 
@@ -118,6 +119,8 @@ export function InviteCard({
     mode: 'onTouched',
   })
 
+  // Una invitación pendiente por correo (índice único en la base); el candado evita el segundo envío.
+  const once = useSubmitOnce()
   const mutation = useMutation({
     mutationFn: (values: InvitationValues) => createInvitation(organizationId, values),
     onSuccess: async (token, values) => {
@@ -184,10 +187,12 @@ export function InviteCard({
           <form
             noValidate
             onSubmit={(event) =>
-              void form.handleSubmit((values) => {
-                setFormError(null)
-                mutation.mutate(values)
-              })(event)
+              void form.handleSubmit((values) =>
+                once.run(() => {
+                  setFormError(null)
+                  return mutation.mutateAsync(values)
+                }),
+              )(event)
             }
           >
             <FieldGroup>

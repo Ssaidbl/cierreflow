@@ -3,6 +3,7 @@ import {
   toOrganizationDetails,
   type CreateOrganizationValues,
 } from '@/features/organizations/schemas'
+import { newRequestId } from '@/lib/idempotency'
 import { supabase } from '@/lib/supabase'
 
 export type MyOrganization = { id: string; name: string; role: OrganizationRole }
@@ -34,9 +35,12 @@ export type CreateOrganizationResult = { organizationId: string; detailsSaved: b
  */
 export async function createOrganization(
   values: CreateOrganizationValues,
+  requestId: string = newRequestId(),
 ): Promise<CreateOrganizationResult> {
+  // Con el mismo requestId (envío repetido), la RPC devuelve el negocio que ya se creó.
   const { data: organizationId, error } = await supabase.rpc('create_organization', {
     p_name: values.name,
+    p_request_id: requestId,
   })
   if (error) throw error
 

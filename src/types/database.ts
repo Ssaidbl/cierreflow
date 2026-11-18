@@ -175,6 +175,7 @@ export type Database = {
           organization_id: string
           owner_id: string | null
           phone: string | null
+          request_id: string | null
           search_text: string | null
           source: string | null
           updated_at: string
@@ -197,6 +198,7 @@ export type Database = {
           organization_id: string
           owner_id?: string | null
           phone?: string | null
+          request_id?: string | null
           search_text?: never
           source?: string | null
           updated_at?: string
@@ -218,6 +220,7 @@ export type Database = {
           organization_id?: string
           owner_id?: string | null
           phone?: string | null
+          request_id?: string | null
           search_text?: never
           source?: string | null
           updated_at?: string
@@ -267,6 +270,7 @@ export type Database = {
           organization_id: string
           owner_id: string | null
           pipeline_id: string
+          request_id: string | null
           stage_changed_at: string
           stage_id: string
           status: string
@@ -288,6 +292,7 @@ export type Database = {
           organization_id: string
           owner_id?: string | null
           pipeline_id: string
+          request_id?: string | null
           stage_changed_at?: string
           stage_id: string
           status?: string
@@ -308,6 +313,7 @@ export type Database = {
           organization_id?: string
           owner_id?: string | null
           pipeline_id?: string
+          request_id?: string | null
           stage_changed_at?: string
           stage_id?: string
           status?: string
@@ -592,6 +598,7 @@ export type Database = {
           legal_name: string | null
           name: string
           postal_code: string | null
+          request_id: string | null
           state: string | null
           tax_id: string | null
           updated_at: string
@@ -609,6 +616,7 @@ export type Database = {
           legal_name?: string | null
           name: string
           postal_code?: string | null
+          request_id?: string | null
           state?: string | null
           tax_id?: string | null
           updated_at?: string
@@ -625,6 +633,7 @@ export type Database = {
           legal_name?: string | null
           name?: string
           postal_code?: string | null
+          request_id?: string | null
           state?: string | null
           tax_id?: string | null
           updated_at?: string
@@ -891,6 +900,7 @@ export type Database = {
           lead_id: string | null
           organization_id: string
           priority: string
+          request_id: string | null
           status: string
           title: string
           updated_at: string
@@ -908,6 +918,7 @@ export type Database = {
           lead_id?: string | null
           organization_id: string
           priority?: string
+          request_id?: string | null
           status?: string
           title: string
           updated_at?: string
@@ -924,6 +935,7 @@ export type Database = {
           lead_id?: string | null
           organization_id?: string
           priority?: string
+          request_id?: string | null
           status?: string
           title?: string
           updated_at?: string
@@ -1198,7 +1210,7 @@ export type Database = {
         Args: { p_email: string; p_organization_id: string; p_role?: string }
         Returns: string
       }
-      create_organization: { Args: { p_name: string }; Returns: string }
+      create_organization: { Args: { p_name: string; p_request_id?: string }; Returns: string }
       create_task: {
         Args: {
           p_assignee_ids?: string[]
@@ -1208,6 +1220,7 @@ export type Database = {
           p_lead_id?: string
           p_organization_id: string
           p_priority?: string
+          p_request_id?: string
           p_title: string
         }
         Returns: string
@@ -1301,6 +1314,7 @@ export type Database = {
           organization_id: string
           owner_id: string | null
           phone: string | null
+          request_id: string | null
           search_text: string | null
           source: string | null
           updated_at: string

@@ -18,6 +18,7 @@ import { leadKeys, useFollowUpDefaultDays, usePipeline } from '@/features/leads/
 import { emptyLeadForm, toLeadWrite, type LeadFormValues } from '@/features/leads/schemas'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { defaultFollowUpInputValue } from '@/lib/datetime'
+import { useSubmitOnce } from '@/hooks/use-submit-once'
 
 export function LeadNewPage() {
   const { organization } = useCurrentOrganization()
@@ -32,10 +33,16 @@ export function LeadNewPage() {
   // Desde la ficha de un contacto: ?contacto=<id> lo deja elegido (el formulario lo vuelve a verificar).
   const contactId = params.get('contacto') ?? ''
   const backTo = contactId ? `/app/${organization.id}/contactos/${contactId}` : basePath
+  const once = useSubmitOnce()
 
   const mutation = useMutation({
     mutationFn: ({ values, isLost }: { values: LeadFormValues; isLost: boolean }) =>
-      createLead(organization.id, pipeline.data?.id ?? '', toLeadWrite(values, isLost)),
+      createLead(
+        organization.id,
+        pipeline.data?.id ?? '',
+        toLeadWrite(values, isLost),
+        once.requestId,
+      ),
     onSuccess: async (leadId, { values }) => {
       toast.success(`Guardamos la oportunidad "${values.title}".`)
       await queryClient.invalidateQueries({ queryKey: leadKeys.all(organization.id) })
@@ -89,10 +96,12 @@ export function LeadNewPage() {
               isSubmitting={mutation.isPending}
               formError={formError}
               cancelTo={backTo}
-              onSubmit={(values, isLost) => {
-                setFormError(null)
-                mutation.mutate({ values, isLost })
-              }}
+              onSubmit={(values, isLost) =>
+                void once.run(() => {
+                  setFormError(null)
+                  return mutation.mutateAsync({ values, isLost })
+                })
+              }
             />
           </CardContent>
         </Card>
