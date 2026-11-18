@@ -7,6 +7,7 @@ import {
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type RefObject,
 } from 'react'
 import { Link } from 'react-router'
 
@@ -168,6 +169,34 @@ function LeadCard({
 }
 
 /**
+ * ¿Hay más columnas fuera de la vista, a la izquierda o a la derecha? Se mide al desplazarse y al cambiar de
+ * tamaño el tablero o su contenido.
+ */
+function useScrollEdges(ref: RefObject<HTMLElement | null>) {
+  const [edges, setEdges] = useState({ left: false, right: false })
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const measure = () => {
+      const left = element.scrollLeft > 1
+      const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 1
+      setEdges((current) =>
+        current.left === left && current.right === right ? current : { left, right },
+      )
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    if (element.firstElementChild) observer.observe(element.firstElementChild)
+    element.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      observer.disconnect()
+      element.removeEventListener('scroll', measure)
+    }
+  }, [ref])
+  return edges
+}
+
+/**
  * Tablero Kanban. Sin orden manual: cada columna se ordena por próximo seguimiento (vencidas primero).
  * - Mouse: arrastrar y soltar (HTML5).
  * - Teclado: el botón de cada tarjeta la toma con Espacio, las flechas eligen la etapa y Espacio la suelta.
@@ -193,6 +222,8 @@ export function LeadBoard({
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const columnRefs = useRef(new Map<string, HTMLElement>())
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const edges = useScrollEdges(scrollerRef)
 
   const clearFocusRequest = useCallback(() => setFocusRequest(null), [])
 
@@ -274,105 +305,127 @@ export function LeadBoard({
       <p aria-live="assertive" className="sr-only">
         {announcement}
       </p>
-      <div
-        role="region"
-        aria-label="Tablero de oportunidades"
-        className="-mx-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0"
-      >
-        <ol className="flex snap-x snap-mandatory gap-4 sm:snap-none">
-          {stages.map((stage) => {
-            const stageLeads = byStage.get(stage.id) ?? []
-            const total = stageLeads.reduce((sum, lead) => sum + lead.value, 0)
-            const isTarget = targetStageId === stage.id
-            const headingId = `${instructionsId}-${stage.id}`
-            return (
-              <li key={stage.id} className="w-72 shrink-0 snap-start">
-                <section
-                  ref={(node) => {
-                    if (node) columnRefs.current.set(stage.id, node)
-                    else columnRefs.current.delete(stage.id)
-                  }}
-                  aria-labelledby={headingId}
-                  data-stage-id={stage.id}
-                  data-drop-target={isTarget || undefined}
-                  onDragOver={(event) => {
-                    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
-                    event.preventDefault()
-                    event.dataTransfer.dropEffect = 'move'
-                    if (overStageId !== stage.id) setOverStageId(stage.id)
-                  }}
-                  onDragLeave={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setOverStageId((current) => (current === stage.id ? null : current))
-                    }
-                  }}
-                  onDrop={(event) => handleDrop(event, stage)}
-                  className={cn(
-                    'relative flex h-full flex-col rounded-xl border bg-muted/50 transition-colors',
-                    isTarget && 'border-sky bg-sky-soft/70 ring-2 ring-sky/40',
-                  )}
-                >
-                  <header className="space-y-1 border-b px-3 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 id={headingId} className="truncate text-sm font-semibold">
-                        {stage.name}
-                      </h2>
-                      <Badge variant="secondary">
-                        {stageLeads.length}
-                        <span className="sr-only"> oportunidades</span>
-                      </Badge>
-                    </div>
-                    <p className="numeric text-xs text-muted-foreground">
-                      {formatCurrency(total)}
-                      {stage.stage_type !== 'open' && ` · últimos ${BOARD_CLOSED_DAYS} días`}
-                    </p>
-                  </header>
-                  {stageLeads.length === 0 ? (
-                    <p className="m-3 rounded-lg border border-dashed bg-card/50 p-4 text-center text-sm text-muted-foreground">
-                      {isTarget ? 'Suelta aquí' : 'Sin oportunidades'}
-                    </p>
-                  ) : (
-                    <ol
-                      aria-label={`Oportunidades en ${stage.name}`}
-                      className="flex flex-col gap-3 p-3"
-                    >
-                      {stageLeads.map((lead) => (
-                        <LeadCard
-                          key={lead.id}
-                          lead={lead}
-                          stages={stages}
-                          team={team}
-                          now={now}
-                          isMobile={isMobile}
-                          isDragging={dragLeadId === lead.id}
-                          isPicked={keyboardMove?.leadId === lead.id}
-                          shouldFocus={
-                            focusRequest?.leadId === lead.id && focusRequest.stageId === stage.id
-                          }
-                          instructionsId={instructionsId}
-                          onDragStart={(event) => {
-                            event.dataTransfer.setData(DRAG_TYPE, lead.id)
-                            event.dataTransfer.setData('text/plain', lead.title)
-                            event.dataTransfer.effectAllowed = 'move'
-                            setKeyboardMove(null)
-                            setDragLeadId(lead.id)
-                          }}
-                          onDragEnd={resetDrag}
-                          onHandleKeyDown={(event) => handleKeyDown(event, lead)}
-                          onHandleBlur={() => {
-                            if (keyboardMove?.leadId === lead.id) setKeyboardMove(null)
-                          }}
-                          onFocused={clearFocusRequest}
-                          onSelectStage={(next) => drop(lead, next)}
-                        />
-                      ))}
-                    </ol>
-                  )}
-                </section>
-              </li>
-            )
-          })}
-        </ol>
+      <div className="relative">
+        <div
+          ref={scrollerRef}
+          role="region"
+          aria-label="Tablero de oportunidades"
+          className="-mx-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0"
+        >
+          <ol className="flex snap-x snap-mandatory gap-4 sm:snap-none lg:gap-3">
+            {stages.map((stage) => {
+              const stageLeads = byStage.get(stage.id) ?? []
+              const total = stageLeads.reduce((sum, lead) => sum + lead.value, 0)
+              const isTarget = targetStageId === stage.id
+              const headingId = `${instructionsId}-${stage.id}`
+              return (
+                <li key={stage.id} className="w-72 shrink-0 snap-start lg:w-56">
+                  <section
+                    ref={(node) => {
+                      if (node) columnRefs.current.set(stage.id, node)
+                      else columnRefs.current.delete(stage.id)
+                    }}
+                    aria-labelledby={headingId}
+                    data-stage-id={stage.id}
+                    data-drop-target={isTarget || undefined}
+                    onDragOver={(event) => {
+                      if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'move'
+                      if (overStageId !== stage.id) setOverStageId(stage.id)
+                    }}
+                    onDragLeave={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setOverStageId((current) => (current === stage.id ? null : current))
+                      }
+                    }}
+                    onDrop={(event) => handleDrop(event, stage)}
+                    className={cn(
+                      'relative flex h-full flex-col rounded-xl border bg-muted/50 transition-colors',
+                      isTarget && 'border-sky bg-sky-soft/70 ring-2 ring-sky/40',
+                    )}
+                  >
+                    <header className="space-y-1 border-b px-3 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 id={headingId} className="truncate text-sm font-semibold">
+                          {stage.name}
+                        </h2>
+                        <Badge variant="secondary">
+                          {stageLeads.length}
+                          <span className="sr-only"> oportunidades</span>
+                        </Badge>
+                      </div>
+                      <p className="numeric text-xs text-muted-foreground">
+                        {formatCurrency(total)}
+                        {stage.stage_type !== 'open' && ` · últimos ${BOARD_CLOSED_DAYS} días`}
+                      </p>
+                    </header>
+                    {stageLeads.length === 0 ? (
+                      <p className="m-3 rounded-lg border border-dashed bg-card/50 p-4 text-center text-sm text-muted-foreground">
+                        {isTarget ? 'Suelta aquí' : 'Sin oportunidades'}
+                      </p>
+                    ) : (
+                      <ol
+                        aria-label={`Oportunidades en ${stage.name}`}
+                        className="flex flex-col gap-3 p-3"
+                      >
+                        {stageLeads.map((lead) => (
+                          <LeadCard
+                            key={lead.id}
+                            lead={lead}
+                            stages={stages}
+                            team={team}
+                            now={now}
+                            isMobile={isMobile}
+                            isDragging={dragLeadId === lead.id}
+                            isPicked={keyboardMove?.leadId === lead.id}
+                            shouldFocus={
+                              focusRequest?.leadId === lead.id && focusRequest.stageId === stage.id
+                            }
+                            instructionsId={instructionsId}
+                            onDragStart={(event) => {
+                              event.dataTransfer.setData(DRAG_TYPE, lead.id)
+                              event.dataTransfer.setData('text/plain', lead.title)
+                              event.dataTransfer.effectAllowed = 'move'
+                              setKeyboardMove(null)
+                              setDragLeadId(lead.id)
+                            }}
+                            onDragEnd={resetDrag}
+                            onHandleKeyDown={(event) => handleKeyDown(event, lead)}
+                            onHandleBlur={() => {
+                              if (keyboardMove?.leadId === lead.id) setKeyboardMove(null)
+                            }}
+                            onFocused={clearFocusRequest}
+                            onSelectStage={(next) => drop(lead, next)}
+                          />
+                        ))}
+                      </ol>
+                    )}
+                  </section>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+        {/* Pista de que hay más columnas: degradado del color del fondo en el borde (decorativo). */}
+        <div
+          aria-hidden="true"
+          data-testid="board-more-left"
+          data-visible={edges.left}
+          className={cn(
+            'pointer-events-none absolute inset-y-0 -left-4 w-10 bg-linear-to-r from-background to-transparent transition-opacity sm:left-0',
+            edges.left ? 'opacity-100' : 'opacity-0',
+          )}
+        />
+        <div
+          aria-hidden="true"
+          data-testid="board-more-right"
+          data-visible={edges.right}
+          className={cn(
+            'pointer-events-none absolute inset-y-0 -right-4 w-16 bg-linear-to-l from-background via-background/70 to-transparent transition-opacity sm:right-0',
+            edges.right ? 'opacity-100' : 'opacity-0',
+          )}
+        />
       </div>
     </div>
   )
@@ -382,7 +435,10 @@ export function LeadBoardSkeleton() {
   return (
     <div className="flex gap-4 overflow-hidden" aria-busy="true" aria-label="Cargando el tablero">
       {Array.from({ length: 4 }, (_, index) => (
-        <div key={index} className="w-72 shrink-0 space-y-3 rounded-xl border bg-muted/50 p-3">
+        <div
+          key={index}
+          className="w-72 shrink-0 space-y-3 rounded-xl border bg-muted/50 p-3 lg:w-56"
+        >
           <Skeleton className="h-5 w-32" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-24 w-full" />

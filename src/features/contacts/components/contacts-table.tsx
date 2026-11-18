@@ -45,8 +45,8 @@ export function ContactsTable({
             <TableHead>Nombre</TableHead>
             <TableHead className="hidden md:table-cell">Correo</TableHead>
             <TableHead className="hidden md:table-cell">Teléfono</TableHead>
-            <TableHead className="hidden lg:table-cell">Origen</TableHead>
-            <TableHead className="hidden lg:table-cell">Responsable</TableHead>
+            <TableHead className="hidden xl:table-cell">Origen</TableHead>
+            <TableHead className="hidden xl:table-cell">Responsable</TableHead>
             <TableHead className="hidden sm:table-cell">{dateLabel}</TableHead>
             {actions && (
               <TableHead>
@@ -58,7 +58,8 @@ export function ContactsTable({
         <TableBody>
           {contacts.map((contact) => (
             <TableRow key={contact.id}>
-              <TableCell className="max-w-[16rem] whitespace-normal">
+              {/* El nombre no se parte desde md; en el celular baja con el correo y el teléfono debajo. */}
+              <TableCell className="max-w-64 whitespace-normal md:max-w-none md:whitespace-nowrap">
                 {contact.deleted_at ? (
                   <span className="font-medium">{contact.display_name}</span>
                 ) : (
@@ -77,7 +78,7 @@ export function ContactsTable({
                   {contact.phone && <p className="numeric">{formatPhone(contact.phone)}</p>}
                 </div>
               </TableCell>
-              <TableCell className="hidden max-w-[14rem] truncate md:table-cell">
+              <TableCell className="hidden max-w-48 truncate md:table-cell">
                 {contact.email ?? <span className="text-muted-foreground">—</span>}
               </TableCell>
               <TableCell className="numeric hidden md:table-cell">
@@ -87,14 +88,14 @@ export function ContactsTable({
                   <span className="text-muted-foreground">—</span>
                 )}
               </TableCell>
-              <TableCell className="hidden lg:table-cell">
+              <TableCell className="hidden xl:table-cell">
                 {contact.source ? (
                   CONTACT_SOURCES[contact.source]
                 ) : (
                   <span className="text-muted-foreground">—</span>
                 )}
               </TableCell>
-              <TableCell className="hidden lg:table-cell">
+              <TableCell className="hidden max-w-44 truncate xl:table-cell">
                 {memberLabel(team, contact.owner_id) ?? (
                   <span className="text-muted-foreground">Sin responsable</span>
                 )}

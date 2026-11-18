@@ -94,7 +94,7 @@ test.describe('login en escritorio: la frase va completa sobre cielo azul limpio
     test(`${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport)
       await page.goto('/login')
-      await expect(page.getByTestId('scene-text').getByText(/^Tus clientes/)).toBeVisible()
+      await expect(page.getByTestId('scene-text').getByText(/^Tus contactos/)).toBeVisible()
       const result = await worstContrastOverScene(page, '[data-testid="scene-text"]')
       expect(result.notSky, 'pixeles detrás del texto que no son cielo azul').toBe(0)
       expect(result.ratio).toBeGreaterThanOrEqual(4.5)
@@ -141,3 +141,57 @@ for (const viewport of [
     })
   })
 }
+
+test.describe('1280 px: tablas y tablero se leen completos', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('contactos: ningún nombre se parte en dos líneas y la tabla no se desplaza de lado', async ({
+    page,
+  }) => {
+    await signIn(page, 'owner.a@example.com')
+    await page.goto(`${new URL(page.url()).pathname}/contactos`)
+    await expect(page.locator('tbody td:first-child a').first()).toBeVisible()
+    // Un enlace en línea que se parte devuelve un rectángulo por renglón.
+    const names = await page.evaluate<{ name: string; lines: number }[]>(
+      `[...document.querySelectorAll('tbody td:first-child a')].map((link) => ({ name: link.textContent, lines: link.getClientRects().length }))`,
+    )
+    expect(names.length).toBeGreaterThan(0)
+    for (const { name, lines } of names) expect(lines, `"${name}" ocupa ${lines} líneas`).toBe(1)
+    expect(
+      await page.evaluate<number>(
+        `(() => { const table = document.querySelector('[data-slot="table-container"]'); return table.scrollWidth - table.clientWidth })()`,
+      ),
+    ).toBe(0)
+  })
+
+  test('Kanban: al menos 4 columnas completas y una pista de que hay más a la derecha', async ({
+    page,
+  }) => {
+    await signIn(page, 'owner.a@example.com')
+    await page.goto(`${new URL(page.url()).pathname}/oportunidades`)
+    const board = page.getByRole('region', { name: 'Tablero de oportunidades' })
+    await expect(page.locator('li[data-lead-id]').first()).toBeVisible()
+    const boardBox = await board.boundingBox()
+    if (!boardBox) throw new Error('No se ve el tablero')
+    let complete = 0
+    for (const column of await board.locator('[data-stage-id]').all()) {
+      const box = await column.boundingBox()
+      if (box && box.x >= boardBox.x - 1 && box.x + box.width <= boardBox.x + boardBox.width + 1) {
+        complete += 1
+      }
+    }
+    expect(complete).toBeGreaterThanOrEqual(4)
+
+    const right = page.getByTestId('board-more-right')
+    const left = page.getByTestId('board-more-left')
+    await expect(right).toHaveAttribute('data-visible', 'true')
+    await expect(right).toHaveCSS('opacity', '1')
+    await expect(left).toHaveAttribute('data-visible', 'false')
+    // Al llegar al final, la pista cambia de lado.
+    await page.evaluate(
+      `(() => { const board = document.querySelector('[aria-label="Tablero de oportunidades"]'); board.scrollTo({ left: board.scrollWidth }) })()`,
+    )
+    await expect(right).toHaveAttribute('data-visible', 'false')
+    await expect(left).toHaveAttribute('data-visible', 'true')
+  })
+})
