@@ -217,6 +217,13 @@ export const router = createBrowserRouter([
                     }),
                   },
                   {
+                    path: 'preferencias',
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/preferences-page'))
+                        .PreferencesPage,
+                    }),
+                  },
+                  {
                     path: 'plan',
                     lazy: async () => ({
                       Component: (await import('@/features/settings/routes/plan-page')).PlanPage,

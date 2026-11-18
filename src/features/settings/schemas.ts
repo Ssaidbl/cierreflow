@@ -97,3 +97,21 @@ export function isDuplicateStageName(
     (stage) => stage.id !== exceptId && stage.name.toLocaleLowerCase('es-MX') === target,
   )
 }
+
+// ── Preferencias ────────────────────────────────────────────────────────────
+// Mismos límites que la base: follow_up_default_days entre 0 y 365 (check); la zona, de la lista de México
+// (la base además rechaza una zona que no existe).
+export const preferencesSchema = z.object({
+  timezone: z.string().min(1, { error: 'Elige la zona horaria del negocio.' }),
+  followUpDays: z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}$/, { error: 'Escribe un número de días, de 0 a 365.' })
+    .refine((value) => Number(value) <= 365, { error: 'El máximo es 365 días.' }),
+})
+
+export type PreferencesValues = z.infer<typeof preferencesSchema>
+
+export function toPreferencesUpdate(values: PreferencesValues) {
+  return { timezone: values.timezone, follow_up_default_days: Number(values.followUpDays) }
+}

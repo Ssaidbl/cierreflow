@@ -1,9 +1,33 @@
-// Fechas y horas capturadas en la zona horaria del negocio (CLAUDE.md, "Localización").
-// Un <input type="datetime-local"> no tiene zona horaria: su texto ("2026-11-17T10:30") se interpreta
-// siempre en America/Mexico_City, igual que como se muestran las fechas (src/lib/format.ts), sin depender
-// de la zona del navegador.
+// Fechas y horas en la zona horaria del negocio (CLAUDE.md, "Localización").
+// Un <input type="datetime-local"> no tiene zona horaria: su texto ("2026-11-17T10:30") se interpreta en la
+// zona del negocio, igual que como se muestran las fechas (src/lib/format.ts), sin depender de la zona del
+// navegador. La zona la elige Owner/Admin en Configuración → Preferencias (organization_settings.timezone);
+// por defecto, America/Mexico_City. OrganizationLayout la fija al entrar a un negocio.
 
-export const APP_TIME_ZONE = 'America/Mexico_City'
+export const DEFAULT_TIME_ZONE = 'America/Mexico_City'
+
+let activeTimeZone = DEFAULT_TIME_ZONE
+
+/** ¿El navegador conoce esta zona? (Intl lanza RangeError si no.) */
+export function isSupportedTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('es-MX', { timeZone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Zona del negocio abierto (o la de la Ciudad de México si no hay ninguno). */
+export function businessTimeZone(): string {
+  return activeTimeZone
+}
+
+/** La fija OrganizationLayout con organization_settings.timezone. Una zona desconocida usa la por defecto. */
+export function setBusinessTimeZone(timeZone: string | null | undefined): string {
+  activeTimeZone = timeZone && isSupportedTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE
+  return activeTimeZone
+}
 
 const INPUT_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 
@@ -54,13 +78,13 @@ function offsetAt(utcMs: number, timeZone: string): number {
 const pad = (value: number) => String(value).padStart(2, '0')
 
 /** "2026-11-17T10:30" (para un input datetime-local) en la zona del negocio. */
-export function toDateTimeInputValue(date: Date, timeZone = APP_TIME_ZONE): string {
+export function toDateTimeInputValue(date: Date, timeZone = businessTimeZone()): string {
   const p = partsIn(date, timeZone)
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`
 }
 
 /** Convierte el texto de un input datetime-local (hora de la zona del negocio) a un instante, o null. */
-export function fromDateTimeInputValue(value: string, timeZone = APP_TIME_ZONE): Date | null {
+export function fromDateTimeInputValue(value: string, timeZone = businessTimeZone()): Date | null {
   const match = INPUT_PATTERN.exec(value.trim())
   if (!match) return null
   const [year, month, day, hour, minute] = match.slice(1).map(Number) as [
@@ -87,7 +111,7 @@ export function fromDateTimeInputValue(value: string, timeZone = APP_TIME_ZONE):
 export function defaultFollowUpInputValue(
   days: number,
   now = new Date(),
-  timeZone = APP_TIME_ZONE,
+  timeZone = businessTimeZone(),
 ): string {
   const today = partsIn(now, timeZone)
   const target = new Date(Date.UTC(today.year, today.month - 1, today.day + days))
@@ -95,13 +119,13 @@ export function defaultFollowUpInputValue(
 }
 
 /** "2026-11-17": el día calendario de un instante en la zona del negocio. */
-export function dayKeyInZone(date: Date, timeZone = APP_TIME_ZONE): string {
+export function dayKeyInZone(date: Date, timeZone = businessTimeZone()): string {
   const p = partsIn(date, timeZone)
   return `${p.year}-${pad(p.month)}-${pad(p.day)}`
 }
 
 /** Inicio (00:00, hora del negocio) del día que está `days` días después del día de `date`. */
-export function startOfDayInZone(date: Date, days = 0, timeZone = APP_TIME_ZONE): Date {
+export function startOfDayInZone(date: Date, days = 0, timeZone = businessTimeZone()): Date {
   const p = partsIn(date, timeZone)
   const target = new Date(Date.UTC(p.year, p.month - 1, p.day + days))
   const value = `${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(target.getUTCDate())}T00:00`

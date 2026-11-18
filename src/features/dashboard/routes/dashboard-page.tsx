@@ -31,6 +31,8 @@ import { FollowUpsAlert } from '@/features/follow-ups/components/follow-ups-aler
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useProfile } from '@/features/profile/hooks'
 import { cn } from '@/lib/utils'
+import { timeZonePhrase } from '@/features/settings/time-zones'
+import { businessTimeZone } from '@/lib/datetime'
 
 function DashboardSkeleton() {
   return (
@@ -169,7 +171,8 @@ export function DashboardPage() {
             <h2 id="dashboard-period" className="eyebrow">
               {DASHBOARD_PERIODS[period].label}{' '}
               <span className="normal-case" data-testid="dashboard-period-range">
-                ({periodLabel(data.periodStart, data.periodEnd)}, hora de la Ciudad de México)
+                ({periodLabel(data.periodStart, data.periodEnd)},{' '}
+                {timeZonePhrase(businessTimeZone())})
               </span>
             </h2>
             <div

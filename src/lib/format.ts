@@ -1,24 +1,33 @@
-// Fechas en español de México y en la zona horaria por defecto del negocio (CLAUDE.md, "Localización").
-const TIME_ZONE = 'America/Mexico_City'
+// Fechas en español de México y en la zona horaria del negocio (CLAUDE.md, "Localización"; la zona sale de
+// Configuración → Preferencias, src/lib/datetime.ts).
+import { businessTimeZone } from '@/lib/datetime'
 
-const dateFormat = new Intl.DateTimeFormat('es-MX', {
-  dateStyle: 'medium',
-  timeZone: TIME_ZONE,
-})
-const dateTimeFormat = new Intl.DateTimeFormat('es-MX', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: TIME_ZONE,
-})
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
+const dateTimeFormats = new Map<string, Intl.DateTimeFormat>()
+
+function cached(
+  cache: Map<string, Intl.DateTimeFormat>,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let format = cache.get(timeZone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('es-MX', { ...options, timeZone })
+    cache.set(timeZone, format)
+  }
+  return format
+}
 
 /** "17 nov 2026" */
-export function formatDate(value: string | Date): string {
-  return dateFormat.format(new Date(value))
+export function formatDate(value: string | Date, timeZone = businessTimeZone()): string {
+  return cached(dateFormats, timeZone, { dateStyle: 'medium' }).format(new Date(value))
 }
 
 /** "17 nov 2026, 10:30 a.m." */
-export function formatDateTime(value: string | Date): string {
-  return dateTimeFormat.format(new Date(value))
+export function formatDateTime(value: string | Date, timeZone = businessTimeZone()): string {
+  return cached(dateTimeFormats, timeZone, { dateStyle: 'medium', timeStyle: 'short' }).format(
+    new Date(value),
+  )
 }
 
 const countFormat = new Intl.NumberFormat('es-MX')

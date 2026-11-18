@@ -1,5 +1,5 @@
 import { UPCOMING_DAYS, type TaskStatus } from '@/features/tasks/catalogs'
-import { APP_TIME_ZONE, dayKeyInZone, startOfDayInZone } from '@/lib/datetime'
+import { businessTimeZone, dayKeyInZone, startOfDayInZone } from '@/lib/datetime'
 
 // Definiciones de negocio de las tareas (CLAUDE.md, "Definiciones de negocio"), con las fechas en la zona
 // horaria del negocio. Las consultas de src/features/tasks/api.ts usan los mismos límites.
@@ -19,7 +19,7 @@ export function isOverdueTask(task: TaskTiming, now = new Date()): boolean {
 export function upcomingWindowEnd(
   now = new Date(),
   days = UPCOMING_DAYS,
-  timeZone = APP_TIME_ZONE,
+  timeZone = businessTimeZone(),
 ): Date {
   return startOfDayInZone(now, days + 1, timeZone)
 }
@@ -29,7 +29,7 @@ export function isUpcomingTask(
   task: TaskTiming,
   now = new Date(),
   days = UPCOMING_DAYS,
-  timeZone = APP_TIME_ZONE,
+  timeZone = businessTimeZone(),
 ): boolean {
   if (task.status !== 'pending' || task.due_at === null) return false
   const due = new Date(task.due_at).getTime()
@@ -37,7 +37,11 @@ export function isUpcomingTask(
 }
 
 /** Vence hoy (día calendario del negocio), aunque ya haya pasado la hora. */
-export function isDueToday(task: TaskTiming, now = new Date(), timeZone = APP_TIME_ZONE): boolean {
+export function isDueToday(
+  task: TaskTiming,
+  now = new Date(),
+  timeZone = businessTimeZone(),
+): boolean {
   return (
     task.status === 'pending' &&
     task.due_at !== null &&
@@ -48,7 +52,11 @@ export function isDueToday(task: TaskTiming, now = new Date(), timeZone = APP_TI
 export type DueState = 'closed' | 'none' | 'overdue' | 'today' | 'upcoming' | 'later'
 
 /** Cómo mostrar la fecha de vencimiento de una tarea. */
-export function dueState(task: TaskTiming, now = new Date(), timeZone = APP_TIME_ZONE): DueState {
+export function dueState(
+  task: TaskTiming,
+  now = new Date(),
+  timeZone = businessTimeZone(),
+): DueState {
   if (task.status !== 'pending') return 'closed'
   if (task.due_at === null) return 'none'
   if (isOverdueTask(task, now)) return 'overdue'

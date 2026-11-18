@@ -226,3 +226,41 @@ export async function listAuditEntries({
   if (error) throw error
   return { rows: data as AuditEntry[], total: count ?? 0 }
 }
+
+// ── Preferencias (organization_settings) ────────────────────────────────────
+// Cualquier miembro las lee (las fechas de toda la app usan la zona); solo Owner y Admin las cambian
+// (organization_settings_update; privilegio de UPDATE solo en timezone y follow_up_default_days).
+
+export type OrganizationPreferences = {
+  timezone: string
+  follow_up_default_days: number
+  locale: string
+  currency: string
+}
+
+export async function getOrganizationPreferences(
+  organizationId: string,
+): Promise<OrganizationPreferences> {
+  const { data, error } = await supabase
+    .from('organization_settings')
+    .select('timezone, follow_up_default_days, locale, currency')
+    .eq('organization_id', organizationId)
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function updateOrganizationPreferences(
+  organizationId: string,
+  values: Pick<OrganizationPreferences, 'timezone' | 'follow_up_default_days'>,
+) {
+  const { data, error } = await supabase
+    .from('organization_settings')
+    .update(values)
+    .eq('organization_id', organizationId)
+    .select('organization_id')
+  if (error) throw error
+  if (data.length === 0) {
+    throw new NotAvailableError('No tienes permiso para cambiar las preferencias de este negocio.')
+  }
+}

@@ -14,6 +14,8 @@ import {
 } from '@/features/organizations/hooks'
 import { NoAccessPage } from '@/features/organizations/routes/no-access-page'
 import { FollowUpNotifier } from '@/features/follow-ups/components/follow-up-notifier'
+import { useOrganizationPreferences } from '@/features/settings/hooks'
+import { setBusinessTimeZone } from '@/lib/datetime'
 import { writeLocal } from '@/lib/storage'
 
 function AppShellSkeleton() {
@@ -42,6 +44,9 @@ export function OrganizationLayout() {
   const { orgId } = useParams()
   const organizations = useMyOrganizations()
   const organization = organizations.data?.find((item) => item.id === orgId)
+  // Zona horaria del negocio (Configuración → Preferencias): todas las fechas de la app se muestran y se
+  // capturan en ella. Se pide en paralelo con las membresías; la RLS solo la entrega a sus miembros.
+  const preferences = useOrganizationPreferences(organization ? organization.id : '')
   useRefreshDashboardOnWrites(orgId ?? '')
 
   useEffect(() => {
@@ -53,6 +58,13 @@ export function OrganizationLayout() {
     return <ErrorState error={organizations.error} onRetry={() => void organizations.refetch()} />
   }
   if (!organization) return <NoAccessPage />
+  if (preferences.isPending) return <AppShellSkeleton />
+  if (preferences.isError) {
+    return <ErrorState error={preferences.error} onRetry={() => void preferences.refetch()} />
+  }
+  // Se fija antes de pintar las pantallas. Si la zona cambia, `key` vuelve a montar el contenido para que
+  // ninguna fecha se quede en la zona anterior.
+  const timeZone = setBusinessTimeZone(preferences.data.timezone)
 
   const context: OrganizationOutletContext = { organization, organizations: organizations.data }
 
@@ -66,7 +78,7 @@ export function OrganizationLayout() {
           <Separator orientation="vertical" className="mr-2 h-4" />
           <span className="truncate text-sm text-muted-foreground">{organization.name}</span>
         </header>
-        <div className="flex-1 p-4 md:p-8">
+        <div key={timeZone} className="flex-1 p-4 md:p-8">
           <FollowUpNotifier organizationId={organization.id} />
           <Outlet context={context} />
         </div>
