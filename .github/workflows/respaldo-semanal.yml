@@ -63,7 +63,13 @@ jobs:
           # algunas (buckets_vectors, …) no se dejan escribir en un proyecto nuevo, lo que rompía la restauración
           # (prueba de restauración, sesión 9B). Si algún día se usa Storage, agregarlo con su propia prueba.
           pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/data.sql" --use-copy --data-only --schema auth,public
-          for f in roles.sql schema.sql data.sql; do
+          # Con qué migraciones se hizo el respaldo: para restaurar, el esquema se recrea con ESAS migraciones y
+          # después se cargan los datos (docs/OPERACION-PILOTO.md §6).
+          pnpm exec supabase migration list --remote="$SUPABASE_DB_URL" 2>/dev/null \
+            | node -e "let s='';process.stdin.on('data',(d)=>(s+=d)).on('end',()=>{const v=JSON.parse(s.slice(s.indexOf('{'))).migrations.map((m)=>m.remote).filter(Boolean);if(!v.length)process.exit(1);console.log(v.join('\\n'))})" \
+            > "$dir/migraciones.txt"
+          echo "${GITHUB_SHA}" > "$dir/commit.txt"
+          for f in roles.sql schema.sql data.sql migraciones.txt commit.txt; do
             test -s "$dir/$f" || { echo "::error::$f quedó vacío"; exit 1; }
           done
           ls -l "$dir"
@@ -77,7 +83,7 @@ jobs:
           dir="${RUNNER_TEMP}/sin-cifrar"
           out="${RUNNER_TEMP}/cifrado"
           mkdir -p "$out"
-          tar -C "$dir" -czf "$dir/cierreflow-${stamp}.tar.gz" roles.sql schema.sql data.sql
+          tar -C "$dir" -czf "$dir/cierreflow-${stamp}.tar.gz" roles.sql schema.sql data.sql migraciones.txt commit.txt
           node scripts/backup-keys.mjs encrypt "$dir/cierreflow-${stamp}.tar.gz" "$out/cierreflow-${stamp}.tar.gz.age"
           shred -u "$dir"/*
           rm -rf "$dir"
