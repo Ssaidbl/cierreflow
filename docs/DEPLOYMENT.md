@@ -126,6 +126,10 @@ Reglas:
 
 Riesgo hoy: bajo. La API del Worker solo tiene `/api/v1/health`, y los datos van directo del navegador a Supabase, que aplica sus propios límites. **Hay que resolverlo antes de agregar rutas reales al Worker (webhooks, integraciones):** Durable Objects o una regla de rate limiting del WAF, que requiere dominio propio. Decisión del usuario en la 9B.
 
+### Registros (Workers Logs)
+
+Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan gratuito: 200,000 registros al día, 3 días): sin `invocation_logs` y con `redact_query_string`, para no guardar datos personales. Se aplica con cada `wrangler deploy` (el build lo copia a `dist/cierreflow/wrangler.json`). Revisión: `OPERACION-PILOTO.md` §8; detalle: `MONITORING.md` §2.3.
+
 ## 5. Límites del plan gratuito que nos afectan (comprobados en la sesión 9A)
 
 | Límite | Efecto real | Qué hacer |

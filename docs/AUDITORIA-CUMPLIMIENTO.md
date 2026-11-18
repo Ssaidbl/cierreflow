@@ -36,7 +36,7 @@
 | §7 G Configuración | Negocio, usuarios y roles, organización activa, plan, integraciones sin simular | Cumplido | E2E `team`; `integrations-page.tsx` ("Próximamente", sin botones) |
 | §7 G Configuración | Preferencias básicas, incluida la zona horaria | Corregido hoy | Configuración → Preferencias (`preferences-page.tsx`); la zona se usa en todas las fechas y en el Inicio (pgTAP `970`, unitarias `preferences.test.ts`, E2E `preferences.spec.ts`) |
 | §8 Interfaz | Sidebar, tablas con filtros, vacíos, toasts, skeletons, responsive, componentes reutilizables | Cumplido | `DESIGN.md`; E2E `design`, `layout` (0 px de desborde a 390 px) |
-| §8 Interfaz | Accesibilidad y teclado | Parcial | Teclado (E2E de alta, Kanban) y contraste AA (E2E `design`). Falta el escaneo axe: `@axe-core/playwright` es MPL-2.0 y requiere tu autorización (`ROADMAP.md`) |
+| §8 Interfaz | Accesibilidad y teclado | Corregido (2026-11-18, segunda parte) | Teclado y contraste AA (E2E), y escaneo axe de WCAG 2.x A/AA en 44 pantallas y estados (`accessibility.spec.ts`, proyecto `pilot`): 0 violaciones después de corregir los nombres accesibles del menú lateral |
 | §9 Seguridad | Aislamiento, roles, Zod, XSS, credenciales, errores, transacciones, sin datos sensibles en logs | Cumplido | pgTAP (951); sin `dangerouslySetInnerHTML` en `src/`; CSP `script-src 'self'`; S9-3/S9-4 (`SECURITY.md` §8) |
 | §9 Seguridad | CORS restringido cuando aplique | Cumplido | Sin CORS: el Worker no responde a otros orígenes (`API.md` §2) |
 | §9 Seguridad | Rate limiting donde sea viable | Parcial | Binding implementado y probado (`rate-limit.test.ts`), pero Cloudflare Free no lo aplica (`DEPLOYMENT.md` §4); Auth usa los límites de Supabase. Requiere dominio + WAF o Durable Objects |
@@ -56,7 +56,7 @@
 | §13 Documentación | `docs/API.md` al día | Corregido hoy | `docs/API.md` (21 migraciones, 16 RPC, idempotencia, purgas) |
 | §13 Documentación | CLAUDE, ARCHITECTURE, DATABASE, SECURITY, DEPLOYMENT, ROADMAP, PROGRESS, `.env.example` | Cumplido | En `docs/`; DATABASE y SECURITY corregidos hoy donde no coincidían con el código |
 | §14 Fase 3 | Roles y límites, organizaciones, cuentas, auditoría, recuperación, respaldos | Cumplido | Ver filas anteriores; `RESPALDOS.md` |
-| §14 Fase 3 | Monitoreo | Parcial | Propuesta gratuita en `docs/MONITORING.md`; activarla requiere crear cuentas (tu autorización) |
+| §14 Fase 3 | Monitoreo | Parcial | Workers Logs activo y sin datos personales (`log.test.ts`); UptimeRobot autorizado, pendiente de que el usuario cree la cuenta (`MONITORING.md` §3.6) |
 | §14 Fase 3 / LFPDPPP | Retención: papelera y `usage_events` | Corregido hoy | Purga a 30 días y 12 meses con `pg_cron` (pgTAP `960`); aviso en la interfaz y en `/privacidad` |
 | §14 Fases 4 y 5 | Integraciones comerciales y automatización | Fuera del MVP | Documentadas en `ROADMAP.md` |
 | §14 Fase 6 | Producción comercial | Parcial | Piloto cerrado desplegado; falta "Lanzamiento abierto" (`ROADMAP.md`) |

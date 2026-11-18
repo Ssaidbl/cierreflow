@@ -1,6 +1,6 @@
 # Propuesta de monitoreo gratuito
 
-> Estado: **PROPUESTA. No hay nada activado.** No se creó ninguna cuenta ni se cambió la configuración del Worker. Activar cualquier parte requiere autorización del usuario: crear una cuenta externa (regla 4 de `CLAUDE.md`) o desplegar un cambio (`DEPLOYMENT.md`).
+> Estado (2026-11-18, decisiones del usuario): **Workers Logs activo** en el plan gratuito, sin datos personales (§2.3). **UptimeRobot Free autorizado**; lo crea el usuario con el paso a paso de §3.6 (pendiente). El endpoint propio para errores del navegador (§2.4) **sigue como propuesta**: es una ruta pública y el rate limiting del Worker no se aplica en la cuenta Free.
 >
 > Documentación oficial consultada el **2026-11-18** (lista en §6). Los planes gratuitos cambian: se vuelven a revisar antes de activar. Lo que no pude confirmar en una fuente oficial está marcado como **"sin verificar"**.
 
@@ -50,7 +50,7 @@ Otras opciones descartadas:
 - **Sin cuentas nuevas ni terceros:** los errores no salen de Cloudflare, que ya procesa todo el tráfico de la app. Es lo más sencillo de explicar en el aviso de privacidad.
 - **Sin cambio de CSP:** el navegador solo habla con su propio origen.
 - **Suficiente para el piloto** (2 negocios): 200,000 eventos al día sobran.
-- **Lo que no da: alertas.** Alguien tiene que revisar los logs. Propuesta: revisión semanal, como paso de `OPERACION-PILOTO.md`.
+- **Lo que no da: alertas.** Alguien tiene que revisar los logs. Se revisan lunes y jueves (`OPERACION-PILOTO.md` §8).
 
 **Cuándo cambiar a Sentry Developer** (requiere autorización para crear la cuenta):
 - antes de abrir el registro a cualquiera (fase "Lanzamiento abierto" de `ROADMAP.md`);
@@ -58,26 +58,30 @@ Otras opciones descartadas:
 
 Al cambiar, se usa el *tunnel* por el Worker (§2.5) para no abrir la CSP a un tercero.
 
-### 2.3 Activar Workers Logs (B)
+### 2.3 Workers Logs (B) — activo desde el 2026-11-18
 
-Cambio en `wrangler.jsonc` (no aplicado):
+Configuración real en `wrangler.jsonc` (comprobada en `tests/config/wrangler-config.test.ts`):
 
 ```jsonc
 "observability": {
   "enabled": true,
-  // 1 = registrar todas las peticiones. Bajarlo (p. ej. 0.1) si el volumen crece.
   "head_sampling_rate": 1,
+  "redact_query_string": true,          // sin ?query en las URL de los registros
   "logs": {
-    // El registro de cada invocación viene activado por defecto.
-    "invocation_logs": true
-  }
+    "enabled": true,
+    "invocation_logs": false,           // sin el registro automático de cada petición (IP, cabeceras, URL)
+    "persist": true
+  },
+  "traces": { "enabled": false }
 }
 ```
 
-- Requiere Wrangler 3.78.6 o posterior (el repo usa 4.164.0) y un nuevo `wrangler deploy`, que necesita autorización.
-- Todo `console.log` / `console.error` del Worker aparece en Cloudflare → Workers & Pages → `cierreflow` → **Observability**.
-- **Antes de activarlo:** revisar qué campos guarda el registro de cada invocación (URL, cabeceras, IP). Si guarda la IP o algo personal, apagarlo con `"invocation_logs": false` y registrar solo nuestros propios mensajes.
-- `console.error(err)` en `app.onError` debe registrar solo nombre, mensaje (limpio, §2.6) y pila, **nunca** el cuerpo de la petición.
+- **Qué se guarda:** solo lo que escribe `worker/services/log.ts`, una línea JSON por evento con `level`, `event`, `method`, `path` y, en los errores, `error.name` y `error.message`. Antes de escribir, `scrub()` cambia correos, teléfonos, JWT, llaves `sb_…`, `Bearer …`, UUID y tokens hexadecimales por `[correo]`, `[teléfono]`, `[token]`, `[llave]` e `[id]`, y recorta a 300 caracteres.
+- **Qué no se guarda:** IP, cabeceras (incluidas `Authorization` y `User-Agent`), cuerpo de la petición, query string ni el objeto de error completo.
+- **Eventos hoy:** `unhandled_error` (cualquier error no controlado, desde `app.onError`) y `rate_limiter_unavailable` (si el binding falla). Una ruta que no existe no se registra.
+- Pruebas: `tests/integration/worker/log.test.ts` (un error real con correo, teléfono, id, IP, `User-Agent` y query string queda registrado sin ninguno de ellos).
+- Dónde verlos: Cloudflare → Workers & Pages → `cierreflow` → **Observability** (o `pnpm exec wrangler tail` en vivo). Se conservan 3 días en el plan gratuito.
+- **Revisión:** lunes y jueves, en `OPERACION-PILOTO.md` §8: Workers Logs no manda alertas y el plan gratuito guarda 3 días, así que una revisión semanal perdería errores.
 
 ### 2.4 Endpoint propio para la SPA (C)
 
@@ -211,7 +215,7 @@ Además, GitHub avisa que las ejecuciones programadas pueden **retrasarse o desc
 
 ### 3.6 Paso a paso para el usuario (UptimeRobot)
 
-> **Requiere tu autorización para crear la cuenta** en UptimeRobot (servicio externo, plan gratuito, sin tarjeta). Hasta que la des, no se crea nada. Los nombres de los botones pueden cambiar: sigue la interfaz vigente.
+> **Autorizado por el usuario el 2026-11-18; la cuenta la crea el usuario.** Plan gratuito, sin tarjeta. Los nombres de los botones pueden cambiar: sigue la interfaz vigente. Toma unos 15 minutos más la espera de la prueba de alerta.
 
 1. Entra a https://uptimerobot.com y regístrate en el plan **Free** con `cierreflow.contacto@gmail.com`. Usa una contraseña única, guárdala en tu gestor de contraseñas y activa la verificación en dos pasos si la ofrece.
 2. Confirma el correo con el enlace que te mandan.
@@ -223,7 +227,7 @@ Además, GitHub avisa que las ejecuciones programadas pueden **retrasarse o desc
    - intervalo de 5 minutos y alerta por correo.
 5. **Monitor 2, "CierreFlow app":** tipo Keyword, URL `https://cierreflow.cierreflow.workers.dev/`, palabra `CierreFlow`, alerta "si no aparece", 5 minutos.
 6. **Monitor 3, "Supabase Auth":**
-   - obtén la llave publicable en tu terminal: `pnpm exec supabase projects api-keys --project-ref dpqcnkhzsamtifyxiaux`; copia **solo** la que empieza con `sb_publishable_`;
+   - copia la llave publicable desde el panel de Supabase: proyecto **CierreFlow** → **Project Settings** → **API Keys** → la que empieza con `sb_publishable_` (es pública: ya va en el JavaScript de la app). **Nunca** copies la que empieza con `sb_secret_`;
    - tipo **HTTP(s)**, URL `https://dpqcnkhzsamtifyxiaux.supabase.co/auth/v1/health?apikey=<llave publicable>`, 5 minutos;
    - si el plan permite cabeceras personalizadas, mejor envía la llave en la cabecera `apikey` y deja la URL sin el parámetro.
 7. **No publiques una página de estado** por ahora. Si la creas, que no muestre las URL de los monitores.
@@ -233,19 +237,15 @@ Además, GitHub avisa que las ejecuciones programadas pueden **retrasarse o desc
    - borra ese monitor.
 9. Avísame cuando esté. Yo lo anoto en `OPERACION-PILOTO.md` y en `PROGRESS.md`, con el resultado de la prueba de alerta.
 
-## 4. Pasos para activar la parte de errores (cuando se autorice)
+## 4. Errores del navegador (pendiente)
 
-1. Rama nueva. Agregar el bloque `observability` (§2.3).
-2. Implementar `report-error.ts`, la limpieza compartida y la ruta `/api/v1/client-errors` con sus pruebas (§2.4).
-3. Ejecutar `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm test:e2e` y `pnpm check:secrets`.
-4. Desplegar (con autorización), provocar un error de prueba y comprobar en Observability que aparece **sin** datos personales.
-5. Actualizar `DEPLOYMENT.md`, `SECURITY.md` (nueva ruta pública y su riesgo de abuso), `PROGRESS.md` y el aviso de privacidad si cambia algo.
+Workers Logs ya registra los errores del Worker. Los del navegador (§2.4) siguen sin reportarse: el endpoint `/api/v1/client-errors` se implementa cuando haya rate limiting real en el Worker (fase "Lanzamiento abierto", paso 7) o cuando se adopte Sentry con *tunnel*. Pasos y pruebas: §2.4.
 
 ## 5. Riesgos y pendientes
 
-- Workers Logs no avisa: un error grave puede pasar días sin que nadie lo vea si no se hace la revisión semanal.
-- `/api/v1/client-errors` es una ruta pública sin rate limiting efectivo en la cuenta Free (§2.4).
-- No está documentado qué pasa al rebasar los 200,000 logs diarios en Workers Free.
+- Workers Logs no avisa: un error grave puede pasar días sin que nadie lo vea si no se hace la revisión de lunes y jueves.
+- `/api/v1/client-errors` (no implementado) sería una ruta pública sin rate limiting efectivo en la cuenta Free (§2.4).
+- No está documentado qué pasa al rebasar los 200,000 logs diarios en Workers Free. Hoy solo se registran errores, así que el volumen es mínimo.
 - La pausa de Supabase Free no se resuelve con monitores (§3.4); se resuelve con Pro.
 - Faltan por verificar:
   - los canales de alerta exactos del plan gratuito de UptimeRobot;

@@ -79,9 +79,7 @@ test('flujo completo de alta, solo con el teclado', async ({ page, request }) =>
   const organizationId = organizationIdFrom(page)
   await expect(page.getByText('¡Listo! Tu negocio está creado.')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: 'Hola, Persona' })).toBeVisible()
-  await expect(
-    page.getByRole('button', { name: `Negocio activo: ${businessName}` }),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: `Negocio activo: ${businessName}` })).toBeVisible()
 
   // Cerrar sesión con el teclado desde el menú de la cuenta.
   await page.getByRole('button', { name: /^Tu cuenta:/ }).focus()
@@ -106,7 +104,5 @@ test('flujo completo de alta, solo con el teclado', async ({ page, request }) =>
   await page.keyboard.type(password)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/app/${organizationId}$`))
-  await expect(
-    page.getByRole('button', { name: `Negocio activo: ${businessName}` }),
-  ).toBeVisible()
+  await expect(page.getByRole('button', { name: `Negocio activo: ${businessName}` })).toBeVisible()
 })

@@ -219,6 +219,18 @@ La página https://cierreflow.cierreflow.workers.dev/privacidad es un **borrador
 
 Si quien escribe es **cliente de un negocio**, el responsable de sus datos es ese negocio: avísale al negocio y apóyalo.
 
-## 8. Cuando termine el piloto
+## 8. Monitoreo: alertas y revisión de errores
+
+**Alertas de caída (UptimeRobot, `MONITORING.md` §3):** llegan a `cierreflow.contacto@gmail.com`.
+
+| Monitor caído | Qué revisar |
+| --- | --- |
+| "CierreFlow API" y "CierreFlow app" | Estado de Cloudflare (https://www.cloudflarestatus.com). Si hubo un despliegue reciente: `pnpm exec wrangler deployments list` y volver a la versión anterior con `pnpm exec wrangler rollback`. |
+| Solo "CierreFlow API" | El Worker falla pero la app carga: `pnpm exec wrangler tail` o Observability (abajo). |
+| Solo "Supabase Auth" | Estado de Supabase (https://status.supabase.com) y si el proyecto quedó pausado (correo de Supabase o panel). |
+
+**Revisión de errores dos veces por semana (Workers Logs no manda alertas y solo guarda 3 días):** cada lunes y cada jueves, en Cloudflare → Workers & Pages → `cierreflow` → **Observability**, filtra `event = "unhandled_error"` de los últimos 3 días (es lo que guarda el plan gratuito). Si hay alguno, anota `path` y `error.message` (ya vienen sin datos personales) y abre una tarea para corregirlo. Ninguno: no hay nada que hacer.
+
+## 9. Cuando termine el piloto
 
 El paso al lanzamiento abierto (dominio, correo, CAPTCHA y registro abierto) está en `ROADMAP.md`, fase "Lanzamiento abierto".

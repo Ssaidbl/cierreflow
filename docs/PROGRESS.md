@@ -1005,3 +1005,28 @@ Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presen
 - Reescribir las políticas RLS para 10,000 filas por negocio antes de un plan con más volumen (`ROADMAP.md`).
 - HSTS, rate limiting real y lo demás de "Lanzamiento abierto" (requiere dominio).
 - Fases 4 y 5 (`ROADMAP.md`), con las decisiones que ahí se listan.
+
+## Auditoría de cumplimiento, segunda parte — decisiones del usuario (2026-11-18)
+
+**Decisiones:** monitoreo con UptimeRobot Free (la cuenta la crea el usuario) y Workers Logs sin datos personales; `@axe-core/playwright` como dependencia de desarrollo; la fase 4 se decide después del piloto; la reescritura de RLS queda como requisito antes de subir los límites de los planes o de pasar de unos 10 negocios activos.
+
+**Hecho**
+1. **Workers Logs** (`wrangler.jsonc`): `observability` activo, sin `invocation_logs` (IP, cabeceras y URL de cada petición) y con `redact_query_string`. Solo se guarda lo que escribe `worker/services/log.ts` (evento, método, ruta y error limpio de correos, teléfonos, tokens, llaves e ids). `console.error(err)` de `app.onError` y del limitador se cambió por esos registros. Pruebas: `tests/integration/worker/log.test.ts` (un error con correo, teléfono, id, IP, `User-Agent` y query string queda sin ninguno) y `tests/config/wrangler-config.test.ts`.
+2. **UptimeRobot:** paso a paso exacto en `MONITORING.md` §3.6 y qué hacer con cada alerta en `OPERACION-PILOTO.md` §8, junto con la revisión de errores los lunes y jueves (el plan gratuito de Workers Logs guarda 3 días: una revisión semanal perdería errores).
+3. **Accesibilidad con axe:** `@axe-core/playwright` 4.14.0 (MPL-2.0, solo desarrollo; `axe-core` fijo en 4.14.0 porque la 4.14.1 tenía dos días). `tests/e2e/accessibility.spec.ts` escanea WCAG 2.0/2.1/2.2 A y AA en 30 estados de la app (21 pantallas en escritorio, el panel de tarea, el diálogo de eliminar, una lista abierta, 5 pantallas y el menú en celular) y 8 públicas; el proyecto `pilot` escanea 6 más. La suite falla con violaciones "serious" o "critical".
+   - **Encontrado y corregido:** los botones del negocio activo y de la cuenta, en el menú lateral, tenían un `aria-label` que reemplazaba su texto visible (WCAG 2.5.3, en todas las pantallas). Ahora conservan el texto visible y el contexto va como texto solo para lectores de pantalla; las iniciales decorativas tienen `aria-hidden`.
+   - **Falsos positivos explicados:** los 2 avisos de contraste se midieron a media animación de entrada (el escaneo ahora espera a que terminen). Con una lista de Radix Select abierta, axe reporta `aria-hidden-focus`; la prueba comprueba que el foco no puede salir de la lista (Tab no lo mueve y Escape lo regresa al campo) y solo en ese estado excluye la regla.
+   - No hubo violaciones moderadas ni menores.
+4. **`ROADMAP.md`:** fase 4 pendiente hasta después del piloto; la reescritura de RLS como requisito con sus dos condiciones y su criterio de aceptación; axe cerrado.
+
+**Errores encontrados y resueltos**
+- `page.waitForFunction` con texto chocaba con la CSP de la app (`unsafe-eval`): se cambió a `expect.poll` con `page.evaluate`.
+- `tests/e2e/onboarding.spec.ts` quedó sin formato en el commit de accesibilidad; se corrigió en el siguiente.
+
+**Verificación local (base recién reiniciada):**
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0;
+- `pnpm test` 345/345 (30 archivos);
+- `supabase test db` 951/951 (23 archivos);
+- `pnpm build` 0; `pnpm check:secrets` sin secretos (137 archivos);
+- `pnpm test:e2e` 84/84, "Seed intacta";
+- `supabase db advisors --level warn --fail-on warn` "No issues found"; `pnpm audit --prod` "No known vulnerabilities found". `pnpm audit` (incluye desarrollo) reporta 1 moderada que ya existía: `minimatch` dentro del CLI de `shadcn` (GHSA-g3hv-75wg-m249), solo en desarrollo.
