@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { contactErrorMessage, NotAvailableError } from '@/features/contacts/errors'
+import { contactErrorMessage } from '@/features/contacts/errors'
 import {
-  activityFormSchema,
   contactFormSchema,
   duplicateKeys,
   emptyContactForm,
@@ -10,6 +9,7 @@ import {
   type ContactFormValues,
 } from '@/features/contacts/schemas'
 import { normalizeSearchTerm } from '@/features/contacts/search'
+import { NotAvailableError } from '@/lib/errors'
 import { formatPhone, normalizePhone } from '@/lib/phone'
 
 const valid = (overrides: Partial<ContactFormValues> = {}): ContactFormValues => ({
@@ -139,21 +139,6 @@ describe('normalizeSearchTerm', () => {
   })
   it.each(['', '   ', '%%', '*'])('"%s" no busca nada', (input) => {
     expect(normalizeSearchTerm(input)).toBeNull()
-  })
-})
-
-describe('activityFormSchema', () => {
-  it('una nota necesita texto; una llamada no', () => {
-    expect(activityFormSchema.safeParse({ type: 'note', body: '  ' }).success).toBe(false)
-    expect(activityFormSchema.safeParse({ type: 'call', body: '' }).success).toBe(true)
-  })
-  it('no permite crear cambios de etapa a mano', () => {
-    expect(activityFormSchema.safeParse({ type: 'stage_change', body: 'x' }).success).toBe(false)
-  })
-  it('respeta el límite de 5000 caracteres', () => {
-    expect(activityFormSchema.safeParse({ type: 'call', body: 'x'.repeat(5001) }).success).toBe(
-      false,
-    )
   })
 })
 

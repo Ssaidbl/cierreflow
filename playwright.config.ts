@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const PORT = 4173
+// E2E_PORT permite correr las pruebas aunque el 4173 esté ocupado (p. ej. por otro `vite preview`, que
+// Playwright reutilizaría aunque tenga un build viejo). Los enlaces de los correos funcionan en otro puerto
+// porque Supabase Auth acepta un redirect_to con el mismo host que site_url (localhost).
+const PORT = Number(process.env.E2E_PORT ?? 4173)
 const BASE_URL = `http://localhost:${PORT}`
 
 // Las pruebas E2E corren contra el build de producción servido por el Worker
@@ -21,7 +24,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'pnpm env:local && pnpm build && pnpm preview',
+    command: `pnpm env:local && pnpm build && pnpm preview --port ${PORT} --strictPort`,
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

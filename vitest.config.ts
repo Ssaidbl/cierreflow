@@ -10,7 +10,8 @@ export default defineConfig({
       include: [
         'src/features/**/schemas.ts',
         'src/features/contacts/{search,errors}.ts',
-        'src/lib/{errors,phone,safe-redirect}.ts',
+        'src/features/leads/{rules,errors}.ts',
+        'src/lib/{errors,phone,safe-redirect,datetime,format}.ts',
       ],
       reporter: ['text'],
       // ROADMAP sesión 3, criterio 7: ≥ 90 % de líneas en los esquemas de autenticación.
@@ -43,6 +44,9 @@ export default defineConfig({
           // Solo la URL y la llave publicable de .env.local (`pnpm env:local`); nunca la llave secreta.
           env: loadEnv('test', import.meta.dirname, 'VITE_'),
           testTimeout: 15_000,
+          // Todos los archivos usan la misma base y la Org A de la seed: en paralelo, lo que crea uno cambia
+          // los conteos de otro (p. ej. el total de contactos). Se ejecutan uno tras otro.
+          fileParallelism: false,
         },
       },
       {

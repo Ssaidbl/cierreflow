@@ -6,19 +6,22 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import {
   createActivity,
-  createContact,
   deleteActivity,
+  listActivities,
+  updateActivity,
+} from '@/features/activities/api'
+import {
+  createContact,
   findDuplicates,
   getContact,
-  listActivities,
   listContacts,
-  listTeamMembers,
   restoreContact,
   softDeleteContact,
-  updateActivity,
   updateContact,
 } from '@/features/contacts/api'
-import { contactErrorMessage, NotAvailableError } from '@/features/contacts/errors'
+import { contactErrorMessage } from '@/features/contacts/errors'
+import { listTeamMembers } from '@/features/organizations/team'
+import { NotAvailableError } from '@/lib/errors'
 import { duplicateKeys, emptyContactForm, toContactWrite } from '@/features/contacts/schemas'
 import { formatPhone } from '@/lib/phone'
 import type { Database } from '@/types/database'
@@ -229,10 +232,14 @@ describe('notas e historial', () => {
 
   it('cada quien agrega; solo el autor edita; borran el autor, Owner o Admin', async () => {
     as('member')
-    await createActivity(orgA, contactId, { type: 'note', body: 'Nota de member' })
+    await createActivity(
+      orgA,
+      { kind: 'contact', id: contactId },
+      { type: 'note', body: 'Nota de member' },
+    )
     as('admin')
-    await createActivity(orgA, contactId, { type: 'call', body: '' })
-    const activities = await listActivities(orgA, contactId)
+    await createActivity(orgA, { kind: 'contact', id: contactId }, { type: 'call', body: null })
+    const activities = await listActivities(orgA, { kind: 'contact', id: contactId })
     expect(activities.map((a) => a.type).sort()).toEqual(['call', 'note'])
     const note = activities.find((a) => a.type === 'note')
     const call = activities.find((a) => a.type === 'call')
@@ -248,12 +255,14 @@ describe('notas e historial', () => {
 
     as('admin')
     await deleteActivity(orgA, note?.id ?? '')
-    expect((await listActivities(orgA, contactId)).map((a) => a.type)).toEqual(['call'])
+    expect(
+      (await listActivities(orgA, { kind: 'contact', id: contactId })).map((a) => a.type),
+    ).toEqual(['call'])
 
     as('ownerB')
-    expect(await listActivities(orgA, contactId)).toEqual([])
+    expect(await listActivities(orgA, { kind: 'contact', id: contactId })).toEqual([])
     await expect(
-      createActivity(orgA, contactId, { type: 'note', body: 'Intruso' }),
+      createActivity(orgA, { kind: 'contact', id: contactId }, { type: 'note', body: 'Intruso' }),
     ).rejects.toMatchObject({ code: '42501' })
   })
 })
