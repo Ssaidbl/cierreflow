@@ -27,6 +27,19 @@ async function newBusiness(page: Page, prefix: string): Promise<string> {
 
 const value = (page: Page, testId: string) => page.getByTestId(`${testId}-value`)
 
+/**
+ * Elige una opción de un Select de Radix. Con la página ocupada (toda la suite en paralelo), el primer clic
+ * puede llegar mientras la ficha se vuelve a pintar y el menú no se abre: se reintenta hasta ver la opción.
+ */
+async function choose(page: Page, combobox: string, option: string) {
+  const target = page.getByRole('option', { name: option })
+  await expect(async () => {
+    if (!(await target.isVisible())) await page.getByRole('combobox', { name: combobox }).click()
+    await expect(target).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+  await target.click()
+}
+
 test('negocio nuevo: el Inicio muestra los pasos para empezar, sin números vacíos', async ({
   page,
 }) => {
@@ -78,8 +91,7 @@ test('crear contacto → oportunidad → ganarla → la venta aparece en el Inic
     await page.getByLabel('Servicio de interés').fill(title)
     await page.getByLabel('Valor estimado sin IVA (MXN) (opcional)').fill(amount)
     if (stage) {
-      await page.getByRole('combobox', { name: 'Etapa' }).click()
-      await page.getByRole('option', { name: stage }).click()
+      await choose(page, 'Etapa', stage)
     }
     await page.getByRole('button', { name: 'Guardar oportunidad' }).click()
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
@@ -96,8 +108,7 @@ test('crear contacto → oportunidad → ganarla → la venta aparece en el Inic
   // Ganar la venta desde su ficha.
   await page.goto(`/app/${organizationId}/oportunidades/lista`)
   await page.getByRole('link', { name: sale }).click()
-  await page.getByRole('combobox', { name: 'Etapa' }).click()
-  await page.getByRole('option', { name: 'Ganado' }).click()
+  await choose(page, 'Etapa', 'Ganado')
   await expect(page.getByText(`Movimos "${sale}" a Ganado.`)).toBeVisible()
 
   // El Inicio refleja la venta este mes.
