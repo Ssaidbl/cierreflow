@@ -172,7 +172,7 @@ La CSP actual (`public/_headers`) es `connect-src 'self' __SUPABASE_CONNECT_SRC_
 - Hoy GitHub Free da **$12 USD de cómputo incluido al mes** en repos privados (lo dice en dólares, no en minutos). A $0.006 por minuto de Linux (2 núcleos), son **≈ 2,000 minutos** (cálculo propio).
 - **Cada job se redondea hacia arriba al minuto completo**: un `curl` de 5 segundos cuenta como 1 minuto.
 - Sin método de pago, al acabarse lo incluido **se bloquea el uso**. Eso detendría también el **respaldo semanal** (`.github/workflows/respaldo-semanal.yml`), que comparte el mismo presupuesto.
-- El mismo presupuesto lo usa la **suite de pruebas** (`.github/workflows/pruebas.yml`, desde 2026-11-18): un solo job por push o PR a `main` que no sea solo de documentación. La duración real se anota en `PROGRESS.md` después de la primera corrida; con ~10–15 min por corrida, 30 corridas al mes serían ~300–450 minutos.
+- El mismo presupuesto lo usa la **suite de pruebas** (`.github/workflows/pruebas.yml`, desde 2026-11-18): un solo job por push o PR a `main` que no sea solo de documentación. La primera corrida tardó 5 min 20 s (≈ 6 minutos cobrados, `PROGRESS.md`): 30 corridas al mes serían ≈ 180 minutos, el 9 % de lo incluido.
 
 | Frecuencia | Ejecuciones al mes | Minutos (mes de 30 / 31 días) | Porcentaje de los ≈ 2,000 |
 | --- | --- | --- | --- |

@@ -951,3 +951,49 @@ Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presen
 - La app muestra "Ocurrió un error inesperado" ante `email_provider_disabled`; podría decir "El inicio de sesión no está disponible" (menor; ya no debería ocurrir).
 - Purga física de la papelera y de `usage_events`.
 - Fase "Lanzamiento abierto".
+
+## Auditoría de cumplimiento contra el prompt maestro (2026-11-18)
+
+**Estado: ✅ cerrada.** Tabla completa, sección por sección: `AUDITORIA-CUMPLIMIENTO.md`. Lo que estaba en Parcial o Falta dentro del MVP se corrigió; las fases 4 y 5 solo se documentaron (`ROADMAP.md`).
+
+**Corregido**
+1. **Login con Auth mal configurado:** `email_provider_disabled`, `provider_disabled`, 401/403/404 sin código y respuestas que no son JSON dicen "problema de configuración"; un 5xx dice que el servicio de cuentas no responde (antes: "Ocurrió un error inesperado"). Unitarias y E2E con la respuesta real de la sesión 9B.
+2. **Envíos repetidos sin duplicados** en crear negocio, contacto, oportunidad, tarea e invitación:
+   - en la interfaz, `useSubmitOnce` ignora un envío mientras otro sigue en curso;
+   - en la base, `request_id` por formulario (`20261118200000_idempotent_creates.sql`): `create_organization` y `create_task` devuelven lo ya creado (también en paralelo); en contactos y oportunidades, un índice único y `insertOnce`; las invitaciones ya eran únicas por correo.
+
+   Pruebas: pgTAP `940` (38), integración en paralelo y en serie, y E2E con doble clic, 4 envíos simultáneos del formulario y la petición duplicada en la red. **Mutaciones:** sin el índice de contactos fallan 4.1–4.2; sin el candado de la interfaz fallan las E2E de contacto, oportunidad, tarea, negocio e invitación.
+3. **`PaymentProvider`** (`worker/integrations/payments.ts`): contrato sin implementación y `confirmsActivation` (webhook verificado + consulta al proveedor + lo que el servidor espera cobrar). **Ningún plan se activa desde el navegador:** pgTAP `950` (15; con una política de `UPDATE` abierta fallan 5).
+4. **Papelera a 30 días y `usage_events` a 12 meses** (`20261118210000_trash_and_usage_retention.sql`, `pg_cron` diario). La interfaz lo avisa al eliminar, en las dos papeleras ("Se borra a partir del …") y en `/privacidad`. pgTAP `960` (34; con 29 días y 11 meses fallan 6).
+5. **Preferencias** (Configuración → Preferencias): zona horaria del negocio (zonas de México) y días para el próximo seguimiento; idioma y moneda fijos a la vista. La zona se usa de verdad: todas las fechas se muestran y capturan en ella y `dashboard_summary` corta los periodos en ella (`20261118220000_business_timezone.sql`, pgTAP `970`, unitarias, E2E).
+6. **GitHub Actions:** no existía un workflow de pruebas; nuevo `pruebas.yml` (un job, sin cambios solo de docs, cancela corridas viejas, 30 min).
+7. **Documentación:** `README.md` (faltaba), `docs/API.md` (faltaba), `docs/INTEGRATIONS.md`, `docs/MONITORING.md` (propuesta; nada activado), fases 4 y 5 en `ROADMAP.md`, `.env.example` con las variables del piloto, y correcciones en `DATABASE.md` y `SECURITY.md` donde ya no coincidían con el código.
+8. **HTTPS:** `http://cierreflow.cierreflow.workers.dev/` respondía 200; la SPA ahora se cambia a `https://` antes de pintar. HSTS sigue pendiente de dominio propio.
+
+**Encontrado y no corregido (documentado en `ROADMAP.md`)**
+- Rendimiento con 10,000 filas por negocio: 52–174 ms (meta < 50 ms), por las políticas que evalúan `is_org_member()` fila por fila. No afecta al plan gratuito (máximo 500 contactos).
+- Escaneo de accesibilidad con axe: la librería es MPL-2.0 y requiere autorización.
+- Rate limiting: sigue sin aplicarse en la cuenta Free de Cloudflare.
+
+**Errores encontrados y resueltos**
+- La E2E de "Auth mal configurado" daba el mensaje genérico porque la respuesta falsa no exponía `X-Supabase-Api-Version` (sin `Access-Control-Expose-Headers`, supabase-js no lee el código). Se copió la cabecera real de GoTrue.
+- Dos `create_task` simultáneos con el mismo `request_id` chocaban (`23505`): la función ahora captura el choque y devuelve la tarea ya creada.
+- En las E2E de doble clic, el formulario se buscaba por el texto del botón, que cambia a "Guardando…": se toma el formulario antes del clic.
+- `closed_at` lo pone un trigger: la prueba de zona horaria lo desactiva para fijar la fecha, igual que `140`.
+
+**Verificación local (base recién reiniciada con `supabase db reset`):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 337/337 antes del cambio de HTTPS (28 archivos), 339/339 después;
+- `supabase test db` 951/951 (23 archivos);
+- `pnpm build` 0; `pnpm check:secrets` "Sin secretos en dist/client (137 archivos revisados)";
+- `pnpm test:e2e` 80/80, "Seed intacta";
+- `supabase db lint` sin errores; `supabase db advisors --level warn --fail-on warn` "No issues found"; `pnpm audit --prod` "No known vulnerabilities found".
+
+**GitHub Actions** (`pruebas.yml`, primera corrida, run 44411249894 sobre `d303cce`): ✅ `success` en **5 min 20 s** (≈ 6 minutos cobrados). Tipos, lint y formato; Vitest 337/337; pgTAP 951/951; build; sin secretos; Playwright 80/80 con "Seed intacta". Sin reintentos.
+
+**Producción (autorizado por el usuario si la suite pasaba):**
+- `db push --remote --dry-run`: solo las 3 migraciones nuevas, `"seeds": []`; `db push --remote --yes` las aplicó; `migration list --remote`: 21 de 21 coinciden.
+- Build con las variables de producción y el piloto; `check:secrets` sin secretos; CSP con el Supabase de producción y 0 referencias a local; `wrangler deploy`.
+- `pnpm check:prod-auth`: 4 de 4 (registro cerrado, proveedor de correo encendido, `signup_disabled`, `invalid_credentials`).
+- Desde fuera: `/api/v1/health` 200; `X-Frame-Options: DENY` y CSP; `create_organization` y `create_task` con `p_request_id` sin sesión → `401 42501`; `purge_trash` no está expuesta (`PGRST202`).
+- Advisors en la nube: los mismos 8 avisos conocidos (6 de funciones `security definer`, 2 de Auth); rendimiento sin avisos.
