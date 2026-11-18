@@ -159,9 +159,11 @@ Reglas para todas las sesiones (de CLAUDE.md):
 2. E2E: el owner invita a un correo nuevo; ese usuario se registra con el enlace y queda como member; un admin no ve la opción "Cambiar rol".
 3. E2E: intentar quitar al único owner muestra un mensaje claro y no lo quita.
 4. E2E: reordenar etapas persiste el nuevo orden después de recargar.
-5. Un RFC inválido se rechaza en la interfaz y en la base de datos (check).
+5. Un RFC inválido se rechaza en la interfaz y en la base de datos (check). ✅ Cerrado en la sesión 8.
 
 ## Sesión 8 — Panel, plan y uso
+**Estado: ✅ cerrada (2026-11-17).** Panel de Inicio con datos reales calculados en SQL (funciones `security invoker`), selector de periodo (este mes, mes pasado, últimos 90 días; cortes en CDMX), estado vacío con los pasos para empezar, rate limiting del Worker con el binding de Cloudflare, y RFC y dirección del negocio (pendiente de la sesión 7, criterio 5). "Plan y uso" y la bitácora se hicieron en la sesión 7. Ver `PROGRESS.md`.
+
 **Backlog**
 - Dashboard:
   - ventas registradas del mes (suma y conteo);

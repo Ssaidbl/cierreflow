@@ -106,14 +106,35 @@ Las versiones vienen de `npm view <paquete> version` y los rangos de `npm view <
 | Tamaño del Worker | 64 MiB sin comprimir (antes eran 3 MB en Free) | Sin impacto | limits |
 | Variables + secrets | 64 por Worker, 5 KB cada una | Sin impacto | limits |
 | Archivos estáticos | 20,000 por versión, 25 MiB cada uno | Sin impacto | limits |
-| Rate Limiting binding | La documentación **no indica** si está en Free | Rate limiting de la API | [rate-limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
+| Rate Limiting binding | Revisado otra vez el 2026-11-17 (sesión 8): la documentación oficial **sigue sin indicar** el plan (página del binding actualizada 2026-11-12; `limits` 2026-11-13, sin mención). Una respuesta en el foro de la comunidad de Cloudflare dice que está en Free; no es fuente oficial. Ver §5.3. | Rate limiting de `/api/v1/*` | [rate-limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/), [comunidad](https://community.cloudflare.com/t/are-workers-rate-limiting-bindings-free-on-the-workers-free-plan/967562) |
 | Plan Paid | Desde **5 USD/mes**: 10 M peticiones y 30 M CPU-ms al mes | — | [pricing](https://developers.cloudflare.com/workers/platform/pricing/) |
 
 **Nos obligaría a pagar Cloudflare:**
 
 - más de 100,000 llamadas diarias a `/api/*`;
 - un endpoint que necesite más de 10 ms de CPU;
-- un rate limiting estricto, si el binding no estuviera disponible en Free.
+- un rate limiting estricto (Durable Objects entran en Free con topes diarios; ver §5.3).
+
+### 5.3 Rate limiting del Worker (sesión 8)
+
+Opciones gratuitas evaluadas el 2026-11-17:
+
+| Opción | Costo | Precisión | Veredicto |
+| --- | --- | --- | --- |
+| **Binding de Rate Limiting** (`ratelimits` en `wrangler.jsonc`) | Sin cargo documentado; no crea recursos (el `namespace_id` es un número que elegimos). Disponibilidad en Free: ver §5.1 | Aproximada: cada ubicación de Cloudflare cuenta por su lado y se sincroniza después. Periodos de 10 o 60 s | **Elegida.** Es lo más simple, corre en local (Miniflare) y se prueba en workerd. |
+| Durable Objects (SQLite) | Incluidos en Workers Free desde abril de 2025, con topes diarios (100,000 peticiones, 100,000 filas escritas) | Exacta (un objeto por llave) | Reserva: si hace falta un límite estricto (p. ej. un webhook de pagos). Más código y consume la cuota de peticiones. [changelog](https://developers.cloudflare.com/changelog/post/2025-04-07-durable-objects-free-tier/), [precios](https://developers.cloudflare.com/durable-objects/platform/pricing/) |
+| Reglas de rate limiting del WAF | Requieren una zona (dominio propio) en Cloudflare; no aplican a `*.workers.dev` | Por ubicación | Se revisa en la sesión 9, cuando haya dominio. No se verificó cuántas reglas da el plan Free. |
+| Contador en memoria del Worker | $0 | Ninguna: cada isolate tiene su propia memoria y se reinicia | Descartada. |
+
+**Implementado:** binding `API_RATE_LIMITER`, 60 peticiones por minuto por IP (`cf-connecting-ip`), en todo `/api/v1/*` (también las rutas inexistentes, para que no se esquive con URLs al azar). Al pasarlo responde `429` con `Retry-After: 60` y un mensaje en español. Si el binding falla, la petición sigue (se registra el error): preferimos que la API responda. `worker/middleware/rate-limit.ts`; prueba `tests/integration/worker/rate-limit.test.ts`.
+
+**Qué protege y qué no:**
+- Protege las rutas del Worker (hoy solo `/api/v1/health`; después webhooks, integraciones y tareas administrativas) contra ráfagas desde una IP.
+- **No** protege el tráfico del navegador a Supabase (Auth, REST, RPC): va directo a otro dominio y lo limitan los límites de Supabase (Auth: §5.2; la API de datos no tiene un límite por usuario configurable en Free).
+- No es un contador exacto: con tráfico repartido entre ubicaciones, pueden pasar algunas peticiones de más.
+- Las IP compartidas (una oficina detrás del mismo router) comparten el límite. Cuando haya rutas autenticadas, la llave pasará a ser el usuario.
+
+**Antes de desplegar (sesión 9):** confirmar en el panel de Cloudflare que el binding se acepta en la cuenta Free; si no, el despliegue lo dirá y se decide entre Durable Objects o reglas del WAF.
 
 **No hay que activar "Workers Caching"**: con él, incluso los estáticos en caché se cobran por petición.
 
@@ -239,7 +260,7 @@ Las versiones vienen de `npm view <paquete> version` y los rangos de `npm view <
 Antes eran dudas abiertas; quedaron resueltas así:
 
 1. **Auth:** flujo PKCE, con un mensaje claro si el enlace se abre en otro navegador (ver §4.7).
-2. **Rate limiting:** se resuelve en la sesión 8 (ver ROADMAP).
+2. **Rate limiting:** resuelto en la sesión 8 con el binding de Rate Limiting (ver §5.3).
 3. **shadcn:** estilo Nova, color base neutral y primitivas Radix (`--base radix`).
 4. **SMTP de producción:** el proveedor se decide en la sesión 9. En local basta Mailpit.
 5. **Costo:** desarrollo 100 % local, con costo $0. Supabase Pro se presupuesta cuando haya clientes reales.
