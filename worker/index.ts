@@ -6,13 +6,18 @@ import type { AppEnv } from './types'
 
 export type { AppEnv } from './types'
 
-const app = new Hono<AppEnv>().basePath('/api/v1')
+// wrangler.jsonc manda TODO /api/* al Worker (run_worker_first), no solo /api/v1/*. Por eso las cabeceras y el
+// rate limiting se aplican en la raíz: una ruta como /api/v2/x o /api/x también los lleva (revisión de
+// seguridad, sesión 9; antes estaban en el basePath /api/v1 y esas rutas los esquivaban).
+const app = new Hono<AppEnv>()
 
 app.use('*', secureHeaders())
 // Después de secureHeaders: las respuestas 429 también llevan las cabeceras de seguridad.
 app.use('*', rateLimit())
 
-app.get('/health', (c) => c.json({ status: 'ok' }))
+const v1 = new Hono<AppEnv>()
+v1.get('/health', (c) => c.json({ status: 'ok' }))
+app.route('/api/v1', v1)
 
 app.notFound((c) => c.json({ error: 'not_found', message: 'La ruta solicitada no existe.' }, 404))
 
