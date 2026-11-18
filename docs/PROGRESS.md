@@ -243,3 +243,30 @@ Con autorización del usuario se creó el repositorio **privado** https://github
 - 136 archivos, los mismos que rastrea Git localmente;
 - `.env.local` no existe en GitHub (404);
 - no hay `node_modules`, `dist`, `.wrangler` ni `.dev.vars`.
+
+## Revisión de seguridad (2026-11-17)
+
+Revisión sin cambios en el código de la aplicación. Se revisaron las migraciones, las políticas RLS, las funciones `security definer`, los triggers, los permisos por columna, la sesión en el frontend, las redirecciones y el uso de la llave secreta. Cada intento de ataque es una prueba que afirma el comportamiento seguro:
+
+- `supabase/tests/database/900_security_review.test.sql` (pgTAP, 47 pruebas);
+- `tests/e2e/security-review.spec.ts` (Playwright, 10 pruebas).
+
+Los hallazgos confirmados quedan marcados como fallo esperado (`todo` en pgTAP, `test.fail` en Playwright). Cuando se corrijan, la prueba avisará ("unexpectedly passed"); en ese momento hay que quitar la marca.
+
+**Hallazgos confirmados (pendientes de corregir)**
+1. **Oráculo entre organizaciones en `enforce_plan_limits`.** El trigger es `security definer` y `BEFORE INSERT`, así que corre antes que el `WITH CHECK` de la RLS. Un usuario ajeno que inserta en `pipelines` con el id de otra organización recibe `P0001 "Tu plan permite hasta 1 embudo."` si esa organización existe y está en su límite. Con un id inventado recibe `42501`. Así se filtra que la organización existe, su límite y que está llena. Pasará lo mismo con contactos y oportunidades si se reutiliza el patrón.
+2. **Clickjacking.** El HTML de la SPA se sirve sin `X-Frame-Options` ni CSP (`run_worker_first` solo cubre `/api/*`). Un sitio ajeno puede mostrar CierreFlow en un iframe; se comprobó en Chromium.
+3. **El access token sigue sirviendo hasta 1 h después de cerrar sesión.** El refresh token sí se revoca (400). Es el comportamiento de Supabase (JWT sin estado, `jwt_expiry = 3600`).
+4. **Cambio de contraseña sin reautenticación** (`secure_password_change = false`). Una sesión robada o abierta en una computadora compartida puede cambiar la contraseña (`PUT /auth/v1/user` → 200).
+
+**Observación (decisión de negocio):** una invitación creada por un admin sigue siendo válida después de que ese admin sale del negocio.
+
+**Sin hallazgos:**
+- lectura y escritura cruzada entre organizaciones (SQL, REST y GraphQL);
+- escalada de rol;
+- aceptar una invitación ajena (otro correo, cuenta sin confirmar, token usado o revocado, hash como token, `anon`);
+- leer `token_hash` (`select`, `*`, `to_jsonb`, filtros, orden, `like`, bitácora, GraphQL);
+- funciones de `private` por la API (404);
+- redirección abierta con `?next=` (18 variantes);
+- `redirect_to` externo en Supabase Auth (se reemplaza por `site_url`);
+- llave secreta: no aparece en el bundle, en los archivos rastreados ni en el historial de Git.
