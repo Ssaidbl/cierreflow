@@ -59,7 +59,10 @@ jobs:
           mkdir -p "$dir"
           pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/roles.sql" --role-only
           pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/schema.sql"
-          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/data.sql" --use-copy --data-only
+          # Datos solo de auth (cuentas) y public (la app). Storage no se usa en el MVP: sus tablas están vacías y
+          # algunas (buckets_vectors, …) no se dejan escribir en un proyecto nuevo, lo que rompía la restauración
+          # (prueba de restauración, sesión 9B). Si algún día se usa Storage, agregarlo con su propia prueba.
+          pnpm exec supabase db dump --db-url "$SUPABASE_DB_URL" -f "$dir/data.sql" --use-copy --data-only --schema auth,public
           for f in roles.sql schema.sql data.sql; do
             test -s "$dir/$f" || { echo "::error::$f quedó vacío"; exit 1; }
           done
