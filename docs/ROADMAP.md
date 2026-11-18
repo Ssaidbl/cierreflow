@@ -205,11 +205,44 @@ Reglas para todas las sesiones (de CLAUDE.md):
 5. La revisión de seguridad termina con 0 hallazgos altos abiertos.
 6. `DEPLOYMENT.md` permite que una persona sin contexto despliegue a staging siguiendo los pasos (revisado por ti).
 
+## Fase "Lanzamiento abierto" — cuando haya el primer cliente pagando
+
+Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): sin dominio, sin proveedor de correo, sin registro público y a costo $0. Esta fase la abre a cualquiera. Cada paso requiere autorización del usuario (regla 4 de `CLAUDE.md`), y los que cuestan dinero se indican.
+
+**En orden** (cada paso depende de los anteriores):
+1. **Comprar el dominio** (💲 pago anual) y conectarlo a Cloudflare como zona. La app pasa de `cierreflow.cierreflow.workers.dev` a, por ejemplo, `app.<dominio>`, con una ruta o dominio personalizado del Worker.
+2. **Auth con el dominio nuevo:** Site URL y una sola redirección exacta (`https://app.<dominio>/auth/confirmar**`) en `deploy/supabase-production/supabase/config.toml`; `config diff` y luego `config push`.
+3. **Resend como SMTP** (plan gratuito para empezar):
+   - verificar el dominio (registros SPF, DKIM y DMARC en Cloudflare);
+   - configurar `[auth.smtp]` en el `config.toml` de producción, con la llave de Resend solo como secret, nunca en Git.
+
+   Con SMTP propio desaparecen los límites del correo incluido de Supabase (solo al equipo y 2 por hora; `DEPLOYMENT.md` §5).
+4. **Plantillas de correo en español** (`supabase/templates/`) y el aviso "Tu contraseña de CierreFlow cambió": agregar `[auth.email.template.*]` y `[auth.email.notification.password_changed]` al `config.toml` de producción. Con SMTP propio, Supabase ya permite cambiarlas en el plan Free.
+5. **Cloudflare Turnstile** (gratis) en registro, inicio de sesión y recuperación: CAPTCHA de Supabase Auth (`[auth.captcha]`) y el widget en la app. Ampliar la CSP solo con el origen de Turnstile.
+6. **HSTS** en el dominio: `Strict-Transport-Security: max-age=31536000` en `public/_headers` o en Cloudflare. Decidir `includeSubDomains` y `preload` según los subdominios (`DEPLOYMENT.md` §4).
+7. **Rate limiting real del Worker**, antes de agregarle rutas: el binding no se aplica en la cuenta Free (`DEPLOYMENT.md` §4). Opciones: regla de rate limiting del WAF en la zona del dominio, o Durable Objects. Prueba: 61 peticiones seguidas → `429`.
+8. **Reabrir el registro:**
+   - `enable_signup = true` en el `config.toml` de producción y `config push`;
+   - compilar **sin** `VITE_PILOT_MODE`: vuelven "Crea una gratis", "¿Olvidaste tu contraseña?" y la recuperación por correo;
+   - prueba de humo con dos correos cualesquiera, que ya no necesitan ser del equipo de Supabase.
+
+**También antes de abrir:**
+- Aviso de privacidad revisado por un abogado (`OPERACION-PILOTO.md` §7).
+- **Plan Pro de Supabase** (💲 mensual): respaldos administrados y sin pausa del proyecto. Los respaldos semanales cifrados (`RESPALDOS.md`) pueden seguir como copia adicional.
+- Precios, IVA y cobro del plan de pago.
+
+**Criterios de aceptación:**
+1. Registro, confirmación y recuperación de contraseña funcionan con un correo cualquiera, en español.
+2. `curl -sI https://app.<dominio>/` muestra HSTS, la CSP y las demás cabeceras.
+3. 61 peticiones seguidas a `/api/v1/health` → al menos un `429`.
+4. Turnstile bloquea un registro sin token por la API.
+5. Suite completa en verde, también contra el build sin `VITE_PILOT_MODE`.
+
 ## Pendientes previos a producción (fuera de las sesiones 1 a 9)
 
 Registrados por decisión del usuario el 2026-11-17. Ninguno bloquea el MVP local, pero **todos** deben resolverse antes de lanzar con clientes reales.
 
-- **LFPDPPP — entregable aparte:** aviso de privacidad, proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición) y purga física programada de lo borrado lógicamente.
+- **LFPDPPP — entregable aparte:** ~~aviso de privacidad~~ borrador publicado en `/privacidad` (sesión 9B, pendiente de revisión legal); ~~proceso ARCO~~ en `OPERACION-PILOTO.md` §7; ~~purga de la bitácora a 12 meses~~ hecha (pg_cron, sesión 9B). Falta la purga física programada de lo borrado lógicamente (la papelera).
 - ~~**Repositorio remoto**~~ ✅ Creado el 2026-11-17 con autorización del usuario: https://github.com/Ssaidbl/cierreflow (privado). Sigue sin hacerse push sin que el usuario lo pida.
 - **CAPTCHA en registro e inicio de sesión:** sin CAPTCHA en el MVP; se decide antes de producción.
 - **Supabase Pro:** se presupuesta cuando haya clientes reales (la pausa a los 7 días y la falta de backups del plan Free no son aceptables en producción).
