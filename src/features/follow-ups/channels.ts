@@ -16,6 +16,12 @@ export type FollowUpChannelId = 'in_app'
 export type FollowUpNotifyContext = {
   /** Abre la pantalla "Seguimientos pendientes". */
   open: () => void
+  /**
+   * true en el celular: el aviso va dentro de la página (empuja el contenido, nunca lo tapa) y no como aviso
+   * flotante. `showInline` lo muestra.
+   */
+  inline: boolean
+  showInline: (summary: FollowUpSummary) => void
 }
 
 export interface FollowUpChannel {
@@ -34,6 +40,14 @@ function plural(value: number, one: string, many: string): string {
   return `${count.format(value)} ${value === 1 ? one : many}`
 }
 
+/** "Tienes 3 seguimientos pendientes" */
+export function followUpsTitle(summary: FollowUpSummary): string {
+  const total = totalPending(summary)
+  return total === 1
+    ? 'Tienes 1 seguimiento pendiente'
+    : `Tienes ${count.format(total)} seguimientos pendientes`
+}
+
 /** "2 tareas vencidas y 1 oportunidad sin seguimiento al día." */
 export function describeFollowUps(summary: FollowUpSummary): string {
   const parts = [
@@ -48,25 +62,26 @@ export function describeFollowUps(summary: FollowUpSummary): string {
   return parts.length === 0 ? 'Nada pendiente.' : `${parts.join(' y ')}.`
 }
 
-/** Aviso dentro de la app (toast) con un botón para abrir los seguimientos. */
+/**
+ * Aviso dentro de la app con un botón para abrir los seguimientos: flotante (toast) en escritorio y, en el
+ * celular, un recuadro dentro de la página.
+ */
 export const inAppChannel: FollowUpChannel = {
   id: 'in_app',
-  notify(summary, { open }) {
-    const total = totalPending(summary)
-    if (total === 0) return
-    toast.warning(
-      total === 1
-        ? 'Tienes 1 seguimiento pendiente'
-        : `Tienes ${count.format(total)} seguimientos pendientes`,
-      {
-        id: 'follow-ups-on-enter',
-        // Abajo a la derecha: no tapa la cabecera ni el botón del menú en el celular.
-        position: 'bottom-right',
-        description: describeFollowUps(summary),
-        duration: 10_000,
-        action: { label: 'Ver pendientes', onClick: open },
-      },
-    )
+  notify(summary, { open, inline, showInline }) {
+    if (totalPending(summary) === 0) return
+    if (inline) {
+      showInline(summary)
+      return
+    }
+    toast.warning(followUpsTitle(summary), {
+      id: 'follow-ups-on-enter',
+      // Abajo a la derecha, en escritorio: no tapa la cabecera ni el contenido principal.
+      position: 'bottom-right',
+      description: describeFollowUps(summary),
+      duration: 10_000,
+      action: { label: 'Ver pendientes', onClick: open },
+    })
   },
 }
 

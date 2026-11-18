@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   describeFollowUps,
   FOLLOW_UP_CHANNELS,
+  followUpsTitle,
   inAppChannel,
   totalPending,
 } from '@/features/follow-ups/channels'
@@ -220,5 +222,51 @@ describe('canal de seguimientos', () => {
     )
     expect(describeFollowUps({ overdueTasks: 0, pendingLeads: 0 })).toBe('Nada pendiente.')
     expect(totalPending({ overdueTasks: 2, pendingLeads: 3 })).toBe(5)
+    expect(followUpsTitle({ overdueTasks: 1, pendingLeads: 0 })).toBe(
+      'Tienes 1 seguimiento pendiente',
+    )
+    expect(followUpsTitle({ overdueTasks: 2, pendingLeads: 1 })).toBe(
+      'Tienes 3 seguimientos pendientes',
+    )
+  })
+
+  describe('cómo avisa', () => {
+    afterEach(() => vi.restoreAllMocks())
+    const summary = { overdueTasks: 2, pendingLeads: 1 }
+
+    it('en el celular: recuadro dentro de la página, nunca un aviso flotante', () => {
+      const warning = vi.spyOn(toast, 'warning')
+      const showInline = vi.fn()
+      inAppChannel.notify(summary, { open: vi.fn(), inline: true, showInline })
+      expect(showInline).toHaveBeenCalledWith(summary)
+      expect(warning).not.toHaveBeenCalled()
+    })
+    it('en escritorio: aviso flotante abajo a la derecha con el botón "Ver pendientes"', () => {
+      const warning = vi.spyOn(toast, 'warning').mockReturnValue('follow-ups-on-enter')
+      const showInline = vi.fn()
+      inAppChannel.notify(summary, { open: vi.fn(), inline: false, showInline })
+      expect(showInline).not.toHaveBeenCalled()
+      expect(warning).toHaveBeenCalledWith(
+        'Tienes 3 seguimientos pendientes',
+        expect.objectContaining({
+          position: 'bottom-right',
+          action: expect.objectContaining({ label: 'Ver pendientes' }) as unknown,
+        }),
+      )
+    })
+    it('sin pendientes no avisa de ninguna forma', () => {
+      const warning = vi.spyOn(toast, 'warning')
+      const showInline = vi.fn()
+      inAppChannel.notify(
+        { overdueTasks: 0, pendingLeads: 0 },
+        { open: vi.fn(), inline: true, showInline },
+      )
+      inAppChannel.notify(
+        { overdueTasks: 0, pendingLeads: 0 },
+        { open: vi.fn(), inline: false, showInline },
+      )
+      expect(showInline).not.toHaveBeenCalled()
+      expect(warning).not.toHaveBeenCalled()
+    })
   })
 })

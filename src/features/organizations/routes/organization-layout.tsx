@@ -67,9 +67,9 @@ export function OrganizationLayout() {
           <span className="truncate text-sm text-muted-foreground">{organization.name}</span>
         </header>
         <div className="flex-1 p-4 md:p-8">
+          <FollowUpNotifier organizationId={organization.id} />
           <Outlet context={context} />
         </div>
-        <FollowUpNotifier organizationId={organization.id} />
       </SidebarInset>
     </SidebarProvider>
   )
