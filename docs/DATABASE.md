@@ -111,6 +111,7 @@ No pertenece a una organización: un usuario puede estar en varias.
 - Triggers:
   - `private.ensure_owner_remains` (ver arriba).
   - `private.enforce_plan_limits`: antes de `insert`, falla si la organización ya tiene `plans.max_members` miembros (3 en `free`, **incluido el owner**).
+  - `private.revoke_invitations_of_departed_member`: después de `delete`, revoca las invitaciones pendientes que la persona creó en ese negocio (decisión del usuario, 2026-11-17).
   - `private.prevent_immutable_changes` (`organization_id`, `user_id`, `invited_by`, `created_at`).
 - `role` solo cambia con `change_member_role` (admin ↔ member) o `transfer_ownership`.
 - Quitar miembros: el owner quita admins y members; un admin solo quita members; cualquiera, excepto el owner, puede salir (decisión del usuario, 2026-11-17).
@@ -148,6 +149,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Límite de miembros: `create_invitation` cuenta miembros **más invitaciones vigentes** (sin aceptar, sin revocar y sin vencer) y falla si llegan a `max_members`. Así no se pueden repartir más enlaces que lugares.
 - Si ya hay una invitación vencida para el mismo correo, `create_invitation` la revoca y crea otra; si hay una vigente, falla con un mensaje claro.
 - Trigger `private.protect_invitation`: no se puede deshacer una revocación ni revocar una invitación ya aceptada; las columnas distintas de `revoked_at`, `accepted_at` y `accepted_by` son inmutables.
+- Revocación automática (decisión del usuario, 2026-11-17): cuando quien creó una invitación sale o es removido del negocio, sus invitaciones pendientes de ese negocio se revocan (`revoke_invitations_of_departed_member`); si se borra su cuenta, se revocan todas las suyas (`revoke_invitations_of_deleted_account`, `before delete` en `profiles`, antes de que la FK ponga `invited_by = null`). Cambiar de rol no las revoca.
 - El `token_hash` nunca se devuelve a la interfaz (`SELECT` por columnas, sin `token_hash`) ni se guarda en `audit_logs`. Consecuencia para el frontend: `select=*` sobre esta tabla falla; hay que listar las columnas.
 - `create_invitation` guarda el correo ya normalizado (minúsculas, sin espacios). El token son 32 bytes aleatorios (`extensions.gen_random_bytes`) en hexadecimal; el hash es `sha256` de Postgres.
 - `check (accepted_at is null or revoked_at is null)`: una invitación no puede estar aceptada y cancelada a la vez.
@@ -435,8 +437,10 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `validate_timezone` | `organization_settings` | invoker |
 | `audit_row_change` | tablas auditadas | definer |
 | `record_usage_event` | `contacts`, `leads`, `organization_members`, `tasks` | definer |
-| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Miembros y embudos desde la sesión 2; contactos y oportunidades en su sesión. En `leads` se valida al crear, **al restaurar** (`deleted_at` → null) y **al reabrir** (de etapa `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). |
+| `enforce_plan_limits` | `contacts`, `leads`, `organization_members`, `pipelines` | definer (lee el plan y cuenta filas de toda la organización). Antes de leer el plan verifica el permiso de quien inserta (en `pipelines`: owner o admin; en `contacts`/`leads`: miembro) y, si no lo tiene, responde `42501` como la RLS. Miembros y embudos desde la sesión 2; contactos y oportunidades en su sesión. En `leads` se valida al crear, **al restaurar** (`deleted_at` → null) y **al reabrir** (de etapa `won`/`lost` a `open`) (decisión del usuario, 2026-11-17). |
 | `protect_invitation` | `organization_invitations` | invoker |
+| `revoke_invitations_of_departed_member` | `organization_members` (`after delete`) | definer (ver `SECURITY.md` §3) |
+| `revoke_invitations_of_deleted_account` | `profiles` (`before delete`) | definer (ver `SECURITY.md` §3) |
 | `set_task_completion` | `tasks` | invoker |
 
 ## 5. Diagrama ER

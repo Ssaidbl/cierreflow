@@ -253,7 +253,7 @@ Revisión sin cambios en el código de la aplicación. Se revisaron las migracio
 
 Los hallazgos confirmados quedan marcados como fallo esperado (`todo` en pgTAP, `test.fail` en Playwright). Cuando se corrijan, la prueba avisará ("unexpectedly passed"); en ese momento hay que quitar la marca.
 
-**Hallazgos confirmados (pendientes de corregir)**
+**Hallazgos confirmados** (corregidos o aceptados; ver la sección siguiente)
 1. **Oráculo entre organizaciones en `enforce_plan_limits`.** El trigger es `security definer` y `BEFORE INSERT`, así que corre antes que el `WITH CHECK` de la RLS. Un usuario ajeno que inserta en `pipelines` con el id de otra organización recibe `P0001 "Tu plan permite hasta 1 embudo."` si esa organización existe y está en su límite. Con un id inventado recibe `42501`. Así se filtra que la organización existe, su límite y que está llena. Pasará lo mismo con contactos y oportunidades si se reutiliza el patrón.
 2. **Clickjacking.** El HTML de la SPA se sirve sin `X-Frame-Options` ni CSP (`run_worker_first` solo cubre `/api/*`). Un sitio ajeno puede mostrar CierreFlow en un iframe; se comprobó en Chromium.
 3. **El access token sigue sirviendo hasta 1 h después de cerrar sesión.** El refresh token sí se revoca (400). Es el comportamiento de Supabase (JWT sin estado, `jwt_expiry = 3600`).
@@ -270,3 +270,41 @@ Los hallazgos confirmados quedan marcados como fallo esperado (`todo` en pgTAP, 
 - redirección abierta con `?next=` (18 variantes);
 - `redirect_to` externo en Supabase Auth (se reemplaza por `site_url`);
 - llave secreta: no aparece en el bundle, en los archivos rastreados ni en el historial de Git.
+
+## Correcciones de la revisión de seguridad (2026-11-17)
+
+Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase (sin cambiar `jwt_expiry`, documentado en `SECURITY.md` §7). Las invitaciones pendientes de quien sale o es removido se revocan automáticamente.
+
+**Corregido**
+1. **Oráculo de `enforce_plan_limits`** (migración `20261117180000_security_fixes.sql`): antes de leer el plan, verifica que quien inserta en `pipelines` sea owner o admin de esa organización. Si no, responde `42501` igual que la RLS. Comprobado por REST: con una organización real y con un id inventado, la respuesta es la misma (`403 42501 new row violates row-level security policy for table "pipelines"`).
+2. **Clickjacking y CSP:** `public/_headers` con `X-Frame-Options: DENY`, CSP (`frame-ancestors 'none'`, `script-src 'self'`, `connect-src` hacia Supabase), `nosniff`, `Referrer-Policy`, `Permissions-Policy` y `COOP`.
+   - El build sustituye la URL de Supabase desde `VITE_SUPABASE_URL` (plugin en `vite.config.ts`).
+   - Zod corre con `jitless`; si no, la CSP bloqueaba su prueba de `eval` (3 violaciones detectadas por la E2E).
+   - Comprobado: el iframe desde otro sitio da `ERR_BLOCKED_BY_RESPONSE`, mientras el control positivo sí se ve.
+3. **`secure_password_change = true`**, con plantilla del código en español y aviso por correo de "Tu contraseña cambió". "Mi perfil" pide el código cuando Supabase lo exige. Comportamiento real (GoTrue v2.198.0):
+
+   | Sesión | Respuesta |
+   | --- | --- |
+   | Menos de 24 h | `200` (límite de Supabase) |
+   | 25 h, sin código | `400 reauthentication_needed` |
+   | 25 h, código inventado | `422 reauthentication_not_valid` |
+   | 25 h, código del correo | `200` |
+4. **Revocación automática de invitaciones:** triggers `revoke_invitations_of_departed_member` (`after delete` en `organization_members`) y `revoke_invitations_of_deleted_account` (`before delete` en `profiles`). Pruebas: `080_invitation_revocation.test.sql`.
+5. Se quitaron todas las marcas `todo` / `test.fail`. El hallazgo 3 ahora prueba lo que sí se garantiza: refresh token revocado, sesión local borrada y `exp − iat ≤ 3600`.
+
+**Errores encontrados y resueltos**
+- **Borrado de cuenta:** la FK pone `invited_by = null` antes de que corra el trigger de membresías y la invitación seguía vigente; lo detectó la prueba 4a. Se agregó el trigger `before delete` en `profiles`.
+- **Servidor reutilizado:** Playwright reutilizó un `vite preview` que se había lanzado a mano (`reuseExistingServer`), con un build viejo. Se detuvo.
+- **Limpieza de usuarios de prueba:** borrar a un owner falla por `ensure_owner_remains`. Primero se borran sus negocios.
+
+**Verificación final, en orden:**
+- `pnpm typecheck` 0;
+- `pnpm lint` 0;
+- `pnpm format:check` 0;
+- `pnpm test` 78/78;
+- `supabase test db` 339/339;
+- `pnpm build` 0;
+- `pnpm check:secrets` "Sin secretos en dist/client (31 archivos revisados)";
+- `pnpm test:e2e` 24/24, sin fallos esperados.
+
+**Pendiente para producción:** en el panel de Supabase hay que configurar `secure_password_change`, las plantillas de reautenticación y de aviso, y la lista de URLs de redirección (`config.toml` solo aplica en local).
