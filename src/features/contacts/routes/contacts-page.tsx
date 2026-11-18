@@ -2,6 +2,8 @@ import { ContactIcon, PlusIcon, SearchIcon, SearchXIcon, Trash2Icon, XIcon } fro
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 
+import { formatCount, formatCountOf } from '@/lib/format'
+import { PageTitle } from '@/components/shared/page-title'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { Button } from '@/components/ui/button'
@@ -126,7 +128,17 @@ export function ContactsPage() {
       <title>{`Contactos · ${organization.name} · CierreFlow`}</title>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Contactos</h1>
+          <PageTitle
+            detail={
+              list.data && !list.data.outOfRange
+                ? hasFilters
+                  ? formatCountOf(list.data.total, 'encontrado', 'encontrados')
+                  : `${formatCount(list.data.total)} en total`
+                : undefined
+            }
+          >
+            Contactos
+          </PageTitle>
           <p className="text-muted-foreground">
             Las personas y empresas con las que tu negocio tiene trato.
           </p>
@@ -160,7 +172,7 @@ export function ContactsPage() {
           </Label>
           <div className="relative">
             <SearchIcon
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -169,7 +181,7 @@ export function ContactsPage() {
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
               placeholder="Nombre, correo, teléfono o empresa"
-              className="pl-8"
+              className="pl-9"
               autoComplete="off"
             />
           </div>
@@ -232,6 +244,7 @@ export function ContactsPage() {
         ) : (
           <EmptyState
             icon={ContactIcon}
+            scene="vacio-clientes"
             title="Todavía no tienes contactos"
             description="Agrega a tus clientes y prospectos para tener sus datos a la mano y anotar cada llamada o visita."
             action={

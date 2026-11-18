@@ -1,6 +1,5 @@
 'use client'
 
-import { useTheme } from 'next-themes'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import {
   CircleCheckIcon,
@@ -11,11 +10,10 @@ import {
 } from 'lucide-react'
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = 'system' } = useTheme()
-
   return (
     <Sonner
-      theme={theme as ToasterProps['theme']}
+      // La app no tiene modo oscuro: los avisos siempre en claro, como el resto de la interfaz.
+      theme="light"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -30,6 +28,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
           '--border-radius': 'var(--radius)',
+          // richColors con los tokens del sistema de diseño (pastillas suaves).
+          '--success-bg': 'var(--success-soft)',
+          '--success-border': 'color-mix(in oklab, var(--success) 25%, transparent)',
+          '--success-text': 'var(--success)',
+          '--error-bg': 'var(--danger-soft)',
+          '--error-border': 'color-mix(in oklab, var(--danger) 25%, transparent)',
+          '--error-text': 'var(--danger)',
+          '--warning-bg': 'var(--warning-soft)',
+          '--warning-border': 'color-mix(in oklab, var(--warning) 25%, transparent)',
+          '--warning-text': 'var(--warning)',
+          '--info-bg': 'var(--sky-soft)',
+          '--info-border': 'color-mix(in oklab, var(--sky-ink) 25%, transparent)',
+          '--info-text': 'var(--sky-ink)',
         } as React.CSSProperties
       }
       toastOptions={{

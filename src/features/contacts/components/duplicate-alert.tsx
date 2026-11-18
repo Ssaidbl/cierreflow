@@ -35,10 +35,7 @@ export function DuplicateAlert({
           {matches.map((match) => (
             <li key={match.id}>
               Ya tienes a{' '}
-              <Link
-                to={`/app/${organizationId}/contactos/${match.id}`}
-                className="font-medium text-foreground underline underline-offset-4"
-              >
+              <Link to={`/app/${organizationId}/contactos/${match.id}`} className="link">
                 {match.display_name}
               </Link>{' '}
               {REASONS[match.reason]}.

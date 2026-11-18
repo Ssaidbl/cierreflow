@@ -343,8 +343,8 @@ function PipelineEditor({
                 <span className="font-medium" data-testid="pipeline-stage-name">
                   {stage.name}
                 </span>
-                {stage.stage_type === 'won' && <Badge variant="secondary">Venta ganada</Badge>}
-                {stage.stage_type === 'lost' && <Badge variant="outline">Venta perdida</Badge>}
+                {stage.stage_type === 'won' && <Badge variant="success">Venta ganada</Badge>}
+                {stage.stage_type === 'lost' && <Badge variant="destructive">Venta perdida</Badge>}
               </div>
               <p className="text-sm text-muted-foreground">
                 {leadCount === undefined

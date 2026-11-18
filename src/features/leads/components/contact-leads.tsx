@@ -74,7 +74,7 @@ export function ContactLeads({
                   <div className="min-w-0 space-y-1">
                     <Link
                       to={`/app/${organizationId}/oportunidades/${lead.id}`}
-                      className="text-sm font-medium break-words underline-offset-4 hover:underline"
+                      className="text-sm font-medium break-words underline-offset-4 hover:text-sky-ink hover:underline"
                     >
                       {lead.title}
                     </Link>
@@ -84,9 +84,7 @@ export function ContactLeads({
                       </div>
                     )}
                   </div>
-                  <span className="shrink-0 text-sm tabular-nums">
-                    {formatCurrency(lead.value)}
-                  </span>
+                  <span className="numeric shrink-0 text-sm">{formatCurrency(lead.value)}</span>
                 </li>
               )
             })}

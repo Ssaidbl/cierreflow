@@ -60,7 +60,7 @@ export function TaskDue({ task, now }: { task: Task; now: Date }) {
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <time dateTime={task.due_at ?? undefined}>Vence {formatDateTime(task.due_at ?? '')}</time>
       {state === 'overdue' && <Badge variant="destructive">Vencida</Badge>}
-      {state === 'today' && <Badge variant="secondary">Hoy</Badge>}
+      {state === 'today' && <Badge variant="warning">Hoy</Badge>}
     </span>
   )
 }

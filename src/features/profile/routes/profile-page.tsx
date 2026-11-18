@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
+import { PageTitle } from '@/components/shared/page-title'
 import { ErrorState } from '@/components/shared/error-state'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
@@ -245,7 +246,7 @@ export function ProfilePage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <title>Mi perfil · CierreFlow</title>
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Mi perfil</h1>
+        <PageTitle>Mi perfil</PageTitle>
         <p className="text-muted-foreground">Tus datos son los mismos en todos tus negocios.</p>
       </div>
       <Card>

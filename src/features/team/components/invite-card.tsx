@@ -175,10 +175,7 @@ export function InviteCard({
               Tu plan permite hasta {capacity?.limit} personas, contando las invitaciones
               pendientes. Para invitar a alguien más, cancela una invitación o quita a alguien del
               equipo.{' '}
-              <Link
-                to={`/app/${organizationId}/configuracion/plan`}
-                className="text-foreground underline underline-offset-4"
-              >
+              <Link to={`/app/${organizationId}/configuracion/plan`} className="link">
                 Ver plan y uso
               </Link>
             </AlertDescription>

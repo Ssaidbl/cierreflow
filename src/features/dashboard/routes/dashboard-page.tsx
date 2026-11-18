@@ -1,6 +1,10 @@
 import { BellRingIcon, BriefcaseIcon, CalendarClockIcon, ContactIcon } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 
+import { formatCountOf } from '@/lib/format'
+import { segmentedGroupClass, segmentedItemClass } from '@/components/shared/segmented'
+import { PageTitle } from '@/components/shared/page-title'
+import { Landscape, PixelEdge } from '@/components/shared/landscape'
 import { ErrorState } from '@/components/shared/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -68,28 +72,25 @@ export function DashboardPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <title>{`Inicio · ${organization.name} · CierreFlow`}</title>
+      {/* Franja de paisaje: de borde a borde del área de contenido (anula el padding del layout). */}
+      <div className="relative -mx-4 -mt-4 h-24 overflow-hidden sm:h-28 md:-mx-8 md:-mt-8 lg:h-32">
+        <Landscape scene="inicio" eager />
+        <PixelEdge side="bottom" cell={5} />
+      </div>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {firstName ? `Hola, ${firstName}` : 'Inicio'}
-          </h1>
-          <p className="text-muted-foreground">
-            Así va <span className="font-medium text-foreground">{organization.name}</span>.
-          </p>
-        </div>
+        <PageTitle detail={`Así va ${organization.name}`}>
+          {firstName ? `Hola, ${firstName}` : 'Inicio'}
+        </PageTitle>
         {!brandNew && (
           <nav aria-label="Periodo" className="overflow-x-auto">
-            <div className="inline-flex rounded-lg border bg-muted/40 p-1">
+            <div className={segmentedGroupClass}>
               {(Object.keys(DASHBOARD_PERIODS) as DashboardPeriod[]).map((key) => (
                 <Link
                   key={key}
                   to={key === DEFAULT_PERIOD ? base : `${base}?periodo=${key}`}
                   replace
                   aria-current={period === key ? 'page' : undefined}
-                  className={cn(
-                    'rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-                    period === key && 'bg-background text-foreground shadow-xs',
-                  )}
+                  className={segmentedItemClass(period === key)}
                 >
                   {DASHBOARD_PERIODS[key].label}
                 </Link>
@@ -114,7 +115,7 @@ export function DashboardPage() {
           )}
 
           <section aria-labelledby="dashboard-today" className="space-y-3">
-            <h2 id="dashboard-today" className="text-sm font-medium text-muted-foreground">
+            <h2 id="dashboard-today" className="eyebrow">
               Hoy
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -133,6 +134,11 @@ export function DashboardPage() {
                 hint="En proceso: ni ganadas ni perdidas."
                 href={`${base}/oportunidades`}
                 icon={BriefcaseIcon}
+                progress={{
+                  value: data.activeLeads,
+                  max: data.totalLeads,
+                  caption: `de ${formatCountOf(data.totalLeads, 'registrada', 'registradas')}`,
+                }}
               />
               <MetricCard
                 testId="dashboard-pending"
@@ -141,6 +147,12 @@ export function DashboardPage() {
                 hint="Activas con el seguimiento vencido o sin fecha."
                 href={`${base}/seguimientos`}
                 icon={BellRingIcon}
+                progress={{
+                  value: data.pendingLeads,
+                  max: data.activeLeads,
+                  caption: `de ${formatCountOf(data.activeLeads, 'activa', 'activas')}`,
+                  tone: 'danger',
+                }}
               />
               <MetricCard
                 testId="dashboard-overdue"
@@ -154,9 +166,9 @@ export function DashboardPage() {
           </section>
 
           <section aria-labelledby="dashboard-period" className="space-y-3">
-            <h2 id="dashboard-period" className="text-sm font-medium text-muted-foreground">
+            <h2 id="dashboard-period" className="eyebrow">
               {DASHBOARD_PERIODS[period].label}{' '}
-              <span className="font-normal" data-testid="dashboard-period-range">
+              <span className="normal-case" data-testid="dashboard-period-range">
                 ({periodLabel(data.periodStart, data.periodEnd)}, hora de la Ciudad de México)
               </span>
             </h2>

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 
+import { PageTitle } from '@/components/shared/page-title'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { Button } from '@/components/ui/button'
@@ -55,7 +56,7 @@ export function LeadNewPage() {
         </Link>
       </Button>
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Nueva oportunidad</h1>
+        <PageTitle>Nueva oportunidad</PageTitle>
         <p className="text-muted-foreground">Elige el contacto y el servicio que le interesa.</p>
       </div>
       {isLoading ? (

@@ -305,7 +305,7 @@ function ActivityItem({
             De la oportunidad{' '}
             <Link
               to={`/app/${subject.organizationId}/oportunidades/${activity.lead_id}`}
-              className="font-medium text-foreground underline-offset-4 hover:underline"
+              className="font-medium text-foreground underline-offset-4 hover:text-sky-ink hover:underline"
             >
               {activity.lead_title ?? 'sin nombre'}
             </Link>

@@ -42,7 +42,7 @@ function UsageMeter({
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-medium">{label}</span>
         <span className="text-sm text-muted-foreground">
-          <strong className={cn('text-foreground', full && 'text-destructive')}>
+          <strong className={cn('numeric text-foreground', full && 'text-danger')}>
             {count.format(used)}
           </strong>{' '}
           {limit === null ? '(sin límite)' : `de ${count.format(limit)}`}
@@ -56,10 +56,10 @@ function UsageMeter({
           aria-valuemax={limit}
           aria-valuenow={used}
           aria-valuetext={`${count.format(used)} de ${count.format(limit)}`}
-          className="h-2 overflow-hidden rounded-full bg-muted"
+          className="h-1.5 overflow-hidden rounded-full bg-track"
         >
           <div
-            className={cn('h-full rounded-full bg-primary', full && 'bg-destructive')}
+            className={cn('h-full rounded-full bg-sky', full && 'bg-danger')}
             style={{ width: `${ratio * 100}%` }}
           />
         </div>

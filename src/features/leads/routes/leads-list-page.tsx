@@ -2,6 +2,7 @@ import { BriefcaseIcon, PlusIcon, SearchIcon, SearchXIcon, XIcon } from 'lucide-
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 
+import { formatCount, formatCountOf } from '@/lib/format'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { PaginationNav } from '@/components/shared/pagination-nav'
@@ -130,7 +131,17 @@ export function LeadsListPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <title>{`Lista de oportunidades · ${organization.name} · CierreFlow`}</title>
-      <LeadsHeader organizationId={organization.id} view="lista" />
+      <LeadsHeader
+        organizationId={organization.id}
+        view="lista"
+        detail={
+          list.data && !list.data.outOfRange
+            ? hasFilters
+              ? formatCountOf(list.data.total, 'encontrada', 'encontradas')
+              : `${formatCount(list.data.total)} en total`
+            : undefined
+        }
+      />
 
       <div
         role="search"
@@ -143,7 +154,7 @@ export function LeadsListPage() {
           </Label>
           <div className="relative">
             <SearchIcon
-              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
             />
             <Input
@@ -152,7 +163,7 @@ export function LeadsListPage() {
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
               placeholder="Servicio o contacto"
-              className="pl-8"
+              className="pl-9"
               autoComplete="off"
             />
           </div>
@@ -223,6 +234,7 @@ export function LeadsListPage() {
         ) : (
           <EmptyState
             icon={BriefcaseIcon}
+            scene="vacio-oportunidades"
             title="Todavía no tienes oportunidades"
             description="Registra cada cliente que pide una cotización o muestra interés, y dale seguimiento hasta cerrar la venta."
             action={

@@ -126,7 +126,7 @@ export function AppSidebar({
                   <SidebarMenuBadge
                     aria-hidden="true"
                     data-testid="follow-ups-count"
-                    className="rounded-full bg-destructive/10 text-destructive"
+                    className="rounded-full bg-danger-soft text-danger"
                   >
                     {pending > 99 ? '99+' : count.format(pending)}
                   </SidebarMenuBadge>

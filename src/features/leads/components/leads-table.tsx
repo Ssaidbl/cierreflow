@@ -37,10 +37,10 @@ export function LeadsTable({
 }) {
   const stageOf = (lead: Lead) => stages.find((stage) => stage.id === lead.stage_id)
   return (
-    <div className="overflow-hidden rounded-xl border">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-card">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/40">
+          <TableRow>
             <TableHead>Servicio</TableHead>
             <TableHead className="hidden md:table-cell">Contacto</TableHead>
             <TableHead className="hidden sm:table-cell">Etapa</TableHead>
@@ -65,7 +65,7 @@ export function LeadsTable({
                   ) : (
                     <Link
                       to={`/app/${organizationId}/oportunidades/${lead.id}`}
-                      className="font-medium underline-offset-4 hover:underline focus-visible:underline"
+                      className="font-medium underline-offset-4 hover:text-sky-ink hover:underline focus-visible:underline"
                     >
                       {lead.title}
                     </Link>
@@ -89,7 +89,7 @@ export function LeadsTable({
                 <TableCell className="hidden sm:table-cell">
                   {stage && <StageBadge name={stage.name} type={stage.stage_type} />}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
+                <TableCell className="numeric text-right font-medium">
                   {formatCurrency(lead.value)}
                 </TableCell>
                 <TableCell className="hidden text-sm lg:table-cell">
@@ -113,7 +113,7 @@ export function LeadsTable({
 export function LeadsTableSkeleton() {
   return (
     <div
-      className="space-y-3 rounded-xl border p-4"
+      className="space-y-3 rounded-xl border bg-card p-4 shadow-card"
       aria-busy="true"
       aria-label="Cargando oportunidades"
     >

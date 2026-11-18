@@ -82,7 +82,7 @@ export function ContactPicker({
     <div className="space-y-2">
       <div className="relative">
         <SearchIcon
-          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"
         />
         <Input
@@ -92,7 +92,7 @@ export function ContactPicker({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Busca por nombre, correo, teléfono o empresa"
-          className="pl-8"
+          className="pl-9"
           autoComplete="off"
           aria-invalid={invalid}
           aria-describedby={describedBy}
@@ -112,10 +112,7 @@ export function ContactPicker({
             {debounced
               ? 'No encontramos contactos con esa búsqueda. '
               : 'Todavía no tienes contactos. '}
-            <Link
-              to={`/app/${organizationId}/contactos/nuevo`}
-              className="font-medium text-foreground underline underline-offset-4"
-            >
+            <Link to={`/app/${organizationId}/contactos/nuevo`} className="link">
               Agrega un contacto
             </Link>{' '}
             y vuelve aquí.

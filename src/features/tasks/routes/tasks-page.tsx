@@ -11,6 +11,9 @@ import {
 import { useEffect, useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
+import { formatCountOf } from '@/lib/format'
+import { segmentedGroupClass, segmentedItemClass } from '@/components/shared/segmented'
+import { PageTitle } from '@/components/shared/page-title'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { PaginationNav } from '@/components/shared/pagination-nav'
@@ -39,7 +42,6 @@ import {
 import { TaskItem, TaskListSkeleton } from '@/features/tasks/components/task-item'
 import { useTaskSheet } from '@/features/tasks/components/use-task-sheet'
 import { useTaskList } from '@/features/tasks/hooks'
-import { cn } from '@/lib/utils'
 
 const ALL = 'todos'
 const NONE = 'ninguno'
@@ -178,7 +180,15 @@ export function TasksPage() {
       <title>{`${TASK_VIEWS[view]} · ${organization.name} · CierreFlow`}</title>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Tareas</h1>
+          <PageTitle
+            detail={
+              list.data && !list.data.outOfRange
+                ? formatCountOf(list.data.total, 'tarea', 'tareas')
+                : undefined
+            }
+          >
+            Tareas
+          </PageTitle>
           <p className="text-muted-foreground">{VIEW_HINTS[view]}</p>
         </div>
         <Button onClick={() => sheet.openCreate(null)}>
@@ -188,7 +198,7 @@ export function TasksPage() {
       </div>
 
       <nav aria-label="Vistas de tareas" className="overflow-x-auto">
-        <div className="inline-flex rounded-lg border bg-muted/40 p-1">
+        <div className={segmentedGroupClass}>
           {(Object.keys(TASK_VIEWS) as TaskView[]).map((key) => {
             const Icon = VIEW_ICONS[key]
             return (
@@ -197,10 +207,7 @@ export function TasksPage() {
                 to={viewHref(key)}
                 replace
                 aria-current={view === key ? 'page' : undefined}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
-                  view === key && 'bg-background text-foreground shadow-xs',
-                )}
+                className={segmentedItemClass(view === key)}
               >
                 <Icon className="size-4" aria-hidden="true" />
                 {TASK_VIEWS[key]}
@@ -280,6 +287,7 @@ export function TasksPage() {
         ) : (
           <EmptyState
             icon={VIEW_ICONS[view]}
+            scene="vacio-tareas"
             title={EMPTY[view].title}
             description={EMPTY[view].description}
             action={

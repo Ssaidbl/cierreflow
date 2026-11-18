@@ -21,6 +21,18 @@ export function formatDateTime(value: string | Date): string {
   return dateTimeFormat.format(new Date(value))
 }
 
+const countFormat = new Intl.NumberFormat('es-MX')
+
+/** "1,240" */
+export function formatCount(value: number): string {
+  return countFormat.format(value)
+}
+
+/** "1 contacto" / "12 contactos": la cantidad con el sustantivo en singular o plural. */
+export function formatCountOf(value: number, singular: string, plural: string): string {
+  return `${formatCount(value)} ${value === 1 ? singular : plural}`
+}
+
 const currencyFormat = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 
 /** "$12,500.00" (pesos mexicanos). */

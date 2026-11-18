@@ -2,6 +2,7 @@ import { BriefcaseIcon, PlusIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 
+import { formatCountOf, formatCurrency } from '@/lib/format'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { Button } from '@/components/ui/button'
@@ -12,7 +13,6 @@ import { useBoardLeads, usePipeline } from '@/features/leads/hooks'
 import { isActiveLead, isPendingLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useTeamMembers } from '@/features/organizations/team'
-import { formatCurrency } from '@/lib/format'
 
 export function LeadsBoardPage() {
   const { organization } = useCurrentOrganization()
@@ -29,7 +29,11 @@ export function LeadsBoardPage() {
   return (
     <div className="space-y-6">
       <title>{`Oportunidades · ${organization.name} · CierreFlow`}</title>
-      <LeadsHeader organizationId={organization.id} view="tablero" />
+      <LeadsHeader
+        organizationId={organization.id}
+        view="tablero"
+        detail={leads.data ? formatCountOf(active.length, 'activa', 'activas') : undefined}
+      />
 
       {pipeline.isPending || (pipeline.data && leads.isPending) ? (
         <LeadBoardSkeleton />
@@ -46,6 +50,7 @@ export function LeadsBoardPage() {
       ) : leads.data?.length === 0 ? (
         <EmptyState
           icon={BriefcaseIcon}
+          scene="vacio-oportunidades"
           title="Todavía no tienes oportunidades"
           description="Registra cada cliente que pide una cotización o muestra interés, y muévelo por las etapas hasta cerrar la venta."
           action={
@@ -64,15 +69,13 @@ export function LeadsBoardPage() {
               ? '1 oportunidad activa'
               : `${active.length} oportunidades activas`}{' '}
             por{' '}
-            <span className="font-medium text-foreground tabular-nums">
-              {formatCurrency(openValue)}
-            </span>
+            <span className="numeric font-medium text-foreground">{formatCurrency(openValue)}</span>
             {pending.length > 0 && (
               <>
                 {' · '}
                 <Link
                   to={`/app/${organization.id}/oportunidades/lista?seguimiento=pendiente`}
-                  className="font-medium text-foreground underline underline-offset-4"
+                  className="link"
                 >
                   {pending.length === 1 ? '1 pendiente' : `${pending.length} pendientes`} de
                   seguimiento

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 
+import { PageTitle } from '@/components/shared/page-title'
 import { ErrorState } from '@/components/shared/error-state'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -73,7 +74,7 @@ export function LeadEditPage() {
           {lead.data.title}
         </Link>
       </Button>
-      <h1 className="text-2xl font-semibold tracking-tight">Editar oportunidad</h1>
+      <PageTitle>Editar oportunidad</PageTitle>
       <Card>
         <CardContent>
           <LeadForm

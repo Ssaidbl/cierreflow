@@ -2,6 +2,7 @@ import { ArrowLeftIcon, LockIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Link } from 'react-router'
 
+import { PageTitle } from '@/components/shared/page-title'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { PaginationNav } from '@/components/shared/pagination-nav'
@@ -37,7 +38,7 @@ function TrashList({ organizationId }: { organizationId: string }) {
         </Label>
         <div className="relative">
           <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -49,7 +50,7 @@ function TrashList({ organizationId }: { organizationId: string }) {
               setPage(1)
             }}
             placeholder="Servicio o contacto"
-            className="pl-8"
+            className="pl-9"
             autoComplete="off"
           />
         </div>
@@ -126,7 +127,7 @@ export function LeadsTrashPage() {
         </Link>
       </Button>
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Papelera de oportunidades</h1>
+        <PageTitle>Papelera de oportunidades</PageTitle>
         <p className="text-muted-foreground">
           Las oportunidades eliminadas se guardan aquí. Al restaurarlas vuelven con todo su
           historial.

@@ -1,18 +1,22 @@
 import { Link } from 'react-router'
 
+import { SceneMessage } from '@/components/shared/scene-message'
+import { Button } from '@/components/ui/button'
+
 export function NotFoundPage() {
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground">
-      <h1 className="text-2xl font-semibold">No encontramos esta página</h1>
-      <p className="max-w-md text-muted-foreground">
-        Es posible que el enlace esté incompleto o que la página todavía no exista.
-      </p>
-      <Link
-        to="/"
-        className="text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
+    <>
+      <title>Página no encontrada · CierreFlow</title>
+      <SceneMessage
+        title="No encontramos esta página"
+        actions={
+          <Button asChild>
+            <Link to="/">Volver al inicio</Link>
+          </Button>
+        }
       >
-        Volver al inicio
-      </Link>
-    </main>
+        <p>Es posible que el enlace esté incompleto o que la página todavía no exista.</p>
+      </SceneMessage>
+    </>
   )
 }

@@ -2,6 +2,8 @@ import { ArchiveRestoreIcon, ArrowLeftIcon, PencilIcon, UserIcon } from 'lucide-
 import { useId, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
+import { PageTitle } from '@/components/shared/page-title'
+import { KeyValueList, KeyValueRow } from '@/components/shared/key-value-list'
 import { ErrorState } from '@/components/shared/error-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -29,12 +31,19 @@ import { memberLabel, useTeamMembers } from '@/features/organizations/team'
 import { TargetTasks } from '@/features/tasks/components/target-tasks'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+function Detail({
+  label,
+  children,
+  stacked,
+}: {
+  label: string
+  children: ReactNode
+  stacked?: boolean
+}) {
   return (
-    <div className="grid gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm break-words">{children}</dd>
-    </div>
+    <KeyValueRow label={label} stacked={stacked} valueClassName="font-normal">
+      {children}
+    </KeyValueRow>
   )
 }
 
@@ -115,10 +124,10 @@ export function LeadDetailPage() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight break-words">{data.title}</h1>
+          <PageTitle titleClassName="break-words">{data.title}</PageTitle>
           <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
             {stage && <StageBadge name={stage.name} type={stage.stage_type} />}
-            <span className="text-lg font-medium text-foreground tabular-nums">
+            <span className="numeric text-lg font-semibold text-foreground">
               {formatCurrency(data.value)}
             </span>
             <span className="text-sm">sin IVA</span>
@@ -174,11 +183,11 @@ export function LeadDetailPage() {
                 </Select>
               </div>
             )}
-            <dl className="grid gap-4">
+            <KeyValueList>
               <Detail label="Contacto">
                 <Link
                   to={`/app/${organization.id}/contactos/${data.contact_id}`}
-                  className="inline-flex items-center gap-1.5 font-medium underline-offset-4 hover:underline"
+                  className="link inline-flex items-center gap-1.5"
                 >
                   <UserIcon className="size-4 text-muted-foreground" aria-hidden="true" />
                   {data.contact_name ?? 'Ver contacto'}
@@ -197,7 +206,7 @@ export function LeadDetailPage() {
                 )}
               </Detail>
               {data.status === 'lost' && (
-                <Detail label="Motivo de pérdida">
+                <Detail label="Motivo de pérdida" stacked>
                   {data.lost_reason ?? (
                     <span className="text-muted-foreground">Sin especificar</span>
                   )}
@@ -215,7 +224,7 @@ export function LeadDetailPage() {
                 {memberLabel(team.data, data.created_by) &&
                   ` por ${memberLabel(team.data, data.created_by)}`}
               </Detail>
-            </dl>
+            </KeyValueList>
           </CardContent>
         </Card>
         <div className="space-y-6 lg:col-span-2">

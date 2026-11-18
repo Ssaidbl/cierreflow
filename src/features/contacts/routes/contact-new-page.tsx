@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
+import { PageTitle } from '@/components/shared/page-title'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { useAuth } from '@/features/auth/use-auth'
@@ -47,7 +48,7 @@ export function ContactNewPage() {
         </Link>
       </Button>
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Nuevo contacto</h1>
+        <PageTitle>Nuevo contacto</PageTitle>
         <p className="text-muted-foreground">Solo el nombre es obligatorio.</p>
       </div>
       <Card>

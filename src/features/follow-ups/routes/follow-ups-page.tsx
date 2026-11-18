@@ -10,6 +10,8 @@ import {
 import { useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
+import { formatCount, formatCurrency } from '@/lib/format'
+import { PageTitle } from '@/components/shared/page-title'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { Button } from '@/components/ui/button'
@@ -32,7 +34,6 @@ import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
 import { TaskItem, TaskListSkeleton } from '@/features/tasks/components/task-item'
 import { useTaskSheet } from '@/features/tasks/components/use-task-sheet'
-import { formatCurrency } from '@/lib/format'
 
 const ALL = 'todos'
 const NONE = 'ninguno'
@@ -69,7 +70,11 @@ export function FollowUpsPage() {
       <title>{`Seguimientos pendientes · ${organization.name} · CierreFlow`}</title>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Seguimientos pendientes</h1>
+          <PageTitle
+            detail={tasks.data && leads.data ? `${formatCount(total)} por atender` : undefined}
+          >
+            Seguimientos pendientes
+          </PageTitle>
           <p className="text-muted-foreground">
             Lo que ya debió atenderse: tareas vencidas y oportunidades sin un próximo seguimiento al
             día. Atiéndelas para no perder ventas.
@@ -239,7 +244,7 @@ export function FollowUpsPage() {
                                   {lead.contact_name}
                                 </span>
                               )}
-                              <span className="tabular-nums">{formatCurrency(lead.value)}</span>
+                              <span className="numeric">{formatCurrency(lead.value)}</span>
                               <span>{owner ?? 'Sin responsable'}</span>
                             </div>
                           </div>

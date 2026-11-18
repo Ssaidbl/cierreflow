@@ -9,6 +9,8 @@ import {
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
+import { PageTitle } from '@/components/shared/page-title'
+import { KeyValueList, KeyValueRow } from '@/components/shared/key-value-list'
 import { ErrorState } from '@/components/shared/error-state'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -29,12 +31,19 @@ import { TargetTasks } from '@/features/tasks/components/target-tasks'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
 
-function Detail({ label, children }: { label: string; children: ReactNode }) {
+function Detail({
+  label,
+  children,
+  stacked,
+}: {
+  label: string
+  children: ReactNode
+  stacked?: boolean
+}) {
   return (
-    <div className="grid gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm break-words">{children}</dd>
-    </div>
+    <KeyValueRow label={label} stacked={stacked} valueClassName="font-normal">
+      {children}
+    </KeyValueRow>
   )
 }
 
@@ -109,7 +118,7 @@ export function ContactDetailPage() {
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight break-words">{data.display_name}</h1>
+          <PageTitle titleClassName="break-words">{data.display_name}</PageTitle>
           {(data.job_title || data.company_name) && (
             <p className="text-muted-foreground">
               {[data.job_title, data.company_name].filter(Boolean).join(' · ')}
@@ -145,12 +154,12 @@ export function ContactDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <dl className="grid gap-4">
+              <KeyValueList>
                 <Detail label="Correo">
                   {data.email ? (
                     <a
                       href={`mailto:${data.email}`}
-                      className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                      className="link inline-flex items-center gap-1.5 font-normal"
                     >
                       <MailIcon className="size-4 text-muted-foreground" aria-hidden="true" />
                       {data.email}
@@ -163,7 +172,7 @@ export function ContactDetailPage() {
                   {data.phone ? (
                     <a
                       href={`tel:${data.phone}`}
-                      className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                      className="link numeric inline-flex items-center gap-1.5 font-normal"
                     >
                       <PhoneIcon className="size-4 text-muted-foreground" aria-hidden="true" />
                       {formatPhone(data.phone)}
@@ -196,11 +205,11 @@ export function ContactDetailPage() {
                     ` por ${memberLabel(team.data, data.created_by)}`}
                 </Detail>
                 {data.notes && (
-                  <Detail label="Notas generales">
+                  <Detail label="Notas generales" stacked>
                     <span className="whitespace-pre-wrap">{data.notes}</span>
                   </Detail>
                 )}
-              </dl>
+              </KeyValueList>
             </CardContent>
           </Card>
           <ContactLeads

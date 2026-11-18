@@ -3,6 +3,8 @@ import { LogOutIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
+import { formatCountOf } from '@/lib/format'
+import { PageTitle } from '@/components/shared/page-title'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -118,7 +120,11 @@ export function TeamPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <title>{`Equipo · ${organization.name} · CierreFlow`}</title>
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Equipo</h1>
+        <PageTitle
+          detail={team.data ? formatCountOf(team.data.length, 'persona', 'personas') : undefined}
+        >
+          Equipo
+        </PageTitle>
         <p className="text-muted-foreground">
           Quiénes trabajan en {organization.name} y qué puede hacer cada quien.
         </p>
