@@ -33,14 +33,27 @@ const MAX_BYTES = 200 * 1024
 /**
  * grid: ancho × alto de la cuadrícula (pixeles "de verdad"). scale: factor entero del archivo final.
  * crop: rectángulo del original en pixeles. focus: punto que se conserva al recortar con
- * object-fit: cover (en %), lo usa <Landscape>. cutout: fondo liso que se vuelve transparente.
- * mirror: espejo horizontal (después del recorte).
+ * object-fit: cover (en %), lo usa <Landscape>; focusLg, el mismo punto desde 1024 px. cutout: fondo liso que se vuelve transparente.
+ * mirror: espejo horizontal (después del recorte). skyRows: filas que se agregan arriba con el color más
+ * común de la primera fila (el cielo plano), para dejar cielo limpio donde va texto.
  */
 const SCENES = [
   // En el original el árbol ocupa la esquina superior izquierda; en espejo, ese lado queda con cielo libre
-  // para el texto del inicio de sesión.
-  { name: 'login', grid: [320, 180], scale: 6, mirror: true, focus: [40, 55] },
-  { name: 'onboarding', grid: [320, 180], scale: 6, focus: [55, 60] },
+  // para el texto. El recorte deja fuera el árbol grande (su copa se sale por arriba y quedaría cortada al
+  // extender el cielo) y las 90 filas de cielo extra dejan la frase sobre azul limpio, por encima de las
+  // nubes, de 720 a 1080 px de alto (tests/e2e/design.spec.ts). En escritorio se ve desde arriba (focusLg);
+  // en celular, la parte de abajo: montañas, ciudad y camino.
+  {
+    name: 'login',
+    crop: { left: 662, top: 0, width: 1010, height: 941 },
+    grid: [290, 270],
+    scale: 4,
+    mirror: true,
+    skyRows: 90,
+    focus: [50, 100],
+    focusLg: [50, 0],
+  },
+  { name: 'onboarding', grid: [480, 270], scale: 4, focus: [55, 60] },
   // La franja del Inicio: solo la parte baja (nubes del horizonte, cerros y el campo de agaves).
   {
     name: 'inicio',
@@ -127,6 +140,23 @@ async function toGrid(scene) {
     }
   }
   return { width: gw, height: gh, pixels: out }
+}
+
+/** Agrega `rows` filas arriba con el color más común de la primera fila (el cielo, que es plano). */
+function extendSky(img, rows) {
+  const { width, height, pixels } = img
+  const source = new DataView(pixels.buffer, pixels.byteOffset, pixels.byteLength)
+  const counts = new Map()
+  for (let x = 0; x < width; x++) {
+    const rgba = source.getUint32(x * 4)
+    counts.set(rgba, (counts.get(rgba) ?? 0) + 1)
+  }
+  const [sky] = [...counts].sort((a, b) => b[1] - a[1])[0]
+  const out = new Uint8ClampedArray(width * (height + rows) * 4)
+  const view = new DataView(out.buffer)
+  for (let i = 0; i < width * rows; i++) view.setUint32(i * 4, sky)
+  out.set(pixels, width * rows * 4)
+  return { width, height: height + rows, pixels: out }
 }
 
 /** Fondo liso → transparente: relleno desde los bordes con los colores parecidos al de la esquina. */
@@ -309,6 +339,7 @@ async function main() {
   const grids = []
   for (const scene of SCENES) {
     let img = await toGrid(scene)
+    if (scene.skyRows) img = extendSky(img, scene.skyRows)
     if (scene.cutout) {
       cutoutBackground(img)
       img = trim(img)
@@ -349,6 +380,7 @@ async function main() {
       bytes: buffer.length,
       colors: colors.size,
       focus: scene.focus ?? [50, 50],
+      focusLg: scene.focusLg ?? scene.focus ?? [50, 50],
       transparent: Boolean(scene.cutout),
     }
     console.log(

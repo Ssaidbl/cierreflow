@@ -44,6 +44,13 @@ const horizontalOverflow = (page: Page) =>
 /** Peor contraste entre el texto de `selector` y el paisaje que tiene detrás (con el texto oculto). */
 async function worstContrastOverScene(page: Page, selector: string) {
   await page.evaluate('document.fonts.ready.then(() => true)')
+  // Sin esto se mediría contra el fondo si el paisaje todavía no se pinta (daría por bueno cualquier texto).
+  await page.waitForFunction(
+    `[...document.querySelectorAll('img[data-scene]')].every((img) => img.complete && img.naturalWidth > 0)`,
+  )
+  await page.evaluate(
+    `Promise.all([...document.querySelectorAll('img[data-scene]')].map((img) => img.decode())).then(() => true)`,
+  )
   const boxes = await page.evaluate<TextBox[]>(`(${TEXT_BOXES})(${JSON.stringify(selector)})`)
   expect(boxes.length).toBeGreaterThan(0)
 
@@ -53,6 +60,8 @@ async function worstContrastOverScene(page: Page, selector: string) {
   const { data, info } = await sharp(shot).removeAlpha().raw().toBuffer({ resolveWithObject: true })
 
   let worst = { ratio: Infinity, text: '' }
+  // "Cielo azul limpio": azul intenso, sin el blanco ni el celeste de las nubes ni los verdes y grises.
+  let notSky = 0
   for (const box of boxes) {
     const rgb = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(box.color)
     expect(rgb, `color de "${box.text}"`).not.toBeNull()
@@ -64,13 +73,34 @@ async function worstContrastOverScene(page: Page, selector: string) {
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
         const i = (y * info.width + x) * info.channels
+        const [r = 0, , b = 0] = [data[i], data[i + 1], data[i + 2]]
         const ratio = contrast(textLuminance, luminance([data[i], data[i + 1], data[i + 2]]))
         if (ratio < worst.ratio) worst = { ratio, text: box.text }
+        if (!(b >= 200 && b - r >= 120)) notSky++
       }
     }
   }
-  return worst
+  return { ...worst, notSky }
 }
+
+test.describe('login en escritorio: la frase va completa sobre cielo azul limpio', () => {
+  for (const viewport of [
+    { width: 1024, height: 768 },
+    { width: 1280, height: 720 },
+    { width: 1280, height: 800 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    test(`${viewport.width}×${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await page.goto('/login')
+      await expect(page.getByTestId('scene-text').getByText(/^Tus clientes/)).toBeVisible()
+      const result = await worstContrastOverScene(page, '[data-testid="scene-text"]')
+      expect(result.notSky, 'pixeles detrás del texto que no son cielo azul').toBe(0)
+      expect(result.ratio).toBeGreaterThanOrEqual(4.5)
+    })
+  }
+})
 
 async function expectDecorativeScenes(page: Page) {
   const scenes = page.locator('img[data-scene]')

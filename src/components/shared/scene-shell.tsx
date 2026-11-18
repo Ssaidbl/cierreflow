@@ -25,7 +25,7 @@ export function SceneShell({
         data-testid="scene-panel"
       >
         <Landscape scene={scene} eager />
-        <div className="absolute inset-x-0 top-0 p-5 sm:p-8 lg:p-12" data-testid="scene-text">
+        <div className="absolute inset-x-0 top-0 p-5 sm:p-8 lg:p-10" data-testid="scene-text">
           <Link
             to="/"
             className="inline-flex items-center gap-2 rounded-md text-lg font-semibold tracking-tight text-foreground"
@@ -33,7 +33,7 @@ export function SceneShell({
             <BrandMark />
             CierreFlow
           </Link>
-          <p className="mt-6 hidden max-w-sm text-2xl leading-snug font-semibold tracking-tight text-balance text-foreground sm:block lg:mt-8 lg:max-w-lg lg:text-4xl lg:leading-tight">
+          <p className="mt-6 hidden max-w-sm text-2xl leading-snug font-semibold tracking-tight text-balance text-foreground sm:block lg:mt-8 lg:max-w-lg lg:text-3xl lg:leading-tight">
             {tagline}
           </p>
         </div>

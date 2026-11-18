@@ -99,7 +99,7 @@ export function ContactsTable({
                   <span className="text-muted-foreground">Sin responsable</span>
                 )}
               </TableCell>
-              <TableCell className="numeric hidden text-muted-foreground sm:table-cell">
+              <TableCell className="hidden text-muted-foreground sm:table-cell">
                 {formatDate(dateOf(contact))}
               </TableCell>
               {actions && <TableCell className="text-right">{actions(contact)}</TableCell>}

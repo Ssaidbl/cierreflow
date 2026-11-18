@@ -299,9 +299,7 @@ export function RecentActivityCard({
                   )}
                   <p className="text-xs text-muted-foreground">
                     {item.authorName ?? 'Alguien que ya no tiene cuenta'} ·{' '}
-                    <time dateTime={item.occurredAt} className="numeric">
-                      {formatDateTime(item.occurredAt)}
-                    </time>
+                    <time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time>
                   </p>
                 </li>
               )

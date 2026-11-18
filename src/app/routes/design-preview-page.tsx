@@ -384,9 +384,7 @@ export function DesignPreviewPage() {
                   </KeyValueRow>
                   <KeyValueRow label="Origen">Recomendación</KeyValueRow>
                   <KeyValueRow label="Responsable">Ana Demo</KeyValueRow>
-                  <KeyValueRow label="Agregado" valueClassName="numeric">
-                    12 nov 2026
-                  </KeyValueRow>
+                  <KeyValueRow label="Agregado">12 nov 2026</KeyValueRow>
                 </KeyValueList>
               </CardContent>
             </Card>

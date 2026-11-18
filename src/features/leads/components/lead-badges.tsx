@@ -19,9 +19,7 @@ export function StageBadge({ name, type }: { name: string; type: LeadStatus }) {
 export function FollowUpInfo({ lead, now = new Date() }: { lead: LeadState; now?: Date }) {
   if (!isActiveLead(lead)) {
     return lead.next_follow_up_at ? (
-      <span className="numeric text-muted-foreground">
-        {formatDateTime(lead.next_follow_up_at)}
-      </span>
+      <span className="text-muted-foreground">{formatDateTime(lead.next_follow_up_at)}</span>
     ) : (
       <span className="text-muted-foreground">—</span>
     )
@@ -37,9 +35,7 @@ export function FollowUpInfo({ lead, now = new Date() }: { lead: LeadState; now?
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <CalendarClockIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-      <time dateTime={lead.next_follow_up_at} className="numeric">
-        {formatDateTime(lead.next_follow_up_at)}
-      </time>
+      <time dateTime={lead.next_follow_up_at}>{formatDateTime(lead.next_follow_up_at)}</time>
       {overdue && (
         <Badge variant="destructive" title="Pendiente: la fecha de seguimiento ya pasó">
           Vencido

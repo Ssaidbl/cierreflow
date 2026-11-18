@@ -26,8 +26,8 @@ const SOURCES: Record<SceneName, string> = {
 }
 
 /**
- * Paisaje que llena su contenedor (object-fit: cover). En pantallas angostas se recorta alrededor del punto
- * focal de la escena (manifest.json), para que siempre se vea lo principal.
+ * Paisaje que llena su contenedor (object-fit: cover), recortado alrededor del punto focal de la escena
+ * (manifest.json: `focus`, y `focusLg` desde 1024 px), para que siempre se vea lo principal.
  */
 export function Landscape({
   scene,
@@ -39,7 +39,7 @@ export function Landscape({
   /** Solo para el paisaje que se ve al cargar la pantalla; los demás se cargan al acercarse. */
   eager?: boolean
 }) {
-  const { width, height, focus } = manifest[scene]
+  const { width, height, focus, focusLg } = manifest[scene]
   return (
     <img
       src={SOURCES[scene]}
@@ -50,8 +50,16 @@ export function Landscape({
       decoding="async"
       draggable={false}
       data-scene={scene}
-      className={cn('pixelated pointer-events-none size-full object-cover select-none', className)}
-      style={{ objectPosition: `${focus[0] ?? 50}% ${focus[1] ?? 50}%` }}
+      className={cn(
+        'pixelated pointer-events-none size-full object-cover object-(--scene-focus) select-none lg:object-(--scene-focus-lg)',
+        className,
+      )}
+      style={
+        {
+          '--scene-focus': `${focus[0] ?? 50}% ${focus[1] ?? 50}%`,
+          '--scene-focus-lg': `${focusLg[0] ?? 50}% ${focusLg[1] ?? 50}%`,
+        } as CSSProperties
+      }
     />
   )
 }

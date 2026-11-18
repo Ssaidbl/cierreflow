@@ -1,31 +1,39 @@
 {
   "login": {
     "grid": [
-      320,
-      180
+      290,
+      360
     ],
-    "scale": 6,
-    "width": 1920,
-    "height": 1080,
-    "bytes": 18744,
-    "colors": 31,
+    "scale": 4,
+    "width": 1160,
+    "height": 1440,
+    "bytes": 18290,
+    "colors": 32,
     "focus": [
-      40,
-      55
+      50,
+      100
+    ],
+    "focusLg": [
+      50,
+      0
     ],
     "transparent": false
   },
   "onboarding": {
     "grid": [
-      320,
-      180
+      480,
+      270
     ],
-    "scale": 6,
+    "scale": 4,
     "width": 1920,
     "height": 1080,
-    "bytes": 19658,
+    "bytes": 36520,
     "colors": 32,
     "focus": [
+      55,
+      60
+    ],
+    "focusLg": [
       55,
       60
     ],
@@ -39,9 +47,13 @@
     "scale": 4,
     "width": 1680,
     "height": 220,
-    "bytes": 9778,
+    "bytes": 10188,
     "colors": 32,
     "focus": [
+      50,
+      70
+    ],
+    "focusLg": [
       50,
       70
     ],
@@ -55,9 +67,13 @@
     "scale": 4,
     "width": 440,
     "height": 392,
-    "bytes": 4116,
-    "colors": 28,
+    "bytes": 4048,
+    "colors": 29,
     "focus": [
+      50,
+      50
+    ],
+    "focusLg": [
       50,
       50
     ],
@@ -71,9 +87,13 @@
     "scale": 4,
     "width": 280,
     "height": 400,
-    "bytes": 2288,
-    "colors": 27,
+    "bytes": 2280,
+    "colors": 28,
     "focus": [
+      50,
+      50
+    ],
+    "focusLg": [
       50,
       50
     ],
@@ -87,9 +107,13 @@
     "scale": 4,
     "width": 448,
     "height": 316,
-    "bytes": 3164,
-    "colors": 27,
+    "bytes": 3110,
+    "colors": 29,
     "focus": [
+      50,
+      50
+    ],
+    "focusLg": [
       50,
       50
     ],
@@ -103,9 +127,13 @@
     "scale": 4,
     "width": 640,
     "height": 640,
-    "bytes": 8250,
-    "colors": 27,
+    "bytes": 8022,
+    "colors": 24,
     "focus": [
+      50,
+      60
+    ],
+    "focusLg": [
       50,
       60
     ],
