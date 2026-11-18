@@ -54,6 +54,37 @@ test('un error de Supabase se muestra en español y sin códigos técnicos', asy
   await expect(page.getByText(/invalid_credentials|Invalid login/)).toHaveCount(0)
 })
 
+test('si Auth está mal configurado, el login lo dice claro y no "error inesperado"', async ({
+  page,
+}) => {
+  // La respuesta real de producción en la sesión 9B, con el proveedor de correo apagado.
+  await page.route('**/auth/v1/token?grant_type=password', (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      // Mismas cabeceras que GoTrue: sin `expose-headers`, el navegador no deja leer la versión de la API.
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-expose-headers': 'X-Total-Count, Link, X-Supabase-Api-Version',
+        'x-supabase-api-version': '2024-01-01',
+      },
+      body: JSON.stringify({
+        code: 'email_provider_disabled',
+        message: 'Email logins are disabled',
+      }),
+    }),
+  )
+  await page.goto('/login')
+  await page.getByLabel('Correo').fill('owner.a@example.com')
+  await page.getByLabel('Contraseña').fill('Contrasena123')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+
+  await expect(page.getByRole('alert').filter({ hasText: 'configuración' })).toContainText(
+    'El inicio de sesión no está disponible por un problema de configuración de CierreFlow.',
+  )
+  await expect(page.getByText(/error inesperado|email_provider_disabled|disabled/)).toHaveCount(0)
+})
+
 test('el aviso de privacidad se abre desde la portada y el login, marcado como borrador', async ({
   page,
 }) => {

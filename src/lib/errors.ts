@@ -1,8 +1,14 @@
-import { isAuthError } from '@supabase/supabase-js'
+import { isAuthError, type AuthError } from '@supabase/supabase-js'
 
 const GENERIC = 'Ocurrió un error inesperado. Intenta de nuevo.'
 const NETWORK = 'No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo.'
 const LINK_EXPIRED = 'El enlace ya venció o ya se usó. Pide uno nuevo.'
+// Fallas de configuración o del servicio de cuentas: no son culpa de la persona y reintentar no lo arregla
+// (p. ej. el proveedor de correo apagado en Supabase, sesión 9B). Se dicen así, no como "error inesperado".
+export const AUTH_CONFIG =
+  'El inicio de sesión no está disponible por un problema de configuración de CierreFlow. No es un error tuyo: avísanos y vuelve a intentarlo más tarde.'
+export const AUTH_UNAVAILABLE =
+  'El servicio de cuentas no está respondiendo. No es un error tuyo: intenta de nuevo en unos minutos.'
 
 // Códigos de Supabase Auth → mensajes para personas, sin jerga ni códigos técnicos.
 const AUTH_MESSAGES: Record<string, string> = {
@@ -29,6 +35,29 @@ const AUTH_MESSAGES: Record<string, string> = {
   refresh_token_not_found: 'Tu sesión terminó. Inicia sesión de nuevo.',
   reauthentication_needed: 'Por seguridad, vuelve a iniciar sesión e intenta de nuevo.',
   reauthentication_not_valid: 'El código no es correcto o ya venció. Revisa tu correo o pide otro.',
+  // Configuración de Supabase Auth (proveedor apagado, llave del proyecto inválida…).
+  email_provider_disabled: AUTH_CONFIG,
+  provider_disabled: AUTH_CONFIG,
+  phone_provider_disabled: AUTH_CONFIG,
+  no_authorization: AUTH_CONFIG,
+  unexpected_failure: AUTH_UNAVAILABLE,
+}
+
+/** Mensaje para un error de Auth: por código y, si no trae código, por el tipo de respuesta. */
+function authMessage(error: AuthError): string {
+  if (error.name === 'AuthRetryableFetchError') {
+    // 502/503/504: el servidor respondió que no está disponible; status 0: no hubo respuesta (red).
+    return typeof error.status === 'number' && error.status >= 500 ? AUTH_UNAVAILABLE : NETWORK
+  }
+  if (error.code && AUTH_MESSAGES[error.code]) return AUTH_MESSAGES[error.code] as string
+  // Respuesta que no es JSON (p. ej. una página HTML de otro servidor): la URL de Supabase está mal.
+  if (error.name === 'AuthUnknownError') return AUTH_CONFIG
+  if (!error.code && typeof error.status === 'number') {
+    // 401/403/404 sin código: la llave publicable o la URL del proyecto no son las correctas.
+    if ([401, 403, 404].includes(error.status)) return AUTH_CONFIG
+    if (error.status >= 500) return AUTH_UNAVAILABLE
+  }
+  return GENERIC
 }
 
 // Errores de Postgres/PostgREST.
@@ -61,10 +90,7 @@ export function errorCode(error: unknown): string | null {
 
 /** Convierte cualquier error de Supabase, red o JavaScript en un mensaje claro en español. */
 export function toUserMessage(error: unknown): string {
-  if (isAuthError(error)) {
-    if (error.name === 'AuthRetryableFetchError') return NETWORK
-    return (error.code && AUTH_MESSAGES[error.code]) || GENERIC
-  }
+  if (isAuthError(error)) return authMessage(error)
   if (hasCode(error)) {
     if (!error.code && typeof error.message === 'string' && /fetch|network/i.test(error.message)) {
       return NETWORK

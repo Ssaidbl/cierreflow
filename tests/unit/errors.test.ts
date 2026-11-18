@@ -2,10 +2,11 @@ import {
   AuthApiError,
   AuthPKCECodeVerifierMissingError,
   AuthRetryableFetchError,
+  AuthUnknownError,
 } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 
-import { errorCode, toUserMessage } from '@/lib/errors'
+import { AUTH_CONFIG, AUTH_UNAVAILABLE, errorCode, toUserMessage } from '@/lib/errors'
 
 describe('toUserMessage', () => {
   it('traduce errores de Auth por código', () => {
@@ -34,9 +35,32 @@ describe('toUserMessage', () => {
     )
   })
   it('un código de Auth desconocido da un mensaje genérico, sin el texto en inglés', () => {
-    expect(toUserMessage(new AuthApiError('Something weird', 500, 'unexpected_failure'))).toBe(
+    expect(toUserMessage(new AuthApiError('Something weird', 400, 'something_new'))).toBe(
       'Ocurrió un error inesperado. Intenta de nuevo.',
     )
+  })
+  it('una falla de configuración de Auth lo dice claro, no como "error inesperado"', () => {
+    // Sesión 9B: con el proveedor de correo apagado, el login respondía 422 email_provider_disabled.
+    for (const error of [
+      new AuthApiError('Email logins are disabled', 422, 'email_provider_disabled'),
+      new AuthApiError('Unsupported provider', 400, 'provider_disabled'),
+      new AuthApiError('Invalid API key', 401, undefined),
+      new AuthApiError('Not found', 404, undefined),
+      new AuthUnknownError('Unexpected token < in JSON', new SyntaxError('<html>')),
+    ]) {
+      expect(toUserMessage(error)).toBe(AUTH_CONFIG)
+    }
+    expect(AUTH_CONFIG).toMatch(/problema de configuración/)
+    expect(AUTH_CONFIG).not.toMatch(/inesperado/)
+  })
+  it('el servicio de cuentas caído no se confunde con la red de la persona', () => {
+    expect(toUserMessage(new AuthRetryableFetchError('Service Unavailable', 503))).toBe(
+      AUTH_UNAVAILABLE,
+    )
+    expect(toUserMessage(new AuthApiError('Something weird', 500, 'unexpected_failure'))).toBe(
+      AUTH_UNAVAILABLE,
+    )
+    expect(toUserMessage(new AuthApiError('Internal', 500, undefined))).toBe(AUTH_UNAVAILABLE)
   })
   it('usa el mensaje propio de nuestras funciones SQL (P0001 y 22023)', () => {
     const message = 'Ya eres propietario de 2 negocios, el máximo permitido.'
