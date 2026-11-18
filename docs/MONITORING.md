@@ -1,6 +1,6 @@
 # Propuesta de monitoreo gratuito
 
-> Estado (2026-11-18, decisiones del usuario): **Workers Logs activo** en el plan gratuito, sin datos personales (§2.3). **UptimeRobot Free configurado el 2026-11-18** (§3.6): 3 monitores y prueba de alerta con correo recibido. Falta confirmar que "Supabase Auth" pasa a Up después de cambiarlo a Keyword (estaba en Down por `405`, §3.6 paso 6). El endpoint propio para errores del navegador (§2.4) **sigue como propuesta**: es una ruta pública y el rate limiting del Worker no se aplica en la cuenta Free.
+> Estado (2026-11-18, decisiones del usuario): **Workers Logs activo** en el plan gratuito, sin datos personales (§2.3). **UptimeRobot Free configurado el 2026-11-18** (§3.6): 3 monitores Keyword, los 3 en Up, y prueba de alerta con correo recibido. El endpoint propio para errores del navegador (§2.4) **sigue como propuesta**: es una ruta pública y el rate limiting del Worker no se aplica en la cuenta Free.
 >
 > Documentación oficial consultada el **2026-11-18** (lista en §6). Los planes gratuitos cambian: se vuelven a revisar antes de activar. Lo que no pude confirmar en una fuente oficial está marcado como **"sin verificar"**.
 

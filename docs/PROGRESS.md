@@ -1072,7 +1072,8 @@ Lo configuró Codex en el navegador del usuario, con las instrucciones de esta s
 - **Monitores** (5 min, alerta a `cierreflow.contacto@gmail.com`; no hay página de estado):
   - "CierreFlow API": Keyword `"status":"ok"` en `/api/v1/health`. **Up**.
   - "CierreFlow app": Keyword `CierreFlow` en `/`. **Up**.
-  - "Supabase Auth": HTTP(s) a `/auth/v1/health?apikey=<publicable>`. **Down con `405 Method Not Allowed`**. No era una caída: el tipo HTTP(s) consulta con `HEAD` y Supabase responde `405` a `HEAD` y `200` a `GET` (comprobado con `curl`). Corrección enviada: cambiarlo a Keyword con la palabra `GoTrue`. **Pendiente de confirmar que quede en Up.**
+  - "Supabase Auth": HTTP(s) a `/auth/v1/health?apikey=<publicable>`. **Down con `405 Method Not Allowed`**. No era una caída: el tipo HTTP(s) consulta con `HEAD` y Supabase responde `405` a `HEAD` y `200` a `GET` (comprobado con `curl`). Corregido: el plan Free no deja cambiar el tipo de un monitor ni su método HTTP (Premium), así que se borró con autorización del usuario y se creó de nuevo como Keyword con la palabra `GoTrue` (misma URL, 5 min, mismo correo). **Up.**
 - En el plan Free, las cabeceras HTTP personalizadas son Premium: la llave publicable va en el parámetro `apikey` de la URL (es pública: ya va en el JavaScript de la app).
 - **Prueba de alerta:** el monitor temporal a `/api/v1/no-existe` se marcó Down el 2026-11-18 a las 17:32:07 (hora de la Ciudad de México) con `404 Not Found`. El usuario confirmó que llegó el correo "Monitor is DOWN" y el monitor temporal se borró. También se borró, con autorización del usuario, un monitor previo llamado `gmail.com` que ya existía en la cuenta.
 - `MONITORING.md` §3.6 corregido para que el monitor 3 sea Keyword desde el principio.
+- **Estado final** (reportado por el usuario con captura de UptimeRobot): exactamente 3 monitores ("CierreFlow API", "CierreFlow app" y "Supabase Auth"), los 3 en **Up**.
