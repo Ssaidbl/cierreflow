@@ -19,12 +19,15 @@ export type BusinessDetails = {
   city: string | null
   state: string | null
   business_phone: string | null
+  tax_id: string | null
+  address_line: string | null
+  postal_code: string | null
 }
 
 export async function getBusinessDetails(organizationId: string): Promise<BusinessDetails> {
   const { data, error } = await supabase
     .from('organizations')
-    .select('name, industry, city, state, business_phone')
+    .select('name, industry, city, state, business_phone, tax_id, address_line, postal_code')
     .eq('id', organizationId)
     .single()
   if (error) throw error

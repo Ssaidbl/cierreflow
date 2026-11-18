@@ -1,0 +1,364 @@
+import {
+  ArrowRightIcon,
+  CircleCheckIcon,
+  CircleIcon,
+  HistoryIcon,
+  KanbanIcon,
+  type LucideIcon,
+} from 'lucide-react'
+import { Link } from 'react-router'
+
+import { ErrorState } from '@/components/shared/error-state'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import type { RecentActivity, StageValue } from '@/features/dashboard/api'
+import {
+  activityTitle,
+  closeRateLabel,
+  shareOf,
+  type GettingStartedStep,
+} from '@/features/dashboard/rules'
+import { formatCurrency, formatDateTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
+
+const count = new Intl.NumberFormat('es-MX')
+
+/** Un número con su explicación y, si aplica, un enlace a la lista que lo forma. */
+export function MetricCard({
+  label,
+  value,
+  hint,
+  href,
+  icon: Icon,
+  testId,
+}: {
+  label: string
+  value: number
+  hint: string
+  href?: string
+  icon: LucideIcon
+  testId: string
+}) {
+  return (
+    <Card size="sm" data-testid={testId}>
+      <CardHeader>
+        <CardDescription className="flex items-center gap-2">
+          <Icon className="size-4" aria-hidden="true" />
+          {label}
+        </CardDescription>
+        <CardTitle>
+          <p className="text-3xl font-semibold tabular-nums" data-testid={`${testId}-value`}>
+            {count.format(value)}
+          </p>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm text-muted-foreground">
+        <p>{hint}</p>
+        {href && (
+          <Link
+            to={href}
+            className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline"
+          >
+            Ver
+            <span className="sr-only"> {label.toLowerCase()}</span>
+            <ArrowRightIcon className="size-3.5" aria-hidden="true" />
+          </Link>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Ventas registradas: solo oportunidades ganadas (una cotización no es venta). */
+export function SalesCard({ amount, salesCount }: { amount: number; salesCount: number }) {
+  return (
+    <Card data-testid="dashboard-sales">
+      <CardHeader>
+        <CardDescription>Ventas registradas</CardDescription>
+        <CardTitle>
+          <p className="text-3xl font-semibold tabular-nums" data-testid="dashboard-sales-amount">
+            {formatCurrency(amount)}
+          </p>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1 text-sm text-muted-foreground">
+        <p data-testid="dashboard-sales-count">
+          {salesCount === 1
+            ? '1 oportunidad ganada'
+            : `${count.format(salesCount)} oportunidades ganadas`}{' '}
+          en el periodo. Valores sin IVA.
+        </p>
+        <p>Solo cuentan las ganadas: una cotización enviada todavía no es una venta.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Ganadas contra perdidas en el periodo y la tasa de cierre (números, sin gráfica: son tres datos). */
+export function ClosingCard({
+  won,
+  lost,
+  rate,
+}: {
+  won: number
+  lost: number
+  rate: number | null
+}) {
+  return (
+    <Card data-testid="dashboard-closing">
+      <CardHeader>
+        <CardDescription>Tasa de cierre</CardDescription>
+        <CardTitle>
+          <p className="text-3xl font-semibold tabular-nums" data-testid="dashboard-close-rate">
+            {closeRateLabel(rate)}
+          </p>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <dl className="grid grid-cols-2 gap-3">
+          <div className="rounded-lg border p-3">
+            <dt className="text-muted-foreground">Ganadas</dt>
+            <dd className="text-xl font-semibold tabular-nums" data-testid="dashboard-won">
+              {count.format(won)}
+            </dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-muted-foreground">Perdidas</dt>
+            <dd className="text-xl font-semibold tabular-nums" data-testid="dashboard-lost">
+              {count.format(lost)}
+            </dd>
+          </div>
+        </dl>
+        <p className="text-muted-foreground">
+          {rate === null
+            ? 'Todavía no cierras oportunidades en este periodo.'
+            : 'De las oportunidades que cerraste en el periodo, cuántas ganaste.'}
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Dónde está el dinero del embudo activo: una barra por etapa, del mismo color, proporcional al valor más
+ * alto. Los números van escritos junto a cada barra (la barra no es la única forma de leer el dato).
+ */
+export function PipelineValueCard({
+  organizationId,
+  stages,
+  isPending,
+  error,
+  onRetry,
+}: {
+  organizationId: string
+  stages: StageValue[] | undefined
+  isPending: boolean
+  error: unknown
+  onRetry: () => void
+}) {
+  const values = (stages ?? []).map((stage) => stage.totalValue)
+  const total = values.reduce((sum, value) => sum + value, 0)
+  return (
+    <Card data-testid="dashboard-pipeline-value">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <KanbanIcon className="size-4" aria-hidden="true" />
+            Valor del embudo activo
+          </h2>
+        </CardTitle>
+        <CardDescription>
+          Lo que suman las oportunidades activas en cada etapa, hoy
+          {stages ? `: ${formatCurrency(total)} en total` : ''}.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {error ? (
+          <ErrorState error={error} onRetry={onRetry} />
+        ) : isPending || !stages ? (
+          <div className="space-y-3" aria-busy="true" aria-label="Cargando el valor del embudo">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-9 w-full" />
+            ))}
+          </div>
+        ) : (
+          <ol className="space-y-4">
+            {stages.map((stage) => (
+              <li key={stage.stageId} className="space-y-1.5" data-testid="dashboard-stage-value">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate font-medium">{stage.name}</span>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                    <span className="font-medium text-foreground">
+                      {formatCurrency(stage.totalValue)}
+                    </span>{' '}
+                    ·{' '}
+                    {stage.leadCount === 1
+                      ? '1 oportunidad'
+                      : `${count.format(stage.leadCount)} oportunidades`}
+                  </span>
+                </div>
+                <div className="h-2 w-full" aria-hidden="true">
+                  <div
+                    className={cn(
+                      'h-full rounded-full bg-primary',
+                      stage.totalValue === 0 && 'bg-transparent',
+                    )}
+                    style={{ width: `${shareOf(stage.totalValue, values) * 100}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+        <Button variant="link" className="mt-2 px-0" asChild>
+          <Link to={`/app/${organizationId}/oportunidades`}>Ir al tablero</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function RecentActivityCard({
+  organizationId,
+  items,
+  isPending,
+  error,
+  onRetry,
+}: {
+  organizationId: string
+  items: RecentActivity[] | undefined
+  isPending: boolean
+  error: unknown
+  onRetry: () => void
+}) {
+  return (
+    <Card data-testid="dashboard-activity">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <HistoryIcon className="size-4" aria-hidden="true" />
+            Actividad reciente
+          </h2>
+        </CardTitle>
+        <CardDescription>Lo último que registró tu equipo.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {error ? (
+          <ErrorState error={error} onRetry={onRetry} />
+        ) : isPending || !items ? (
+          <div className="space-y-3" aria-busy="true" aria-label="Cargando la actividad reciente">
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-10 w-full" />
+            ))}
+          </div>
+        ) : items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Todavía no hay actividad. Las notas, llamadas y cambios de etapa de tus contactos y
+            oportunidades aparecerán aquí.
+          </p>
+        ) : (
+          <ol className="divide-y">
+            {items.map((item) => {
+              const target = item.leadId
+                ? {
+                    href: `/app/${organizationId}/oportunidades/${item.leadId}`,
+                    label: item.leadTitle,
+                  }
+                : item.contactId
+                  ? {
+                      href: `/app/${organizationId}/contactos/${item.contactId}`,
+                      label: item.contactName,
+                    }
+                  : null
+              return (
+                <li
+                  key={item.id}
+                  className="space-y-0.5 py-2.5 first:pt-0 last:pb-0"
+                  data-testid="dashboard-activity-item"
+                >
+                  <p className="text-sm">
+                    <span className="font-medium">{activityTitle(item.type, item.metadata)}</span>
+                    {target?.label && (
+                      <>
+                        {' · '}
+                        <Link to={target.href} className="underline-offset-4 hover:underline">
+                          {target.label}
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                  {item.body && item.type !== 'stage_change' && (
+                    <p className="line-clamp-2 text-sm text-muted-foreground">{item.body}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {item.authorName ?? 'Alguien que ya no tiene cuenta'} ·{' '}
+                    <time dateTime={item.occurredAt}>{formatDateTime(item.occurredAt)}</time>
+                  </p>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Pasos para empezar. Se muestra hasta que el negocio registra su primera venta. */
+export function GettingStartedCard({
+  organizationId,
+  steps,
+  prominent,
+}: {
+  organizationId: string
+  steps: GettingStartedStep[]
+  prominent: boolean
+}) {
+  const actions: Record<string, { href: string; label: string }> = {
+    contact: { href: `/app/${organizationId}/contactos/nuevo`, label: 'Agregar cliente' },
+    lead: { href: `/app/${organizationId}/oportunidades/nueva`, label: 'Crear oportunidad' },
+    won: { href: `/app/${organizationId}/oportunidades`, label: 'Abrir el tablero' },
+  }
+  const next = steps.find((step) => !step.done)
+  return (
+    <Card data-testid="dashboard-getting-started" className={cn(prominent && 'border-primary/30')}>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-base font-semibold">
+            {prominent ? 'Empieza en 3 pasos' : 'Para terminar de empezar'}
+          </h2>
+        </CardTitle>
+        <CardDescription>
+          {prominent
+            ? 'Tu negocio todavía no tiene clientes ni oportunidades. En cuanto los registres, aquí verás tus ventas, tu embudo y lo que tienes pendiente.'
+            : 'Te falta poco para ver todo tu panel con datos.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <ol className="space-y-3">
+          {steps.map((step, index) => (
+            <li key={step.key} className="flex items-center gap-3 text-sm">
+              {step.done ? (
+                <CircleCheckIcon className="size-5 shrink-0 text-primary" aria-hidden="true" />
+              ) : (
+                <CircleIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span className={cn(step.done && 'text-muted-foreground line-through')}>
+                {index + 1}. {step.label}
+              </span>
+              <span className="sr-only">{step.done ? '(hecho)' : '(pendiente)'}</span>
+            </li>
+          ))}
+        </ol>
+        {next && (
+          <Button asChild>
+            <Link to={actions[next.key]?.href ?? `/app/${organizationId}`}>
+              {actions[next.key]?.label ?? 'Continuar'}
+            </Link>
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

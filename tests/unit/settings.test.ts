@@ -9,6 +9,8 @@ import {
 } from '@/features/settings/audit'
 import {
   businessSchema,
+  normalizeTaxId,
+  RFC_PATTERN,
   isDuplicateStageName,
   stageNameSchema,
   toBusinessUpdate,
@@ -154,6 +156,9 @@ describe('datos del negocio', () => {
       city: ' Puebla ',
       state: 'Puebla',
       phone: '222 123 4567',
+      taxId: '',
+      addressLine: '',
+      postalCode: '',
     })
     expect(toBusinessUpdate(values)).toEqual({
       name: 'Taller Demo',
@@ -161,6 +166,9 @@ describe('datos del negocio', () => {
       city: 'Puebla',
       state: 'Puebla',
       business_phone: '+522221234567',
+      tax_id: null,
+      address_line: null,
+      postal_code: null,
     })
   })
 
@@ -171,6 +179,9 @@ describe('datos del negocio', () => {
       city: '',
       state: '',
       phone: '123',
+      taxId: '',
+      addressLine: '',
+      postalCode: '',
     })
     expect(result.success).toBe(false)
     expect(result.error?.issues.map((issue) => issue.path[0]).sort()).toEqual(['name', 'phone'])
@@ -184,6 +195,9 @@ describe('datos del negocio', () => {
         city: '',
         state: 'CDMX',
         phone: '',
+        taxId: '',
+        addressLine: '',
+        postalCode: '',
       }).success,
     ).toBe(true)
   })
@@ -206,5 +220,52 @@ describe('nombres de etapas', () => {
     expect(stageNameSchema.safeParse('   ').success).toBe(false)
     expect(stageNameSchema.safeParse('x'.repeat(61)).success).toBe(false)
     expect(stageNameSchema.parse('  Visita  ')).toBe('Visita')
+  })
+})
+
+describe('RFC y dirección (mismas reglas que los checks de la base)', () => {
+  const base = { name: 'Taller', industry: '', city: '', state: '', phone: '' }
+
+  it('normaliza el RFC: sin espacios ni guiones y en mayúsculas', () => {
+    expect(normalizeTaxId(' abc-010203 xy9 ')).toBe('ABC010203XY9')
+    const values = businessSchema.parse({
+      ...base,
+      taxId: 'ñabc 010203 xy9',
+      addressLine: ' Av. Reforma 100 ',
+      postalCode: '06000',
+    })
+    expect(toBusinessUpdate(values)).toMatchObject({
+      tax_id: 'ÑABC010203XY9',
+      address_line: 'Av. Reforma 100',
+      postal_code: '06000',
+    })
+  })
+
+  it('acepta persona moral (3 letras) y física (4); rechaza lo demás', () => {
+    expect(RFC_PATTERN.test('ABC010203XY9')).toBe(true)
+    expect(RFC_PATTERN.test('ABCD010203XY9')).toBe(true)
+    expect(RFC_PATTERN.test('AB010203XY9')).toBe(false)
+    expect(RFC_PATTERN.test('ABC0102XY9')).toBe(false)
+    expect(RFC_PATTERN.test('ABC010203XY')).toBe(false)
+    const result = businessSchema.safeParse({
+      ...base,
+      taxId: 'XYZ',
+      addressLine: 'x'.repeat(301),
+      postalCode: '0600',
+    })
+    expect(result.error?.issues.map((issue) => issue.path[0]).sort()).toEqual([
+      'addressLine',
+      'postalCode',
+      'taxId',
+    ])
+  })
+
+  it('son opcionales: vacíos se guardan como null', () => {
+    const values = businessSchema.parse({ ...base, taxId: '', addressLine: '', postalCode: '' })
+    expect(toBusinessUpdate(values)).toMatchObject({
+      tax_id: null,
+      address_line: null,
+      postal_code: null,
+    })
   })
 })

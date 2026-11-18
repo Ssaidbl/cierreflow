@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/shared/error-state'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useRefreshDashboardOnWrites } from '@/features/dashboard/hooks'
 import {
   LAST_ORGANIZATION_KEY,
   useMyOrganizations,
@@ -41,6 +42,7 @@ export function OrganizationLayout() {
   const { orgId } = useParams()
   const organizations = useMyOrganizations()
   const organization = organizations.data?.find((item) => item.id === orgId)
+  useRefreshDashboardOnWrites(orgId ?? '')
 
   useEffect(() => {
     if (organization) writeLocal(LAST_ORGANIZATION_KEY, organization.id)

@@ -2,6 +2,14 @@ import { z } from 'zod'
 
 import { normalizePhone } from '@/lib/phone'
 
+/** Igual que el check de public.organizations.tax_id (persona moral: 3 letras; física: 4). */
+export const RFC_PATTERN = /^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/
+
+/** "abc-010203 xy9" → "ABC010203XY9". */
+export function normalizeTaxId(value: string): string {
+  return value.replace(/[\s-]/g, '').toUpperCase()
+}
+
 // Datos del negocio (Owner y Admin). Mismos límites que los checks de public.organizations. El sector y el
 // estado se eligen de una lista, pero se aceptan valores anteriores que no estén en ella (≤ 100 caracteres).
 export const businessSchema = z.object({
@@ -19,6 +27,24 @@ export const businessSchema = z.object({
     .refine((value) => value === '' || normalizePhone(value) !== null, {
       error: 'Escribe un teléfono válido, por ejemplo 55 1234 5678.',
     }),
+  // RFC: mismo patrón que el check organizations.tax_id. Se aceptan espacios y guiones al escribir.
+  taxId: z
+    .string()
+    .transform(normalizeTaxId)
+    .refine((value) => value === '' || RFC_PATTERN.test(value), {
+      error:
+        'Escribe un RFC válido: 3 letras (empresa) o 4 (persona física), 6 números de la fecha y 3 caracteres de homoclave. Por ejemplo, ABC010203XY9.',
+    }),
+  addressLine: z
+    .string()
+    .trim()
+    .max(300, { error: 'La dirección puede tener hasta 300 caracteres.' }),
+  postalCode: z
+    .string()
+    .trim()
+    .refine((value) => value === '' || /^[0-9]{5}$/.test(value), {
+      error: 'El código postal tiene 5 números.',
+    }),
 })
 
 export type BusinessValues = z.infer<typeof businessSchema>
@@ -29,6 +55,9 @@ export type BusinessUpdate = {
   city: string | null
   state: string | null
   business_phone: string | null
+  tax_id: string | null
+  address_line: string | null
+  postal_code: string | null
 }
 
 export function toBusinessUpdate(values: BusinessValues): BusinessUpdate {
@@ -38,6 +67,9 @@ export function toBusinessUpdate(values: BusinessValues): BusinessUpdate {
     city: values.city || null,
     state: values.state || null,
     business_phone: values.phone ? normalizePhone(values.phone) : null,
+    tax_id: values.taxId || null,
+    address_line: values.addressLine || null,
+    postal_code: values.postalCode || null,
   }
 }
 

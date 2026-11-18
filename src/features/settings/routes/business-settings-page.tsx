@@ -101,6 +101,9 @@ function BusinessForm({
       city: details.city ?? '',
       state: details.state ?? '',
       phone: details.business_phone ? formatPhone(details.business_phone) : '',
+      taxId: details.tax_id ?? '',
+      addressLine: details.address_line ?? '',
+      postalCode: details.postal_code ?? '',
     },
     mode: 'onTouched',
   })
@@ -169,6 +172,31 @@ function BusinessForm({
           placeholder="55 1234 5678"
           description="Si es de otro país, agrega la lada, por ejemplo +1 415 555 0100."
         />
+        <TextField
+          control={form.control}
+          name="taxId"
+          label="RFC (opcional)"
+          autoComplete="off"
+          placeholder="ABC010203XY9"
+          className="uppercase"
+          description="El del negocio, sin espacios ni guiones (los quitamos si los escribes)."
+        />
+        <TextField
+          control={form.control}
+          name="addressLine"
+          label="Dirección (opcional)"
+          autoComplete="street-address"
+          placeholder="Calle, número y colonia"
+        />
+        <TextField
+          control={form.control}
+          name="postalCode"
+          label="Código postal (opcional)"
+          autoComplete="postal-code"
+          inputMode="numeric"
+          maxLength={5}
+          className="w-32"
+        />
         <SubmitButton
           isLoading={mutation.isPending}
           loadingText="Guardando…"
@@ -197,7 +225,8 @@ export function BusinessSettingsPage() {
           <h2 className="text-base font-semibold">Datos del negocio</h2>
         </CardTitle>
         <CardDescription>
-          Así aparece tu negocio para tu equipo. Solo el nombre es obligatorio.
+          Así aparece tu negocio para tu equipo. Solo el nombre es obligatorio; el RFC y la
+          dirección sirven para tus cotizaciones y facturas.
         </CardDescription>
       </CardHeader>
       <CardContent>
