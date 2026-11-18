@@ -1030,3 +1030,14 @@ Respaldos: workflow activo (domingos 10:23 UTC), secret `SUPABASE_DB_URL` presen
 - `pnpm build` 0; `pnpm check:secrets` sin secretos (137 archivos);
 - `pnpm test:e2e` 84/84, "Seed intacta";
 - `supabase db advisors --level warn --fail-on warn` "No issues found"; `pnpm audit --prod` "No known vulnerabilities found". `pnpm audit` (incluye desarrollo) reporta 1 moderada que ya existía: `minimatch` dentro del CLI de `shadcn` (GHSA-g3hv-75wg-m249), solo en desarrollo.
+
+**Incidente menor (corregido):** en `log.test.ts` usé como ejemplo la llave `sb_secret_…` que muestra `supabase status` en local y la subí en `eb75cd9`. Lo detecté al revisar el diff ya publicado. Es la llave por defecto que trae escrita el binario de la CLI de Supabase (`@supabase/cli-linux-x64` 3.2.0, comprobado con `grep` en el binario), igual en cualquier instalación local y válida solo contra `127.0.0.1`; no es de producción, que no tiene ninguna llave secreta en el Worker. Se cambió por una inventada (`b45ed13`); sin `push --force`, sigue en el historial de `eb75cd9`. `git grep` ya no encuentra llaves en el árbol.
+
+**GitHub Actions** (run 44416305899 sobre `b45ed13`): ✅ `success` en 4 min 46 s; Vitest 345/345, pgTAP 951/951, Playwright 84/84, "Seed intacta". La corrida de `eec8de2` se canceló sola por la del commit siguiente (concurrencia).
+
+**Producción (autorizado si todo pasaba):** sin migraciones nuevas ni cambios de Auth. Build con el piloto; `check:secrets` sin secretos; 0 referencias a local; `dist/cierreflow/wrangler.json` con `observability` sin `invocation_logs` y con `redact_query_string`; `wrangler deploy` (versión `245c7fca`). `pnpm check:prod-auth` 4 de 4. `/api/v1/health` 200. axe contra producción (portada, login, registro, recuperar, privacidad, invitación): 0 violaciones. No se pudo leer la configuración del Worker en la API de Cloudflare (no se permitió leer el token de wrangler): falta confirmarla en el panel.
+
+**Pendiente**
+- Usuario: crear UptimeRobot Free (`MONITORING.md` §3.6), hacer la prueba de alerta y confirmar en Cloudflare → `cierreflow` → Settings → Observability que los registros están activos y los invocation logs apagados.
+- `minimatch` (moderada, solo desarrollo, vía `shadcn`): actualizar cuando `shadcn` publique una versión con `minimatch` ≥ 11.0.1.
+- Reescritura de RLS (requisito en `ROADMAP.md`), fase 4 (después del piloto) y "Lanzamiento abierto".
