@@ -238,12 +238,49 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 4. Turnstile bloquea un registro sin token por la API.
 5. Suite completa en verde, también contra el build sin `VITE_PILOT_MODE`.
 
+## Fase 4 — Integraciones comerciales (prompt original §14; fuera del MVP)
+
+Solo documentada. Diseño, requisitos, permisos, webhooks, costos y riesgos de cada proveedor: `INTEGRATIONS.md`. Cada paso requiere autorización del usuario (crear cuentas, posibles cargos).
+
+**Ya preparado en el MVP:**
+- Contrato `PaymentProvider` y la regla `confirmsActivation` (`worker/integrations/payments.ts`, con pruebas), sin implementación.
+- Ningún plan se activa desde el navegador (pgTAP `950`).
+- Catálogo de planes con límites configurables (`plans`) y el uso real en "Plan y uso".
+- Integraciones como "Próximamente" en Configuración, sin botones ni estados falsos.
+
+**Backlog, en orden:**
+1. **Decisiones del usuario:** proveedor de pagos (Stripe o Mercado Pago), precios con o sin IVA, facturación (CFDI), política de cancelación, si `webhook_events` puede tener `organization_id` nulo (choca con la regla de `CLAUDE.md`) y quién conecta WhatsApp (propuesta: solo el owner).
+2. **Webhooks en el Worker:** `POST /api/v1/webhooks/<proveedor>`, cuerpo crudo, firma en tiempo constante, tolerancia de la marca de tiempo, tabla `webhook_events` con `unique (provider, event_id)` (pgTAP primero) y procesamiento idempotente. Antes: rate limiting real del Worker (fase "Lanzamiento abierto", paso 7).
+3. **Proveedor de pagos:** implementación de `PaymentProvider` (`worker/integrations/stripe.ts` o `mercadopago.ts`), checkout alojado, "Cambiar plan" para el owner, activación solo con `confirmsActivation`, cancelación y avisos de pago fallido. Pruebas con eventos firmados de prueba.
+4. **Suscripciones:** renovaciones, `past_due`, periodo de gracia y qué pasa con los límites al bajar de plan.
+5. **WhatsApp Cloud API oficial:** Embedded Signup por negocio, credenciales cifradas por organización, consentimiento (opt-in/opt-out), plantillas, ventana de 24 h, verificación `X-Hub-Signature-256`, deduplicación por id de mensaje, apagado por negocio y global.
+6. **Control de consumo:** `usage_events` por mensaje y por llamada a proveedores, topes por plan y por negocio, alertas antes de cobrar de más.
+
+**Criterios de aceptación (cuando se haga):** pagar en modo de prueba activa el plan solo después del webhook verificado y la consulta al proveedor; un webhook sin firma o repetido no cambia nada; un owner de otro negocio no puede activar ni cancelar el plan ajeno; WhatsApp se puede apagar por negocio y no manda nada sin consentimiento registrado.
+
+## Fase 5 — Automatización avanzada (prompt original §14; fuera del MVP)
+
+Solo documentada. Depende de la fase 4 para los canales de salida.
+
+**Ya preparado en el MVP:** el tipo `FollowUpChannel` con un solo canal real (`in_app`, `src/features/follow-ups/`), las vistas de seguimientos pendientes y tareas vencidas, y `usage_events` para medir.
+
+**Backlog:**
+1. **Seguimientos automatizados:** reglas como "si una oportunidad lleva N días sin seguimiento, crear una tarea" o "recordar el seguimiento el día que vence", ejecutadas con `pg_cron` o un Cron Trigger del Worker. Primero solo dentro de la app; después por correo o WhatsApp (plantillas aprobadas, con consentimiento).
+2. **Motor de reglas:** condiciones y acciones configurables por negocio (tabla de reglas con RLS por organización, pruebas pgTAP), con registro de cada ejecución y límite por plan.
+3. **Clasificación con IA:** sugerencias que el usuario revisa (prioridad de una oportunidad, resumen del historial, borrador de mensaje), nunca acciones automáticas sobre clientes. Proveedor y modelo se deciden después (`INTEGRATIONS.md` §4), sin mandar datos personales innecesarios y con tope de gasto.
+4. **Reportes avanzados:** embudo por periodo, tiempo por etapa, motivos de pérdida, desempeño por responsable y exportación (CSV), calculados en SQL como el Inicio.
+
+**Criterios de aceptación (cuando se haga):** cada automatización se puede apagar por negocio; ninguna escribe en otro negocio (pruebas de acceso cruzado); el consumo de IA y mensajes queda en `usage_events` y respeta los topes.
+
 ## Pendientes previos a producción (fuera de las sesiones 1 a 9)
 
 Registrados por decisión del usuario el 2026-11-17. Ninguno bloquea el MVP local, pero **todos** deben resolverse antes de lanzar con clientes reales.
 
-- **LFPDPPP — entregable aparte:** ~~aviso de privacidad~~ borrador publicado en `/privacidad` (sesión 9B, pendiente de revisión legal); ~~proceso ARCO~~ en `OPERACION-PILOTO.md` §7; ~~purga de la bitácora a 12 meses~~ hecha (pg_cron, sesión 9B). Falta la purga física programada de lo borrado lógicamente (la papelera).
+- **LFPDPPP — entregable aparte:** ~~aviso de privacidad~~ borrador publicado en `/privacidad` (sesión 9B, pendiente de revisión legal); ~~proceso ARCO~~ en `OPERACION-PILOTO.md` §7; ~~purga de la bitácora a 12 meses~~ hecha (pg_cron, sesión 9B). ~~Falta la purga física programada de lo borrado lógicamente (la papelera)~~: hecha en la auditoría de cumplimiento (2026-11-18): papelera a 30 días y `usage_events` a 12 meses con `pg_cron`.
 - ~~**Repositorio remoto**~~ ✅ Creado el 2026-11-17 con autorización del usuario: https://github.com/Ssaidbl/cierreflow (privado). Sigue sin hacerse push sin que el usuario lo pida.
 - **CAPTCHA en registro e inicio de sesión:** sin CAPTCHA en el MVP; se decide antes de producción.
 - **Supabase Pro:** se presupuesta cuando haya clientes reales (la pausa a los 7 días y la falta de backups del plan Free no son aceptables en producción).
 - **Planes de pago:** precios, IVA y cobro se definen cuando haya cobro. En el MVP solo existe el plan `free`.
+- **Monitoreo gratuito de errores y caídas:** propuesta en `MONITORING.md` (UptimeRobot Free para caídas; Workers Logs y un endpoint propio para errores). Requiere que el usuario autorice crear la cuenta de UptimeRobot y activar `observability` en el Worker.
+- **Rendimiento con 10,000 filas por negocio (criterio 2 de la sesión 9, no cumplido):** medido el 2026-11-18 con `scripts/sql/measure-main-lists-10k.sql` (10,000 contactos, oportunidades y tareas en un negocio; caché caliente, como member): contactos 55 ms, búsqueda 66 ms, lista de oportunidades 154 ms, tablero 52 ms, tareas vencidas 77 ms, Inicio 174 ms (meta: < 50 ms). Las consultas usan índices, pero las políticas evalúan `private.is_org_member()` fila por fila, y la de `tasks` (vía `task_list`) recorre `contacts` y `leads` completos para saber si lo ligado está en la papelera. No afecta al plan gratuito actual (máximo 500 contactos y 200 oportunidades activas por negocio), pero **hay que resolverlo antes de un plan con más volumen**: reescribir las políticas con el patrón de Supabase `organization_id in (select private.user_org_ids())` (se evalúa una vez por consulta) y limitar las subconsultas de `tasks` al negocio, con todo pgTAP como red de seguridad y la medición como criterio.
+- **Accesibilidad automática (axe):** el criterio 1 de la sesión 9 (0 violaciones "serious"/"critical" con axe) no se ha cumplido porque `@axe-core/playwright` tiene licencia MPL-2.0 y `CLAUDE.md` pide autorización para dependencias con licencia restrictiva. Hoy se prueban el teclado y el contraste (E2E), no un escaneo axe.

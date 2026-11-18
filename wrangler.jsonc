@@ -11,7 +11,7 @@
     "run_worker_first": ["/api/*"],
     "binding": "ASSETS",
   },
-  // Rate limiting de /api/v1/* (sesión 8; ver docs/ARCHITECTURE.md §7 y docs/SECURITY.md §5). Aproximado y por
+  // Rate limiting de todo /api/* (sesión 8; desde la sesión 9 en la raíz, S9-2; ver docs/ARCHITECTURE.md §7 y docs/SECURITY.md §5). Aproximado y por
   // ubicación de Cloudflare: frena abusos, no es un contador exacto. namespace_id es un número elegido por
   // nosotros, único en la cuenta; no crea ningún recurso. period solo admite 10 o 60 segundos.
   "ratelimits": [

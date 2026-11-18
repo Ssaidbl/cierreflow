@@ -44,10 +44,12 @@ Todas llevan `set search_path = ''`, nombres totalmente calificados (`public.x`,
 | `private.revoke_invitations_of_deleted_account` (trigger `before delete` en `profiles`) | Lo mismo al borrar una cuenta: la FK `on delete set null` pondría `invited_by = null` antes de que el trigger anterior encontrara las invitaciones. Corre antes de las cascadas. |
 | `private.ensure_owner_remains` | Trigger por sentencia que comprueba, al terminar un `update` o `delete` en `organization_members`, que la organización sigue teniendo su owner. Tiene que leer la organización y sus miembros aunque quien ejecuta ya no sea miembro (p. ej. el owner que intenta salirse): con `invoker`, la RLS le ocultaría la organización y el owner podría irse. Solo lanza un error; no devuelve datos. |
 | `private.audit_row_change` en el `delete` en cascada | Igual que el resto de la bitácora; además omite el registro cuando la organización ya no existe (borrado en cascada desde `organizations`), para no romper la FK de `audit_logs`. |
-| `public.create_organization` | Inserta en `organization_members` y `organization_subscriptions`, donde el usuario no tiene permiso de inserción. Garantiza que el creador quede como owner, que no sea owner de más de 2 organizaciones (decisión del usuario, 2026-11-17) y que todo se cree en una sola transacción. |
+| `public.create_organization` | Inserta en `organization_members` y `organization_subscriptions`, donde el usuario no tiene permiso de inserción. Garantiza que el creador quede como owner, que no sea owner de más de 2 organizaciones (decisión del usuario, 2026-11-17) y que todo se cree en una sola transacción. Desde 2026-11-18 recibe `p_request_id` (envíos repetidos): solo busca entre los negocios con `created_by = auth.uid()`, así que el `request_id` de otra cuenta nunca devuelve un negocio ajeno (pgTAP `940` 2.7). |
 | `public.accept_invitation` | Inserta la membresía tras validar token, expiración, revocación y correo confirmado. |
 | `public.get_invitation` | Necesita leer `organization_invitations` y `organizations` para alguien que todavía no es miembro (incluido `anon`). Con un token válido devuelve solo el nombre del negocio, el rol y la vigencia; con uno inválido no devuelve nada. Aprobado el 2026-11-17. |
 | `public.change_member_role`, `public.transfer_ownership` | Cambian `role`, columna sin privilegio de `UPDATE` para nadie. Desde la sesión 7, `transfer_ownership` ya no inserta en `audit_logs` a mano: lo registra el trigger (una sola fila `ownership_transfer`). Validan internamente que quien llama sea owner de **esa** organización. `change_member_role` nunca asigna ni quita el rol `owner`: eso solo lo hace `transfer_ownership`, que intercambia los dos roles en una sola sentencia. Desde la sesión 9, `transfer_ownership` también respeta el máximo de 2 negocios como propietario del destino (hallazgo S9-1, §8), con el mismo bloqueo por usuario que `create_organization`. |
+
+Las purgas programadas (`private.purge_audit_logs`, `private.purge_trash`, `private.purge_usage_events`) son `invoker`: las ejecuta `pg_cron` como `postgres`, dueño de las tablas, y nadie más tiene `EXECUTE` (`930`, `960`).
 
 Las funciones `invoker` (`create_invitation`, `add_pipeline_stage`, `reorder_pipeline_stages` —sesión 7—, `restrict_stage_delete_with_leads` y los demás triggers) respetan la RLS del usuario y no necesitan justificación. `add_pipeline_stage` y `reorder_pipeline_stages` verifican además, antes de tocar nada, que quien llama sea Owner/Admin del negocio del embudo, y responden `42501` "No tienes permiso para editar este embudo." igual para un embudo ajeno que para uno inventado.
 
@@ -97,9 +99,9 @@ Notación:
 | select | OA | Owner, Admin |
 | insert | with check `OA and invited_by = uid and (role = 'member' or O)` (vía RPC invoker `create_invitation`, que genera el token). `INSERT` solo en las columnas `organization_id`, `email`, `role` y `token_hash`: la vigencia y el estado no se pueden fijar a mano. | Owner invita como admin o member; **Admin solo como member** (decisión del usuario, 2026-11-17) |
 | update | using y with check OA; solo la columna `revoked_at`. Un trigger impide deshacer una revocación o revocar una invitación ya aceptada. | Owner, Admin |
+| delete | OA | Owner, Admin |
 
 Además, cuando quien creó una invitación sale o es removido del negocio, o se borra su cuenta, sus invitaciones pendientes en ese negocio se revocan solas (triggers de §3). Cambiar de rol no las revoca.
-| delete | OA | Owner, Admin |
 
 ### `organization_settings`
 | Op. | Regla | Quién |
@@ -186,9 +188,13 @@ Si alguien sale del negocio, sus asignaciones se borran en cascada (las tareas s
 
 "Cambiar el plan" (solo Owner) no existe en el MVP: la interfaz muestra "Próximamente". Cuando exista, irá por el Worker, que verificará que quien llama es owner antes de usar la llave secreta.
 
+**Ningún plan se activa desde el navegador** (auditoría de cumplimiento, 2026-11-18): `950_plan_activation` comprueba que `organization_subscriptions` y `plans` no tienen privilegios de `INSERT`/`UPDATE`/`DELETE` para `anon` ni `authenticated`, que el owner y el admin reciben `42501` al intentar cambiar el plan, el estado, el periodo o la referencia de pago, y que de todo lo que la API puede ejecutar solo `create_organization` escribe la suscripción (siempre con el plan `free`). El contrato de cobro (`worker/integrations/payments.ts`, sin implementación) exige un webhook con firma válida **y** una consulta directa al proveedor que coincidan con lo que el servidor espera cobrar (`confirmsActivation`); la URL de regreso del checkout nunca activa nada. Diseño completo: `INTEGRATIONS.md` §2.
+
 ## 5. Worker (`/api/v1/...`)
 
-- **Autenticación:** el frontend envía `Authorization: Bearer <JWT de Supabase>`. El Worker lo verifica con `supabase.auth.getClaims(jwt)`:
+> **Estado (2026-11-18):** el Worker solo expone `GET /api/v1/health` y **todavía no tiene** middleware de autenticación, cliente de Supabase ni CORS explícito. Lo que sigue en "Autenticación", "Autorización" y "CORS" es el diseño obligatorio para la primera ruta que lo necesite (`API.md` §6), no algo que ya exista.
+
+- **Autenticación (diseño):** el frontend enviará `Authorization: Bearer <JWT de Supabase>`. El Worker lo verificará con `supabase.auth.getClaims(jwt)`:
   - con llaves asimétricas, valida localmente contra el JWKS (`/auth/v1/.well-known/jwks.json`);
   - con llaves simétricas, consulta al servidor de Auth.
 
@@ -198,7 +204,7 @@ Si alguien sale del negocio, sus asignaciones se borran en cascada (las tareas s
 - **Cabeceras:**
   - En las respuestas de la API, el middleware `secureHeaders` de Hono.
   - En los estáticos, un archivo `public/_headers` con CSP, `X-Content-Type-Options`, `Referrer-Policy` y `frame-ancestors 'none'`.
-- **CORS:** mismo origen. La API solo acepta el dominio propio; no se habilita `*`.
+- **CORS:** mismo origen. Hoy no hay middleware de CORS: las respuestas no llevan `Access-Control-Allow-Origin` y `OPTIONS` responde 404, así que un navegador en otro sitio no puede leerlas. Cuando haga falta, se habilita solo el dominio propio, nunca `*`.
 - **Rate limiting (sesión 8; sesión 9: todo `/api/*`, hallazgo S9-2):** binding de Rate Limiting de Cloudflare en todo `/api/*` (cabeceras de seguridad incluidas): 60 peticiones por minuto por IP, `429` con `Retry-After` y mensaje en español; si el binding falla, deja pasar. Es aproximado (por ubicación). **No cubre** el tráfico directo del navegador a Supabase, que usa los límites de Supabase. Detalle, opciones evaluadas y fuentes: `ARCHITECTURE.md` §5.3. Prueba: `tests/integration/worker/rate-limit.test.ts` (workerd). **En producción (cuenta Free, sesión 9A) el binding no aplica el límite:** más de 250 peticiones desde la misma IP y la misma ubicación, todas `200` y sin errores (`DEPLOYMENT.md` §4). Hoy el Worker solo expone `/api/v1/health`; antes de agregar rutas reales hay que cambiarlo a Durable Objects o a una regla del WAF (decisión en la 9B).
 
 ## 6. Pruebas de acceso cruzado (pgTAP, `supabase/tests/`)
@@ -282,8 +288,16 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 
 **Sesión 8:** `140_dashboard` (47 aserciones): cada número del panel contra datos conocidos (clientes, activas, pendientes, tareas vencidas, ventas, ganadas/perdidas, tasa de cierre, valor por etapa, actividad), los bordes de fecha en hora de CDMX (31-oct 23:59:59 es octubre, 1-nov 00:00 es noviembre; los 90 días empiezan el 20-ago 00:00), que una cotización y una ganada en la papelera no son venta, que B no obtiene nada de A (`42501`, también con un negocio inventado), outsider y anon, que las funciones son `invoker` y que respetan la RLS por rol; además, RFC, dirección y código postal (checks de `organizations`). **Mutación:** con 90 días en vez de 89 y contando la papelera fallan 2.2, 2.3 y 6.3.
 
+**Auditoría de cumplimiento (2026-11-18):**
+- `940_idempotent_creates` (38): `request_id` en negocios, contactos, oportunidades y tareas; repetir devuelve el mismo registro (también con el máximo de 2 negocios); el `request_id` de otra cuenta u otro negocio no entrega nada ajeno (`42501` o `23505`, nunca el registro); nadie lo cambia; no entra a la bitácora. **Mutación:** sin `contacts_request_id_key` fallan 4.1 y 4.2.
+- `950_plan_activation` (15): ver §4, `organization_subscriptions`. **Mutación:** con una política y privilegio de `UPDATE (plan_id)` fallan 1.2, 2.1 y 2.8–2.10.
+- `960_trash_and_usage_purge` (34): papelera a 30 días (bordes de 29, 30 y 31 días, de cualquier negocio, con oportunidades, notas, tareas y responsables), `usage_events` a 12 meses, la bitácora registra el borrado sin datos personales, nadie las ejecuta por la API y nadie borra físicamente por la API. **Mutación:** con 29 días y 11 meses fallan 2.1, 2.3, 2.13, 3.1, 3.3 y 4.5.
+- `970_business_timezone` (14): los periodos del Inicio en la zona del negocio (una venta del 1-nov 06:30 UTC es de noviembre en CDMX y de octubre en Tijuana); un member y el owner de otro negocio no cambian la zona; zona inexistente `22023`; días de seguimiento hasta 365.
+
 **Fuera de pgTAP**
-- Prueba de integración del Worker: un JWT inválido, expirado o con otra firma devuelve 401.
+- Pendiente para cuando exista la primera ruta autenticada del Worker: prueba de integración de que un JWT inválido, expirado o con otra firma devuelve 401 (hoy no hay rutas autenticadas).
+- Contrato de cobro: `tests/integration/worker/payments.test.ts` (un plan solo se activa si el webhook y la consulta al proveedor coinciden con lo esperado).
+- Envíos repetidos: `tests/integration/db/idempotent-creates.test.ts` (la misma petición en paralelo o repetida crea un solo registro) y `tests/e2e/double-submit.spec.ts` (doble clic, envíos simultáneos del formulario y la petición duplicada en la red, en los cinco formularios de creación).
 - Prueba de build: `pnpm check:secrets` (sesión 3) revisa `dist/client` buscando llaves secretas reales, JWT y los valores de `.dev.vars`. Se comprobó que detecta una llave plantada a propósito (código 1).
 - E2E (Playwright): un usuario de la Org A que abre `/app/<orgB>/contacts` ve "No tienes acceso" y no ve ningún dato.
 

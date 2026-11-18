@@ -2,7 +2,7 @@ import type { MiddlewareHandler } from 'hono'
 
 import type { AppEnv } from '../types'
 
-// Rate limiting de /api/v1/* con el binding de Cloudflare (docs/ARCHITECTURE.md §7, docs/SECURITY.md §5).
+// Rate limiting de todo /api/* (sesión 9, S9-2) con el binding de Cloudflare (docs/ARCHITECTURE.md §7, docs/SECURITY.md §5).
 //
 // Qué protege: las rutas del Worker (hoy /api/v1/health; mañana webhooks e integraciones) contra ráfagas desde
 // una misma IP: 60 peticiones por minuto. Qué NO protege: el tráfico directo del navegador a Supabase (Auth y

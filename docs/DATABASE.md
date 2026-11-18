@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`.
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio.
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -28,8 +28,8 @@ Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITE
 
 | Esquema | Expuesto por la API | Contenido |
 | --- | --- | --- |
-| `public` | Sí | Tablas de negocio y RPC públicas (`create_organization`, `accept_invitation`, `change_member_role`, `transfer_ownership`, `reorder_pipeline_stages`). |
-| `private` | **No** | Funciones auxiliares de RLS y triggers. `authenticated` tiene `USAGE` en el esquema y `EXECUTE` solo en las funciones que usan las políticas. |
+| `public` | Sí | Tablas de negocio, vistas `security_invoker` y las 16 RPC públicas (lista completa en §4.2 y en `API.md` §4). |
+| `private` | **No** | Funciones auxiliares de RLS, triggers y las purgas programadas con `pg_cron` (§4.4). `authenticated` tiene `USAGE` en el esquema y `EXECUTE` solo en las funciones que usan las políticas. |
 
 ## 3. Tablas
 
@@ -399,6 +399,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Lo escriben triggers `security definer` (los usuarios no pueden insertar directamente). Ver `docs/SECURITY.md`.
 - Índice `(organization_id, event_type, occurred_at)`.
 - Los **límites del plan** se validan contra conteos reales (p. ej. `count(*)` de contactos no borrados), no contra estos eventos: así no pueden desincronizarse. `usage_events` sirve para el historial y la gráfica de uso.
+- Retención: **12 meses** (`private.purge_usage_events()`, §4.4; auditoría de cumplimiento 2026-11-18).
 
 ### 3.16 `audit_logs` (bitácora, solo inserción)
 
@@ -424,7 +425,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Pantalla "Bitácora" (Owner y Admin, sesión 7): equipo, invitaciones, embudo, datos del negocio y plan. Los registros de contactos y oportunidades siguen guardándose, pero no se muestran en esa pantalla.
 - Datos personales (sesión 9, S9-3): la bitácora guarda quién (`actor_id`, `actor_label`), cuándo (`created_at`) y qué campos cambiaron, nunca los valores personales. Las tablas sin datos personales (equipo: ids y rol; embudo; configuración; plan) conservan `[old, new]` para que la pantalla diga "de Miembro a Administrador" o "Renombró la etapa A a B". `actor_label` y `subject_label` (nombre y correo de un miembro, correo invitado) se conservan por la decisión de la sesión 7; en contactos y oportunidades `subject_label` siempre es null.
 - Índice `(organization_id, created_at desc)`.
-- Retención: se conservan **12 meses** y después se purgan (decisión del usuario, 2026-11-17), para cuidar los 500 MB del plan gratuito. El mecanismo de la purga programada se define antes de producción (sesión 9).
+- Retención: se conservan **12 meses** y después se purgan (decisión del usuario, 2026-11-17), para cuidar los 500 MB del plan gratuito. Mecanismo: `private.purge_audit_logs()` con `pg_cron`, a diario (sesión 9B, §4.4).
 
 ## 4. Funciones
 
@@ -442,20 +443,23 @@ Son `security definer` para leer `organization_members` sin volver a disparar su
 
 | RPC | Seguridad | Qué hace |
 | --- | --- | --- |
-| `create_organization(name text)` → uuid | definer | Crea en una transacción: organización, membresía `owner`, `organization_settings`, suscripción `free` y embudo por defecto con 6 etapas. Requiere `auth.uid()`. Falla si el usuario ya es owner de **2 organizaciones** (decisión del usuario, 2026-11-17; ser miembro de otras no cuenta). |
-| `create_invitation(org_id, email, role)` → text | **invoker** | Genera un token aleatorio, guarda su hash y devuelve el token una sola vez (para armar el enlace). La RLS de `organization_invitations` decide si el usuario puede invitar. |
-| `get_invitation(token text)` | definer | Con un token válido devuelve el nombre de la organización, el rol y el estado. Sirve para la pantalla "Te invitaron a…". |
+| `create_organization(name text, request_id uuid)` → uuid | definer | Crea en una transacción: organización, membresía `owner`, `organization_settings`, suscripción `free` y embudo por defecto con 6 etapas. Requiere `auth.uid()`. Falla si el usuario ya es owner de **2 organizaciones** (decisión del usuario, 2026-11-17; ser miembro de otras no cuenta). Con el mismo `request_id`, devuelve el negocio que esa cuenta ya creó (envíos repetidos, §4.5). |
+| `create_invitation(org_id, email, role)` → text | **invoker** | Genera un token aleatorio, guarda su hash y devuelve el token una sola vez (para armar el enlace). Verifica el rol de quien invita (`42501`), que no haya otra invitación vigente para ese correo (`P0001`) y el límite del plan; además la RLS de `organization_invitations` lo vuelve a comprobar. |
+| `get_invitation(token text)` | definer | Con el token de una invitación vigente devuelve `organization_name`, `role` y `expires_at`; con cualquier otro token, 0 filas. Sirve para la pantalla "Te invitaron a…". |
 | `accept_invitation(token text)` → uuid | definer | Valida la invitación y crea la membresía. |
-| `change_member_role(org_id, user_id, new_role)` | definer | Solo owner. `new_role in ('admin','member')`. Protege al último owner. |
+| `change_member_role(org_id, user_id, new_role)` | definer | Solo owner. `new_role in ('admin','member')`. No toca al owner ("Para cambiar al propietario, transfiere la propiedad."). |
 | `transfer_ownership(org_id, new_owner_id)` | definer | Solo owner. El destino debe ser miembro y no ser ya owner de 2 negocios (sesión 9, S9-1); pasa a `owner` y el owner actual pasa a `admin`. |
 | `reorder_pipeline_stages(pipeline_id, stage_ids uuid[])` | **invoker** | **Implementada en la sesión 7.** Recibe todas las etapas abiertas en el orden nuevo y las numera 0..n−1; Ganado y Perdido quedan en n y n+1. Rechaza una lista incompleta, con repetidas o con Ganado/Perdido (`22023`). Solo Owner/Admin del negocio del embudo (`42501` con el mismo mensaje para un embudo ajeno o inventado). Bloquea el embudo (`for update`) mientras edita. |
 | `add_pipeline_stage(pipeline_id, name)` → uuid | **invoker** | Sesión 7. Agrega una etapa abierta al final de las abiertas (antes de Ganado y Perdido) y vuelve a numerar sin huecos, en una transacción. Nombre de 1 a 60 caracteres (`22023`) y sin repetir dentro del embudo, sin importar mayúsculas (`P0001`). Mismos permisos y bloqueo que la anterior. |
-| `dashboard_summary(org_id, period, now)` | **invoker** | Sesión 8. Una fila: inicio y fin del periodo, clientes, oportunidades registradas, activas, pendientes, tareas vencidas, ventas registradas (suma y número), perdidas, tasa de cierre (`round(won / (won + lost), 4)`, null sin cierres) y si ya hubo alguna venta. Definiciones de CLAUDE.md; nada en la papelera cuenta. `period`: `this_month`, `last_month`, `last_90_days` (hoy y los 89 días anteriores), cortados en `America/Mexico_City`, inicio incluido y fin excluido; otro valor → `22023`. `now` solo existe para probar bordes. Sin membresía → `42501`. |
+| `dashboard_summary(org_id, period, now)` | **invoker** | Sesión 8. Una fila: inicio y fin del periodo, clientes, oportunidades registradas, activas, pendientes, tareas vencidas, ventas registradas (suma y número), perdidas, tasa de cierre (`round(won / (won + lost), 4)`, null sin cierres) y si ya hubo alguna venta. Definiciones de CLAUDE.md; nada en la papelera cuenta. `period`: `this_month`, `last_month`, `last_90_days` (hoy y los 89 días anteriores), cortados en la zona horaria del negocio (`organization_settings.timezone`, por defecto `America/Mexico_City`; migración `20261118220000`), inicio incluido y fin excluido; otro valor → `22023`. `now` solo existe para probar bordes. Sin membresía → `42501`. |
 | `dashboard_pipeline_value(org_id)` | **invoker** | Sesión 8. Etapas abiertas del embudo por defecto, en orden, con el número y la suma del valor de sus oportunidades activas. |
 | `search_contacts(org_id, search)` → setof `contacts` | **invoker** | Sesión 9 (S9-4). Contactos del negocio cuyo `search_text` contiene el término (texto literal con `strpos`, en minúsculas y sin acentos; `%`, `_` y `*` no son comodines). Sin término, todos los visibles. La RLS de quien llama decide (un member no ve la papelera). La interfaz la llama por POST y encadena filtros sin datos personales (origen, responsable, papelera, orden, página). |
 | `search_leads(org_id, search)` → setof `lead_list` | **invoker** | Sesión 9 (S9-4). Igual sobre `lead_list` (servicio y datos del contacto). |
 | `find_contact_duplicates(org_id, email, phone, display_name, exclude_id)` | **invoker** | Sesión 9 (S9-4). Contactos activos con el mismo correo (minúsculas), teléfono (E.164) o nombre (sin importar mayúsculas), hasta 3 por razón, cada uno una vez con la primera razón (correo, teléfono, nombre). `exclude_id`: el contacto que se edita. |
 | `dashboard_recent_activity(org_id, limit)` | **invoker** | Sesión 8. Las últimas actividades visibles (1 a 50), con autor, contacto u oportunidad y el texto recortado a 200 caracteres. |
+
+| `create_task(org_id, title, description, due_at, priority, contact_id, lead_id, assignee_ids, request_id)` → uuid | **invoker** | Sesión 6. La tarea y sus responsables en una transacción. Con el mismo `request_id`, devuelve la tarea que quien llama ya creó en ese negocio (también si llegan en paralelo). |
+| `update_task(task_id, title, description, due_at, priority, assignee_ids)` | **invoker** | Sesión 6. Cambia la tarea y deja como responsables exactamente `assignee_ids`. |
 
 Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 
@@ -482,6 +486,20 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `revoke_invitations_of_departed_member` | `organization_members` (`after delete`) | definer (ver `SECURITY.md` §3) |
 | `revoke_invitations_of_deleted_account` | `profiles` (`before delete`) | definer (ver `SECURITY.md` §3) |
 | `set_task_completion` | `tasks` | invoker |
+
+### 4.4 Purgas programadas (`pg_cron`, esquema `private`)
+
+`security invoker`, sin `EXECUTE` para `anon` ni `authenticated`; `pg_cron` las ejecuta como `postgres` (dueño de las tablas). Cada una acepta `p_now` para probarla con una fecha fija.
+
+| Función | Cuándo (UTC) | Qué hace | Prueba |
+| --- | --- | --- | --- |
+| `purge_audit_logs()` | Diario 09:17 | Borra la bitácora con más de 12 meses. | `930` |
+| `purge_trash()` → jsonb | Diario 09:27 | Borra definitivamente los contactos que llevan **más de 30 días** en la papelera, con **todas** sus oportunidades (las abiertas no pueden existir; las cerradas no pueden quedarse sin contacto), y las oportunidades con más de 30 días en la papelera. Notas, tareas y responsables se van por las FK `on delete cascade`. Devuelve `{"contacts": n, "leads": n}`. La bitácora registra cada borrado (`delete`, sin actor, sin valores personales). La interfaz lo avisa al eliminar y en las dos papeleras ("Se borra a partir del …"). | `960` |
+| `purge_usage_events()` → integer | Diario 09:37 | Borra los eventos de uso con más de 12 meses. | `960` |
+
+### 4.5 Envíos repetidos (`request_id`)
+
+`organizations`, `contacts`, `leads` y `tasks` tienen `request_id uuid` (migración `20261118200000`): el UUID que la SPA genera una vez por formulario de creación. Índices únicos: `(created_by, request_id)` en negocios y `(organization_id, request_id)` en los demás (NULL no choca). Sin privilegio de `UPDATE` para nadie y fuera de la bitácora. Detalle de cómo lo usa cada creación: `API.md` §4.4.
 
 ## 5. Diagrama ER
 
