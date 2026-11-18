@@ -1,0 +1,202 @@
+import {
+  ArrowLeftIcon,
+  ArchiveRestoreIcon,
+  BuildingIcon,
+  MailIcon,
+  PencilIcon,
+  PhoneIcon,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+
+import { ErrorState } from '@/components/shared/error-state'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
+import { CONTACT_SOURCES } from '@/features/contacts/catalogs'
+import { ActivityTimeline } from '@/features/contacts/components/activity-timeline'
+import { ContactNotFound } from '@/features/contacts/components/contact-not-found'
+import { DeleteContactDialog } from '@/features/contacts/components/delete-contact-dialog'
+import { useCanManageContacts, useContact, useTeamMembers } from '@/features/contacts/hooks'
+import { useDeleteContact, useRestoreContact } from '@/features/contacts/mutations'
+import { memberLabel } from '@/features/contacts/team'
+import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { formatDate, formatDateTime } from '@/lib/format'
+import { formatPhone } from '@/lib/phone'
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm break-words">{children}</dd>
+    </div>
+  )
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="mx-auto max-w-5xl space-y-6" aria-busy="true" aria-label="Cargando contacto">
+      <Skeleton className="h-6 w-28" />
+      <Skeleton className="h-9 w-72" />
+      <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
+        <Skeleton className="h-80 w-full" />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    </div>
+  )
+}
+
+export function ContactDetailPage() {
+  const { organization } = useCurrentOrganization()
+  const { contactId = '' } = useParams()
+  const navigate = useNavigate()
+  const canManage = useCanManageContacts()
+  const contact = useContact(organization.id, contactId)
+  const team = useTeamMembers(organization.id)
+  const listPath = `/app/${organization.id}/contactos`
+  const remove = useDeleteContact(() => void navigate(listPath, { replace: true }))
+  const restore = useRestoreContact()
+
+  if (contact.isPending) return <DetailSkeleton />
+  if (contact.isError) {
+    return <ErrorState error={contact.error} onRetry={() => void contact.refetch()} />
+  }
+  if (!contact.data) return <ContactNotFound organizationId={organization.id} />
+
+  const data = contact.data
+  const inTrash = data.deleted_at !== null
+  const owner = memberLabel(team.data, data.owner_id)
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <title>{`${data.display_name} · ${organization.name} · CierreFlow`}</title>
+      <Button variant="ghost" size="sm" asChild className="-ml-2">
+        <Link to={inTrash ? `${listPath}/papelera` : listPath}>
+          <ArrowLeftIcon aria-hidden="true" />
+          {inTrash ? 'Papelera' : 'Contactos'}
+        </Link>
+      </Button>
+
+      {inTrash && (
+        <Alert>
+          <ArchiveRestoreIcon aria-hidden="true" />
+          <AlertTitle>Este contacto está en la papelera</AlertTitle>
+          <AlertDescription>
+            <p>
+              Se eliminó el {formatDateTime(data.deleted_at ?? data.updated_at)}
+              {memberLabel(team.data, data.deleted_by) &&
+                ` (${memberLabel(team.data, data.deleted_by)})`}
+              . Tu equipo no lo ve hasta que lo restaures.
+            </p>
+            <Button
+              size="sm"
+              className="mt-2"
+              disabled={restore.isPending}
+              onClick={() => restore.mutate(data)}
+            >
+              Restaurar
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight break-words">{data.display_name}</h1>
+          {(data.job_title || data.company_name) && (
+            <p className="text-muted-foreground">
+              {[data.job_title, data.company_name].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>
+        {!inTrash && (
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" asChild>
+              <Link to={`${listPath}/${data.id}/editar`}>
+                <PencilIcon aria-hidden="true" />
+                Editar
+              </Link>
+            </Button>
+            {canManage && (
+              <DeleteContactDialog
+                name={data.display_name}
+                disabled={remove.isPending}
+                onConfirm={() => remove.mutate(data)}
+              />
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              <h2>Datos del contacto</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-4">
+              <Detail label="Correo">
+                {data.email ? (
+                  <a
+                    href={`mailto:${data.email}`}
+                    className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                  >
+                    <MailIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                    {data.email}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">Sin correo</span>
+                )}
+              </Detail>
+              <Detail label="Teléfono">
+                {data.phone ? (
+                  <a
+                    href={`tel:${data.phone}`}
+                    className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                  >
+                    <PhoneIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                    {formatPhone(data.phone)}
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground">Sin teléfono</span>
+                )}
+              </Detail>
+              {data.company_name && (
+                <Detail label="Empresa">
+                  <span className="inline-flex items-center gap-1.5">
+                    <BuildingIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                    {data.company_name}
+                  </span>
+                </Detail>
+              )}
+              <Detail label="¿Cómo llegó?">
+                {data.source ? (
+                  CONTACT_SOURCES[data.source]
+                ) : (
+                  <span className="text-muted-foreground">Sin especificar</span>
+                )}
+              </Detail>
+              <Detail label="Responsable">
+                {owner ?? <span className="text-muted-foreground">Sin responsable</span>}
+              </Detail>
+              <Detail label="Agregado">
+                {formatDate(data.created_at)}
+                {memberLabel(team.data, data.created_by) &&
+                  ` por ${memberLabel(team.data, data.created_by)}`}
+              </Detail>
+              {data.notes && (
+                <Detail label="Notas generales">
+                  <span className="whitespace-pre-wrap">{data.notes}</span>
+                </Detail>
+              )}
+            </dl>
+          </CardContent>
+        </Card>
+        <ActivityTimeline contact={data} team={team.data} />
+      </div>
+    </div>
+  )
+}

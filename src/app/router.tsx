@@ -69,6 +69,41 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: 'contactos',
+                lazy: async () => ({
+                  Component: (await import('@/features/contacts/routes/contacts-page'))
+                    .ContactsPage,
+                }),
+              },
+              {
+                path: 'contactos/nuevo',
+                lazy: async () => ({
+                  Component: (await import('@/features/contacts/routes/contact-new-page'))
+                    .ContactNewPage,
+                }),
+              },
+              {
+                path: 'contactos/papelera',
+                lazy: async () => ({
+                  Component: (await import('@/features/contacts/routes/contacts-trash-page'))
+                    .ContactsTrashPage,
+                }),
+              },
+              {
+                path: 'contactos/:contactId',
+                lazy: async () => ({
+                  Component: (await import('@/features/contacts/routes/contact-detail-page'))
+                    .ContactDetailPage,
+                }),
+              },
+              {
+                path: 'contactos/:contactId/editar',
+                lazy: async () => ({
+                  Component: (await import('@/features/contacts/routes/contact-edit-page'))
+                    .ContactEditPage,
+                }),
+              },
+              {
                 path: 'perfil',
                 lazy: async () => ({
                   Component: (await import('@/features/profile/routes/profile-page')).ProfilePage,

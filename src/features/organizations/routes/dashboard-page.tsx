@@ -1,4 +1,5 @@
 import { BriefcaseIcon, ContactIcon, ListTodoIcon } from 'lucide-react'
+import { Link } from 'react-router'
 
 import { Badge } from '@/components/ui/badge'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -58,8 +59,14 @@ export function DashboardPage() {
       </section>
       <p className="text-sm text-muted-foreground">
         Tu negocio ya tiene un embudo de ventas listo con las etapas Nuevo, Contactado, Cotización
-        enviada, Negociación, Ganado y Perdido. Muy pronto podrás registrar contactos y
-        oportunidades desde aquí.
+        enviada, Negociación, Ganado y Perdido. Empieza por{' '}
+        <Link
+          to={`/app/${organization.id}/contactos`}
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          registrar tus contactos
+        </Link>
+        ; las oportunidades llegan muy pronto.
       </p>
     </div>
   )

@@ -20,3 +20,8 @@ export function normalizePhone(input: string, defaultCountry: CountryCode = 'MX'
   }
   return null
 }
+
+/** Teléfono E.164 en formato legible (p. ej. "+52 55 1234 5678"). Si no se puede, lo devuelve igual. */
+export function formatPhone(e164: string): string {
+  return parsePhoneNumberFromString(e164)?.formatInternational() ?? e164
+}
