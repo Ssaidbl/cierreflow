@@ -47,7 +47,7 @@ Todas llevan `set search_path = ''`, nombres totalmente calificados (`public.x`,
 | `public.create_organization` | Inserta en `organization_members` y `organization_subscriptions`, donde el usuario no tiene permiso de inserción. Garantiza que el creador quede como owner, que no sea owner de más de 2 organizaciones (decisión del usuario, 2026-11-17) y que todo se cree en una sola transacción. |
 | `public.accept_invitation` | Inserta la membresía tras validar token, expiración, revocación y correo confirmado. |
 | `public.get_invitation` | Necesita leer `organization_invitations` y `organizations` para alguien que todavía no es miembro (incluido `anon`). Con un token válido devuelve solo el nombre del negocio, el rol y la vigencia; con uno inválido no devuelve nada. Aprobado el 2026-11-17. |
-| `public.change_member_role`, `public.transfer_ownership` | Cambian `role`, columna sin privilegio de `UPDATE` para nadie. Desde la sesión 7, `transfer_ownership` ya no inserta en `audit_logs` a mano: lo registra el trigger (una sola fila `ownership_transfer`). Validan internamente que quien llama sea owner de **esa** organización. `change_member_role` nunca asigna ni quita el rol `owner`: eso solo lo hace `transfer_ownership`, que intercambia los dos roles en una sola sentencia. |
+| `public.change_member_role`, `public.transfer_ownership` | Cambian `role`, columna sin privilegio de `UPDATE` para nadie. Desde la sesión 7, `transfer_ownership` ya no inserta en `audit_logs` a mano: lo registra el trigger (una sola fila `ownership_transfer`). Validan internamente que quien llama sea owner de **esa** organización. `change_member_role` nunca asigna ni quita el rol `owner`: eso solo lo hace `transfer_ownership`, que intercambia los dos roles en una sola sentencia. Desde la sesión 9, `transfer_ownership` también respeta el máximo de 2 negocios como propietario del destino (hallazgo S9-1, §8), con el mismo bloqueo por usuario que `create_organization`. |
 
 Las funciones `invoker` (`create_invitation`, `add_pipeline_stage`, `reorder_pipeline_stages` —sesión 7—, `restrict_stage_delete_with_leads` y los demás triggers) respetan la RLS del usuario y no necesitan justificación. `add_pipeline_stage` y `reorder_pipeline_stages` verifican además, antes de tocar nada, que quien llama sea Owner/Admin del negocio del embudo, y responden `42501` "No tienes permiso para editar este embudo." igual para un embudo ajeno que para uno inventado.
 
@@ -199,7 +199,7 @@ Si alguien sale del negocio, sus asignaciones se borran en cascada (las tareas s
   - En las respuestas de la API, el middleware `secureHeaders` de Hono.
   - En los estáticos, un archivo `public/_headers` con CSP, `X-Content-Type-Options`, `Referrer-Policy` y `frame-ancestors 'none'`.
 - **CORS:** mismo origen. La API solo acepta el dominio propio; no se habilita `*`.
-- **Rate limiting (sesión 8):** binding de Rate Limiting de Cloudflare en todo `/api/v1/*`: 60 peticiones por minuto por IP, `429` con `Retry-After` y mensaje en español; si el binding falla, deja pasar. Es aproximado (por ubicación). **No cubre** el tráfico directo del navegador a Supabase, que usa los límites de Supabase. Detalle, opciones evaluadas y fuentes: `ARCHITECTURE.md` §5.3. Prueba: `tests/integration/worker/rate-limit.test.ts` (workerd).
+- **Rate limiting (sesión 8; sesión 9: todo `/api/*`, hallazgo S9-2):** binding de Rate Limiting de Cloudflare en todo `/api/*` (cabeceras de seguridad incluidas): 60 peticiones por minuto por IP, `429` con `Retry-After` y mensaje en español; si el binding falla, deja pasar. Es aproximado (por ubicación). **No cubre** el tráfico directo del navegador a Supabase, que usa los límites de Supabase. Detalle, opciones evaluadas y fuentes: `ARCHITECTURE.md` §5.3. Prueba: `tests/integration/worker/rate-limit.test.ts` (workerd).
 
 ## 6. Pruebas de acceso cruzado (pgTAP, `supabase/tests/`)
 
@@ -317,3 +317,25 @@ Las pruebas cambian de rol con `set local role` y `request.jwt.claims`.
 | Crecimiento de `audit_logs` y `usage_events` (500 MB gratis) | Diff solo de las columnas cambiadas, sin `notes`; purga a 12 meses. |
 | Rate limiting aproximado en el Worker | Aceptable para el MVP; si hace falta un límite estricto, Durable Objects. |
 | Exportación CSV con inyección de fórmulas | Cuando exista la exportación, escapar los valores que empiezan con `=`, `+`, `-`, `@`. |
+
+## 8. Revisión de seguridad independiente (sesión 9, 2026-11-17)
+
+Alcance: las 15 migraciones (RLS, privilegios por columna, funciones `definer` e `invoker`, triggers), las funciones del Inicio, invitaciones por enlace, editor del embudo, bitácora, sesión, redirecciones, cabeceras y CSP, el Worker (rate limiting) y el uso de llaves. Cada hallazgo tiene una prueba que lo demostró antes de corregirlo (o que lo sigue demostrando, si espera una decisión).
+
+| Id | Gravedad | Hallazgo | Estado | Prueba |
+| --- | --- | --- | --- | --- |
+| S9-1 | Media | **Límite del plan:** `transfer_ownership` no revisaba que el destino ya fuera owner de 2 negocios. Con transferencias, una cuenta llegaba a ser owner de 3 o más (comprobado: owner_b quedó con 3). | ✅ Corregido (`20261118000000_security_review_s9.sql`) | pgTAP `910` 1.1–1.7 |
+| S9-2 | Baja | **Worker:** las cabeceras de seguridad y el rate limiting estaban en el `basePath` `/api/v1`, pero `run_worker_first` manda todo `/api/*` al Worker: `/api/x` o `/api/v2/x` respondían sin `nosniff`/`X-Frame-Options` y sin contar en el límite (61 peticiones seguidas: 404, nunca 429). | ✅ Corregido (`worker/index.ts`) | `tests/integration/worker/security-review.test.ts` |
+| S9-3 | Baja (privacidad) | **Bitácora:** cada alta o edición de un contacto copia nombre, correo, teléfono, empresa y puesto (y el valor anterior) a `audit_logs.changes`. La interfaz no muestra contactos en la bitácora, Owner y Admin pueden leerlos por la API y quedan aunque el contacto se borre (la purga a 12 meses no existe todavía). Afecta los derechos ARCO (una cancelación tendría que limpiar también la bitácora). | ⏳ Decisión del usuario | pgTAP `910` 2.1 (TODO) |
+| S9-4 | Baja (privacidad) | **Logs de la API:** la búsqueda de duplicados (`findDuplicates`) manda el correo y el teléfono en la URL (`GET …&email_normalized=eq.…`); el gateway registra la URL completa (comprobado en Kong local; en Supabase Cloud, los "API logs" del proyecto). La búsqueda de contactos y oportunidades también manda el término en la URL. | ⏳ Decisión del usuario | `tests/integration/db/security-review.test.ts` (`it.fails`) |
+
+**Revisado y sin hallazgo (con prueba en esta sesión):**
+- owner.b contra la Org A por la API real (PostgREST, RPC, GraphQL): las 3 funciones del Inicio responden `42501` con el mismo mensaje que para un negocio inventado; 16 tablas y vistas (incluidas `audit_logs`, `usage_events`, `contact_timeline`, `task_list`) devuelven 0 filas; su bitácora completa (REST y GraphQL) no trae nada de A; inserts, updates, borrado lógico, deletes y 7 RPC fallan o afectan 0 filas, y una huella de los datos de A no cambia.
+- Límite de usuarios: 8 invitaciones simultáneas a un negocio con 2 lugares libres crean exactamente 2.
+- Las políticas de autor de `activities` no repiten "contacto visible": se apoyan en que un `UPDATE`/`DELETE` con `WHERE` aplica también la política `SELECT`. Sin `WHERE` un member autor sí editaría o borraría su nota de un contacto en la papelera (comprobado con `set role`), pero la API lo rechaza siempre (`pg-safeupdate` cargado para `authenticator`; prueba de integración). Si algún día se agrega una RPC `invoker` con un `UPDATE`/`DELETE` sin `WHERE` sobre `activities`, hay que repetir ahí la visibilidad.
+- Ya cubierto por pruebas anteriores y revisado otra vez: escalada de rol (columnas `role` sin `UPDATE`, RPC solo del owner), invitaciones (un solo uso, otro correo, correo sin confirmar, vencida, revocada, admin no invita admins), oráculos de triggers `BEFORE`, `token_hash` ilegible, funciones de `private` no expuestas, redirecciones con `?next=`, CSP y cabeceras, sesión, llaves (ninguna llave secreta en Git ni en `dist/client`).
+
+**Por decisión de diseño (no son hallazgos):** un Admin cancela o borra cualquier invitación, también las de Admin creadas por el Owner; cambiar de rol no revoca las invitaciones que alguien creó; el límite de contactos cuenta solo los activos (la papelera no ocupa lugar hasta que exista la purga).
+
+**Riesgos para antes del despliegue:** no hay `Strict-Transport-Security` en `public/_headers` (en `*.workers.dev` el TLD `.dev` ya obliga HTTPS; con dominio propio hay que activarlo en Cloudflare o en `_headers`); el rate limiting deja pasar si el binding falla (decisión de la sesión 8).
+

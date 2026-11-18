@@ -126,7 +126,7 @@ Opciones gratuitas evaluadas el 2026-11-17:
 | Reglas de rate limiting del WAF | Requieren una zona (dominio propio) en Cloudflare; no aplican a `*.workers.dev` | Por ubicación | Se revisa en la sesión 9, cuando haya dominio. No se verificó cuántas reglas da el plan Free. |
 | Contador en memoria del Worker | $0 | Ninguna: cada isolate tiene su propia memoria y se reinicia | Descartada. |
 
-**Implementado:** binding `API_RATE_LIMITER`, 60 peticiones por minuto por IP (`cf-connecting-ip`), en todo `/api/v1/*` (también las rutas inexistentes, para que no se esquive con URLs al azar). Al pasarlo responde `429` con `Retry-After: 60` y un mensaje en español. Si el binding falla, la petición sigue (se registra el error): preferimos que la API responda. `worker/middleware/rate-limit.ts`; prueba `tests/integration/worker/rate-limit.test.ts`.
+**Implementado:** binding `API_RATE_LIMITER`, 60 peticiones por minuto por IP (`cf-connecting-ip`), en todo `/api/*` (también las rutas inexistentes, para que no se esquive con URLs al azar). **Sesión 9 (revisión de seguridad):** el middleware estaba en el `basePath` `/api/v1`, pero `run_worker_first` manda todo `/api/*` al Worker, así que `/api/x` o `/api/v2/x` respondían sin cabeceras de seguridad y sin contar en el límite; ahora las cabeceras y el límite se aplican en la raíz de la app de Hono y las rutas de la versión 1 se montan con `app.route('/api/v1', …)` (prueba `tests/integration/worker/security-review.test.ts`). Al pasarlo responde `429` con `Retry-After: 60` y un mensaje en español. Si el binding falla, la petición sigue (se registra el error): preferimos que la API responda. `worker/middleware/rate-limit.ts`; prueba `tests/integration/worker/rate-limit.test.ts`.
 
 **Qué protege y qué no:**
 - Protege las rutas del Worker (hoy solo `/api/v1/health`; después webhooks, integraciones y tareas administrativas) contra ráfagas desde una IP.
@@ -183,6 +183,7 @@ Opciones gratuitas evaluadas el 2026-11-17:
   **Comprobado en la sesión 1 (2026-11-17):** `pnpm db:status` lista como detenidos realtime, storage, imgproxy, edge runtime, analytics, vector y pooler; corren 7 contenedores (db, auth, rest, kong, studio, pg_meta, inbucket/Mailpit). Uso de RAM de WSL con todo arriba: ~1.9 GiB de 7.6 GiB. En `[auth]` se ajustaron `site_url = http://localhost:5173` y los redirects de `pnpm dev` (5173) y `pnpm preview` (4173).
 
   Para volver a activar un servicio cuando una sesión lo necesite (p. ej. Storage para logos o avatares), se cambia la clave en `config.toml` y se anota aquí. Si algún día falta memoria, la opción es subir el límite de WSL en `%UserProfile%\.wslconfig` (`[wsl2] memory=10GB`), en Windows.
+- **Playwright con máximo 2 workers — pedido del usuario (sesión 9):** con toda la suite en paralelo, Docker Desktop se apagó dos veces en la laptop de 16 GB (WSL con ~8 GB, más Supabase local, `workerd` y los navegadores). `playwright.config.ts` fija `workers` en 2; `E2E_WORKERS=1 pnpm test:e2e` lo baja a 1 si hace falta, y ningún valor lo sube de 2. Con 2 workers la suite completa (50 pruebas) tarda ~51 s.
 
 ## 7. Enlaces consultados (2026-11-17)
 

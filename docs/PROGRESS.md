@@ -636,3 +636,31 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 - Confirmar en Cloudflare, al desplegar, que el binding de Rate Limiting funciona en la cuenta Free (si no: Durable Objects o reglas del WAF).
 - La llave del rate limiting es la IP; cuando haya rutas autenticadas en el Worker, pasará a ser el usuario.
 - El panel usa siempre la hora de CDMX (no la zona de `organization_settings`, que no se edita en la interfaz).
+
+## Sesión 9 (parte 1) — Revisión de seguridad independiente (2026-11-17)
+
+**Estado: ✅ revisión cerrada; 2 hallazgos corregidos y 2 esperan una decisión del usuario.** No se escribieron funcionalidades nuevas. Detalle y tabla de hallazgos: `SECURITY.md` §8.
+
+**Revisado:** las 15 migraciones (RLS, privilegios por columna, funciones `definer`/`invoker`, triggers), las funciones del Inicio, invitaciones por enlace, editor del embudo, bitácora, sesión, redirecciones, cabeceras y CSP, rate limiting del Worker y uso de llaves (Git y `dist/client`).
+
+**Hallazgos (por gravedad)**
+- **S9-1 (media), corregido:** `transfer_ownership` dejaba a una cuenta ser owner de más de 2 negocios (owner_b quedó con 3). Migración `20261118000000_security_review_s9.sql`: revisa el máximo del destino con el mismo bloqueo que `create_organization`. pgTAP `910` (antes del arreglo fallaron 1.2–1.6: "caught: no exception", "have: 3, want: 2").
+- **S9-2 (baja), corregido:** `/api/*` fuera de `/api/v1` respondía sin cabeceras de seguridad y sin rate limiting (61 peticiones: 404, nunca 429). `worker/index.ts` aplica las dos en la raíz. Prueba `tests/integration/worker/security-review.test.ts` (antes del arreglo: "expected null to be 'nosniff'", "expected 404 to be 429").
+- **S9-3 (baja, privacidad), pendiente de decisión:** `audit_logs` copia nombre, correo y teléfono de los contactos (y el valor anterior). pgTAP `910` 2.1 como TODO ("have: 2, want: 0").
+- **S9-4 (baja, privacidad), pendiente de decisión:** el correo y el teléfono de la búsqueda de duplicados van en la URL y quedan en los logs del gateway de la API. `it.fails` en `tests/integration/db/security-review.test.ts`; corrida como prueba normal: la URL registrada contiene `email_normalized=eq.privado.…%40example.com` y `phone=eq.%2B5255…`.
+
+**Pruebas nuevas sin hallazgo:** owner.b contra la Org A por la API real (Inicio, 16 tablas y vistas, bitácora por REST y GraphQL, escrituras y 7 RPC; huella de A sin cambios); 8 invitaciones simultáneas con 2 lugares libres crean exactamente 2; la API rechaza `UPDATE`/`DELETE` sin filtros (`pg-safeupdate`).
+
+**Playwright:** máximo 2 workers (`playwright.config.ts`; `E2E_WORKERS=1` para bajar a 1), documentado en `ARCHITECTURE.md` §6.
+
+**Verificación final, en orden (base recién reiniciada con `supabase db reset`):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 305 pasan + 1 "expected fail" (S9-4) de 306 (24 archivos);
+- `supabase test db` 787/787 (17 archivos; incluye el TODO S9-3, que no cuenta como falla);
+- `pnpm build` 0;
+- `pnpm test:e2e` 50/50 con 2 workers (51 s);
+- `pnpm check:secrets` "Sin secretos en dist/client (117 archivos revisados)"; `supabase db advisors --local --level warn --fail-on warn` "No issues found"; `supabase db lint` sin resultados.
+
+**Pendiente**
+- Decidir S9-3 y S9-4 (ver el reporte de la sesión).
+- `Strict-Transport-Security` con dominio propio, al desplegar.
