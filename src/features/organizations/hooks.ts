@@ -27,3 +27,9 @@ export function useCurrentOrganization(): OrganizationOutletContext {
 }
 
 export const LAST_ORGANIZATION_KEY = 'cierreflow.lastOrganizationId'
+
+/** Owner y Admin: borran contactos y oportunidades, ven la papelera y restauran (la base lo vuelve a verificar). */
+export function useIsOwnerOrAdmin(): boolean {
+  const { organization } = useCurrentOrganization()
+  return organization.role === 'owner' || organization.role === 'admin'
+}

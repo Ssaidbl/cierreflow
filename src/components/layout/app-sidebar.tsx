@@ -29,7 +29,6 @@ import type { MyOrganization } from '@/features/organizations/api'
 
 // Módulos que llegan en las próximas sesiones: se muestran como "Próximamente", sin enlace.
 const UPCOMING = [
-  { label: 'Oportunidades', icon: BriefcaseIcon },
   { label: 'Tareas', icon: ListTodoIcon },
   { label: 'Equipo', icon: UsersIcon },
   { label: 'Configuración', icon: SettingsIcon },
@@ -45,6 +44,7 @@ export function AppSidebar({
   const { setOpenMobile } = useSidebar()
   const isHome = useMatch({ path: '/app/:orgId', end: true }) !== null
   const isContacts = useMatch({ path: '/app/:orgId/contactos', end: false }) !== null
+  const isLeads = useMatch({ path: '/app/:orgId/oportunidades', end: false }) !== null
 
   return (
     <Sidebar collapsible="icon" aria-label="Menú principal">
@@ -77,6 +77,18 @@ export function AppSidebar({
                   >
                     <ContactIcon aria-hidden="true" />
                     <span>Contactos</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isLeads} tooltip="Oportunidades">
+                  <Link
+                    to={`/app/${organization.id}/oportunidades`}
+                    aria-current={isLeads ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <BriefcaseIcon aria-hidden="true" />
+                    <span>Oportunidades</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

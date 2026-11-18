@@ -10,8 +10,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import type { Contact, TeamMember } from '@/features/contacts/api'
-import { memberLabel } from '@/features/contacts/team'
+import type { Contact } from '@/features/contacts/api'
+import type { TeamMember } from '@/features/organizations/team'
+import { memberLabel } from '@/features/organizations/team'
 import { CONTACT_SOURCES } from '@/features/contacts/catalogs'
 import { formatDate } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'

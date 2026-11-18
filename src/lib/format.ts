@@ -20,3 +20,19 @@ export function formatDate(value: string | Date): string {
 export function formatDateTime(value: string | Date): string {
   return dateTimeFormat.format(new Date(value))
 }
+
+const currencyFormat = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
+
+/** "$12,500.00" (pesos mexicanos). */
+export function formatCurrency(value: number): string {
+  return currencyFormat.format(value)
+}
+
+/** Monto escrito por una persona ("12,500.50", "$ 3500", "900.5") → número, o null si no es válido. */
+export function parseMoney(input: string): number | null {
+  const text = input.replace(/[\s$]/g, '').replace(/MXN$/i, '')
+  if (text === '') return null
+  // Comas como separador de miles (formato es-MX) y hasta dos decimales con punto.
+  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(text)) return null
+  return Number(text.replaceAll(',', ''))
+}

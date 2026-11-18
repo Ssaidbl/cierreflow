@@ -1,10 +1,8 @@
-import type { ActivityType, ContactSort, ContactSource } from '@/features/contacts/catalogs'
+import type { ContactSort, ContactSource } from '@/features/contacts/catalogs'
 import { CONTACTS_PAGE_SIZE } from '@/features/contacts/catalogs'
-import { NotAvailableError } from '@/features/contacts/errors'
-import type { ActivityFormValues, ContactWrite } from '@/features/contacts/schemas'
+import type { ContactWrite } from '@/features/contacts/schemas'
 import { normalizeSearchTerm } from '@/features/contacts/search'
-import type { OrganizationRole } from '@/features/organizations/catalogs'
-import { errorCode } from '@/lib/errors'
+import { errorCode, NotAvailableError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 
 // Acceso a datos de contactos con supabase-js y la sesión del usuario: la RLS decide qué se ve y qué se
@@ -209,104 +207,4 @@ export async function restoreContact(organizationId: string, contactId: string):
     .select('id')
   if (error) throw error
   if (data.length === 0) throw new NotAvailableError('Este contacto ya no está en la papelera.')
-}
-
-// ── Equipo (para elegir responsable y mostrar autores) ─────────────────────
-
-export type TeamMember = {
-  userId: string
-  role: OrganizationRole
-  fullName: string | null
-  email: string
-}
-
-export async function listTeamMembers(organizationId: string): Promise<TeamMember[]> {
-  const { data, error } = await supabase
-    .from('organization_members')
-    .select('user_id, role, profile:profiles!organization_members_user_id_fkey(full_name, email)')
-    .eq('organization_id', organizationId)
-    .order('created_at', { ascending: true })
-  if (error) throw error
-  return data.map((row) => ({
-    userId: row.user_id,
-    role: row.role as OrganizationRole,
-    fullName: row.profile.full_name,
-    email: row.profile.email,
-  }))
-}
-
-// ── Actividades (notas e historial) ─────────────────────────────────────────
-
-export type Activity = {
-  id: string
-  type: ActivityType | 'stage_change'
-  body: string | null
-  occurred_at: string
-  created_by: string | null
-  created_at: string
-  updated_at: string
-}
-
-const ACTIVITY_COLUMNS = 'id, type, body, occurred_at, created_by, created_at, updated_at'
-
-export async function listActivities(
-  organizationId: string,
-  contactId: string,
-): Promise<Activity[]> {
-  const { data, error } = await supabase
-    .from('activities')
-    .select(ACTIVITY_COLUMNS)
-    .eq('organization_id', organizationId)
-    .eq('contact_id', contactId)
-    .order('occurred_at', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(200)
-  if (error) throw error
-  return data as Activity[]
-}
-
-export async function createActivity(
-  organizationId: string,
-  contactId: string,
-  values: ActivityFormValues,
-): Promise<void> {
-  const { error } = await supabase.from('activities').insert({
-    organization_id: organizationId,
-    contact_id: contactId,
-    type: values.type,
-    body: values.body || null,
-  })
-  if (error) throw error
-}
-
-/** Solo el autor edita (la RLS filtra las demás: 0 filas). */
-export async function updateActivity(
-  organizationId: string,
-  activityId: string,
-  values: ActivityFormValues,
-): Promise<void> {
-  const { data, error } = await supabase
-    .from('activities')
-    .update({ type: values.type, body: values.body || null })
-    .eq('organization_id', organizationId)
-    .eq('id', activityId)
-    .select('id')
-  if (error) throw error
-  if (data.length === 0) {
-    throw new NotAvailableError('Solo quien escribió este registro puede editarlo.')
-  }
-}
-
-/** Borran el autor, Owner o Admin (la RLS filtra las demás: 0 filas). */
-export async function deleteActivity(organizationId: string, activityId: string): Promise<void> {
-  const { data, error } = await supabase
-    .from('activities')
-    .delete()
-    .eq('organization_id', organizationId)
-    .eq('id', activityId)
-    .select('id')
-  if (error) throw error
-  if (data.length === 0) {
-    throw new NotAvailableError('No tienes permiso para borrar este registro o ya no existe.')
-  }
 }

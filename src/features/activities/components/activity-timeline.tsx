@@ -1,19 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowRightLeftIcon,
   CalendarIcon,
   MailIcon,
   MapPinIcon,
   MessageCircleIcon,
   PencilIcon,
   PhoneIcon,
+  PlusCircleIcon,
   StickyNoteIcon,
   Trash2Icon,
-  UserPlusIcon,
   type LucideIcon,
 } from 'lucide-react'
 import { useId, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, type UseFormReturn } from 'react-hook-form'
 import { toast } from 'sonner'
 
 import { SubmitButton } from '@/components/shared/submit-button'
@@ -30,6 +31,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -45,17 +47,20 @@ import {
   deleteActivity,
   updateActivity,
   type Activity,
-  type Contact,
-  type TeamMember,
-} from '@/features/contacts/api'
-import { ACTIVITY_TYPES, type ActivityType } from '@/features/contacts/catalogs'
-import { contactErrorMessage } from '@/features/contacts/errors'
-import { contactKeys, useCanManageContacts, useContactActivities } from '@/features/contacts/hooks'
+  type ActivityTarget,
+} from '@/features/activities/api'
+import { ACTIVITY_TYPES, type ActivityType } from '@/features/activities/catalogs'
+import { activityErrorMessage } from '@/features/activities/errors'
+import { activityKeys, useActivities } from '@/features/activities/hooks'
 import {
   activityFormSchema,
   emptyActivityForm,
+  toActivityWrite,
   type ActivityFormValues,
-} from '@/features/contacts/schemas'
+} from '@/features/activities/schemas'
+import { useIsOwnerOrAdmin } from '@/features/organizations/hooks'
+import { authorName, type TeamMember } from '@/features/organizations/team'
+import { toDateTimeInputValue } from '@/lib/datetime'
 import { formatDateTime } from '@/lib/format'
 
 const ICONS: Record<ActivityType | 'stage_change', LucideIcon> = {
@@ -65,7 +70,7 @@ const ICONS: Record<ActivityType | 'stage_change', LucideIcon> = {
   meeting: CalendarIcon,
   whatsapp: MessageCircleIcon,
   visit: MapPinIcon,
-  stage_change: CalendarIcon,
+  stage_change: ArrowRightLeftIcon,
 }
 
 const BODY_PLACEHOLDERS: Record<ActivityType, string> = {
@@ -77,10 +82,17 @@ const BODY_PLACEHOLDERS: Record<ActivityType, string> = {
   visit: '¿Cómo fue la visita? (opcional)',
 }
 
-function authorName(team: TeamMember[] | undefined, userId: string | null): string {
-  if (!userId) return 'Alguien que ya no tiene cuenta'
-  const member = team?.find((item) => item.userId === userId)
-  return member ? (member.fullName ?? member.email) : 'Alguien que ya no está en el equipo'
+/** Lo que el historial necesita saber del contacto o de la oportunidad. */
+export type TimelineSubject = {
+  organizationId: string
+  target: ActivityTarget
+  /** false si está en la papelera: solo se consulta, no se agrega ni edita. */
+  isActive: boolean
+  createdAt: string
+  createdBy: string | null
+  /** "Contacto agregado", "Oportunidad creada". */
+  createdLabel: string
+  emptyHint: string
 }
 
 function ActivityFields({
@@ -88,34 +100,56 @@ function ActivityFields({
   idPrefix,
   autoFocus,
 }: {
-  form: ReturnType<typeof useForm<ActivityFormValues>>
+  form: UseFormReturn<ActivityFormValues>
   idPrefix: string
   autoFocus?: boolean
 }) {
   const type = form.watch('type')
   return (
-    <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
-      <Controller
-        control={form.control}
-        name="type"
-        render={({ field }) => (
-          <Field>
-            <FieldLabel htmlFor={`${idPrefix}-type`}>Tipo</FieldLabel>
-            <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger id={`${idPrefix}-type`} onBlur={field.onBlur}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(ACTIVITY_TYPES).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        )}
-      />
+    <div className="grid gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Controller
+          control={form.control}
+          name="type"
+          render={({ field }) => (
+            <Field>
+              <FieldLabel htmlFor={`${idPrefix}-type`}>Tipo</FieldLabel>
+              <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+                <SelectTrigger id={`${idPrefix}-type`} onBlur={field.onBlur}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(ACTIVITY_TYPES).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        />
+        <Controller
+          control={form.control}
+          name="occurredAt"
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor={`${idPrefix}-date`}>¿Cuándo fue?</FieldLabel>
+              <Input
+                {...field}
+                id={`${idPrefix}-date`}
+                type="datetime-local"
+                max={toDateTimeInputValue(new Date())}
+                aria-invalid={fieldState.invalid}
+                aria-describedby={fieldState.invalid ? `${idPrefix}-date-error` : undefined}
+              />
+              {fieldState.invalid && (
+                <FieldError id={`${idPrefix}-date-error`} errors={[fieldState.error]} />
+              )}
+            </Field>
+          )}
+        />
+      </div>
       <Controller
         control={form.control}
         name="body"
@@ -138,24 +172,25 @@ function ActivityFields({
   )
 }
 
-function NewActivityForm({ contact }: { contact: Contact }) {
+function NewActivityForm({ subject }: { subject: TimelineSubject }) {
   const queryClient = useQueryClient()
   const id = useId()
   const form = useForm<ActivityFormValues>({
     resolver: zodResolver(activityFormSchema),
-    defaultValues: emptyActivityForm,
+    defaultValues: emptyActivityForm(),
   })
   const mutation = useMutation({
     mutationFn: (values: ActivityFormValues) =>
-      createActivity(contact.organization_id, contact.id, values),
+      createActivity(subject.organizationId, subject.target, toActivityWrite(values)),
     onSuccess: async (_, values) => {
-      form.reset({ type: values.type, body: '' })
+      // Se conserva el tipo para registrar varias seguidas; la fecha vuelve a "ahora".
+      form.reset({ ...emptyActivityForm(), type: values.type })
       toast.success(values.type === 'note' ? 'Guardamos la nota.' : 'Guardamos el registro.')
       await queryClient.invalidateQueries({
-        queryKey: contactKeys.activities(contact.organization_id, contact.id),
+        queryKey: activityKeys.target(subject.organizationId, subject.target),
       })
     },
-    onError: (error) => toast.error(contactErrorMessage(error)),
+    onError: (error) => toast.error(activityErrorMessage(error)),
   })
 
   return (
@@ -175,54 +210,72 @@ function NewActivityForm({ contact }: { contact: Contact }) {
   )
 }
 
+function StageChangeBody({ activity }: { activity: Activity }) {
+  const { from_stage_name: from, to_stage_name: to, to_stage_type: toType } = activity.metadata
+  return (
+    <div className="space-y-0.5 text-sm">
+      <p>
+        De <span className="font-medium">{from ?? 'otra etapa'}</span> a{' '}
+        <span className="font-medium">{to ?? 'otra etapa'}</span>
+      </p>
+      {toType === 'lost' && activity.body && (
+        <p className="text-muted-foreground">
+          Motivo: <span className="whitespace-pre-wrap break-words">{activity.body}</span>
+        </p>
+      )}
+    </div>
+  )
+}
+
 function ActivityItem({
   activity,
-  contact,
+  subject,
   team,
 }: {
   activity: Activity
-  contact: Contact
+  subject: TimelineSubject
   team: TeamMember[] | undefined
 }) {
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const canManage = useCanManageContacts()
+  const canManage = useIsOwnerOrAdmin()
   const id = useId()
   const [editing, setEditing] = useState(false)
   const isAuthor = activity.created_by !== null && activity.created_by === user?.id
   const isManual = activity.type !== 'stage_change'
-  const canEdit = isManual && isAuthor && contact.deleted_at === null
+  const canEdit = isManual && isAuthor && subject.isActive
   const canDelete = isManual && (isAuthor || canManage)
   const Icon = ICONS[activity.type]
   const label = activity.type === 'stage_change' ? 'Cambio de etapa' : ACTIVITY_TYPES[activity.type]
-  const activitiesKey = contactKeys.activities(contact.organization_id, contact.id)
+  const activitiesKey = activityKeys.target(subject.organizationId, subject.target)
 
   const form = useForm<ActivityFormValues>({
     resolver: zodResolver(activityFormSchema),
     defaultValues: {
       type: activity.type === 'stage_change' ? 'note' : activity.type,
       body: activity.body ?? '',
+      occurredAt: toDateTimeInputValue(new Date(activity.occurred_at)),
     },
   })
 
   const update = useMutation({
     mutationFn: (values: ActivityFormValues) =>
-      updateActivity(contact.organization_id, activity.id, values),
+      updateActivity(subject.organizationId, activity.id, toActivityWrite(values)),
     onSuccess: async () => {
       setEditing(false)
       toast.success('Guardamos los cambios.')
       await queryClient.invalidateQueries({ queryKey: activitiesKey })
     },
-    onError: (error) => toast.error(contactErrorMessage(error)),
+    onError: (error) => toast.error(activityErrorMessage(error)),
   })
 
   const remove = useMutation({
-    mutationFn: () => deleteActivity(contact.organization_id, activity.id),
+    mutationFn: () => deleteActivity(subject.organizationId, activity.id),
     onSuccess: async () => {
       toast.success('Borramos el registro del historial.')
       await queryClient.invalidateQueries({ queryKey: activitiesKey })
     },
-    onError: (error) => toast.error(contactErrorMessage(error)),
+    onError: (error) => toast.error(activityErrorMessage(error)),
   })
 
   return (
@@ -268,6 +321,8 @@ function ActivityItem({
               </SubmitButton>
             </div>
           </form>
+        ) : activity.type === 'stage_change' ? (
+          <StageChangeBody activity={activity} />
         ) : (
           activity.body && (
             <p className="text-sm whitespace-pre-wrap break-words">{activity.body}</p>
@@ -312,23 +367,22 @@ function ActivityItem({
   )
 }
 
-/** Historial del contacto: lo que el equipo registró (notas, llamadas, visitas…) y cuándo se creó. */
+/** Historial: lo que el equipo registró (notas, llamadas, visitas…), los cambios de etapa y la creación. */
 export function ActivityTimeline({
-  contact,
+  subject,
   team,
 }: {
-  contact: Contact
+  subject: TimelineSubject
   team: TeamMember[] | undefined
 }) {
-  const activities = useContactActivities(contact.organization_id, contact.id)
-  const isActive = contact.deleted_at === null
+  const activities = useActivities(subject.organizationId, subject.target)
 
   return (
-    <section aria-labelledby="contact-history" className="space-y-4">
-      <h2 id="contact-history" className="text-lg font-semibold">
+    <section aria-labelledby={`history-${subject.target.id}`} className="space-y-4">
+      <h2 id={`history-${subject.target.id}`} className="text-lg font-semibold">
         Historial
       </h2>
-      {isActive && <NewActivityForm contact={contact} />}
+      {subject.isActive && <NewActivityForm subject={subject} />}
       {activities.isPending ? (
         <div className="space-y-4" aria-busy="true" aria-label="Cargando el historial">
           {[0, 1, 2].map((key) => (
@@ -343,37 +397,34 @@ export function ActivityTimeline({
         </div>
       ) : activities.isError ? (
         <p role="alert" className="text-sm text-destructive">
-          No pudimos cargar el historial. {contactErrorMessage(activities.error)}
+          No pudimos cargar el historial. {activityErrorMessage(activities.error)}
         </p>
       ) : (
         <ol className="pt-2" aria-label="Registros del historial">
           {activities.data.map((activity) => (
-            <ActivityItem key={activity.id} activity={activity} contact={contact} team={team} />
+            <ActivityItem key={activity.id} activity={activity} subject={subject} team={team} />
           ))}
           <li className="flex gap-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full border bg-background">
-              <UserPlusIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+              <PlusCircleIcon className="size-4 text-muted-foreground" aria-hidden="true" />
             </span>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pt-1.5">
               <p className="text-sm">
-                <span className="font-medium">Contacto agregado</span>
+                <span className="font-medium">{subject.createdLabel}</span>
                 <span className="text-muted-foreground">
                   {' '}
-                  · {authorName(team, contact.created_by)}
+                  · {authorName(team, subject.createdBy)}
                 </span>
               </p>
-              <time className="text-xs text-muted-foreground" dateTime={contact.created_at}>
-                {formatDateTime(contact.created_at)}
+              <time className="text-xs text-muted-foreground" dateTime={subject.createdAt}>
+                {formatDateTime(subject.createdAt)}
               </time>
             </div>
           </li>
         </ol>
       )}
-      {activities.data?.length === 0 && isActive && (
-        <p className="text-sm text-muted-foreground">
-          Todavía no hay registros. Anota aquí cada llamada, visita o acuerdo para que tu equipo
-          sepa en qué va este contacto.
-        </p>
+      {activities.data?.length === 0 && subject.isActive && (
+        <p className="text-sm text-muted-foreground">{subject.emptyHint}</p>
       )}
     </section>
   )

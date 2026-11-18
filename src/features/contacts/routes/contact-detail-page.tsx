@@ -15,13 +15,16 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CONTACT_SOURCES } from '@/features/contacts/catalogs'
-import { ActivityTimeline } from '@/features/contacts/components/activity-timeline'
+import { ActivityTimeline } from '@/features/activities/components/activity-timeline'
 import { ContactNotFound } from '@/features/contacts/components/contact-not-found'
 import { DeleteContactDialog } from '@/features/contacts/components/delete-contact-dialog'
-import { useCanManageContacts, useContact, useTeamMembers } from '@/features/contacts/hooks'
+import { useCanManageContacts, useContact } from '@/features/contacts/hooks'
 import { useDeleteContact, useRestoreContact } from '@/features/contacts/mutations'
-import { memberLabel } from '@/features/contacts/team'
+import { ContactLeads } from '@/features/leads/components/contact-leads'
+import { useContactLeads } from '@/features/leads/hooks'
+import { isActiveLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { memberLabel, useTeamMembers } from '@/features/organizations/team'
 import { formatDate, formatDateTime } from '@/lib/format'
 import { formatPhone } from '@/lib/phone'
 
@@ -39,9 +42,9 @@ function DetailSkeleton() {
     <div className="mx-auto max-w-5xl space-y-6" aria-busy="true" aria-label="Cargando contacto">
       <Skeleton className="h-6 w-28" />
       <Skeleton className="h-9 w-72" />
-      <div className="grid gap-6 lg:grid-cols-[22rem_1fr]">
+      <div className="grid gap-6 lg:grid-cols-3">
         <Skeleton className="h-80 w-full" />
-        <Skeleton className="h-80 w-full" />
+        <Skeleton className="h-80 w-full lg:col-span-2" />
       </div>
     </div>
   )
@@ -57,6 +60,7 @@ export function ContactDetailPage() {
   const listPath = `/app/${organization.id}/contactos`
   const remove = useDeleteContact(() => void navigate(listPath, { replace: true }))
   const restore = useRestoreContact()
+  const leads = useContactLeads(organization.id, contactId, contact.data != null)
 
   if (contact.isPending) return <DetailSkeleton />
   if (contact.isError) {
@@ -67,6 +71,7 @@ export function ContactDetailPage() {
   const data = contact.data
   const inTrash = data.deleted_at !== null
   const owner = memberLabel(team.data, data.owner_id)
+  const activeLeads = leads.data?.filter(isActiveLead).length ?? 0
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -122,6 +127,7 @@ export function ContactDetailPage() {
               <DeleteContactDialog
                 name={data.display_name}
                 disabled={remove.isPending}
+                activeLeads={activeLeads}
                 onConfirm={() => remove.mutate(data)}
               />
             )}
@@ -129,73 +135,97 @@ export function ContactDetailPage() {
         )}
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              <h2>Datos del contacto</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <dl className="grid gap-4">
-              <Detail label="Correo">
-                {data.email ? (
-                  <a
-                    href={`mailto:${data.email}`}
-                    className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
-                  >
-                    <MailIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                    {data.email}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">Sin correo</span>
-                )}
-              </Detail>
-              <Detail label="Teléfono">
-                {data.phone ? (
-                  <a
-                    href={`tel:${data.phone}`}
-                    className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
-                  >
-                    <PhoneIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                    {formatPhone(data.phone)}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">Sin teléfono</span>
-                )}
-              </Detail>
-              {data.company_name && (
-                <Detail label="Empresa">
-                  <span className="inline-flex items-center gap-1.5">
-                    <BuildingIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-                    {data.company_name}
-                  </span>
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                <h2>Datos del contacto</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-4">
+                <Detail label="Correo">
+                  {data.email ? (
+                    <a
+                      href={`mailto:${data.email}`}
+                      className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                    >
+                      <MailIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                      {data.email}
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">Sin correo</span>
+                  )}
                 </Detail>
-              )}
-              <Detail label="¿Cómo llegó?">
-                {data.source ? (
-                  CONTACT_SOURCES[data.source]
-                ) : (
-                  <span className="text-muted-foreground">Sin especificar</span>
-                )}
-              </Detail>
-              <Detail label="Responsable">
-                {owner ?? <span className="text-muted-foreground">Sin responsable</span>}
-              </Detail>
-              <Detail label="Agregado">
-                {formatDate(data.created_at)}
-                {memberLabel(team.data, data.created_by) &&
-                  ` por ${memberLabel(team.data, data.created_by)}`}
-              </Detail>
-              {data.notes && (
-                <Detail label="Notas generales">
-                  <span className="whitespace-pre-wrap">{data.notes}</span>
+                <Detail label="Teléfono">
+                  {data.phone ? (
+                    <a
+                      href={`tel:${data.phone}`}
+                      className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+                    >
+                      <PhoneIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                      {formatPhone(data.phone)}
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">Sin teléfono</span>
+                  )}
                 </Detail>
-              )}
-            </dl>
-          </CardContent>
-        </Card>
-        <ActivityTimeline contact={data} team={team.data} />
+                {data.company_name && (
+                  <Detail label="Empresa">
+                    <span className="inline-flex items-center gap-1.5">
+                      <BuildingIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+                      {data.company_name}
+                    </span>
+                  </Detail>
+                )}
+                <Detail label="¿Cómo llegó?">
+                  {data.source ? (
+                    CONTACT_SOURCES[data.source]
+                  ) : (
+                    <span className="text-muted-foreground">Sin especificar</span>
+                  )}
+                </Detail>
+                <Detail label="Responsable">
+                  {owner ?? <span className="text-muted-foreground">Sin responsable</span>}
+                </Detail>
+                <Detail label="Agregado">
+                  {formatDate(data.created_at)}
+                  {memberLabel(team.data, data.created_by) &&
+                    ` por ${memberLabel(team.data, data.created_by)}`}
+                </Detail>
+                {data.notes && (
+                  <Detail label="Notas generales">
+                    <span className="whitespace-pre-wrap">{data.notes}</span>
+                  </Detail>
+                )}
+              </dl>
+            </CardContent>
+          </Card>
+          <ContactLeads
+            organizationId={organization.id}
+            contactId={data.id}
+            leads={leads.data}
+            isPending={leads.isPending}
+            error={leads.error}
+            canCreate={!inTrash}
+          />
+        </div>
+        <div className="lg:col-span-2">
+          <ActivityTimeline
+            subject={{
+              organizationId: organization.id,
+              target: { kind: 'contact', id: data.id },
+              isActive: !inTrash,
+              createdAt: data.created_at,
+              createdBy: data.created_by,
+              createdLabel: 'Contacto agregado',
+              emptyHint:
+                'Todavía no hay registros. Anota aquí cada llamada, visita o acuerdo para que tu equipo sepa en qué va este contacto.',
+            }}
+            team={team.data}
+          />
+        </div>
       </div>
     </div>
   )

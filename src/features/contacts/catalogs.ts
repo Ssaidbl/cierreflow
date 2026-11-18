@@ -17,19 +17,6 @@ export const CONTACT_SOURCE_VALUES = Object.keys(CONTACT_SOURCES) as [
   ...ContactSource[],
 ]
 
-// Tipos que una persona puede registrar. `stage_change` lo crea la base al mover una oportunidad (sesión 5).
-export const ACTIVITY_TYPES = {
-  note: 'Nota',
-  call: 'Llamada',
-  email: 'Correo',
-  meeting: 'Reunión',
-  whatsapp: 'WhatsApp',
-  visit: 'Visita',
-} as const
-
-export type ActivityType = keyof typeof ACTIVITY_TYPES
-export const ACTIVITY_TYPE_VALUES = Object.keys(ACTIVITY_TYPES) as [ActivityType, ...ActivityType[]]
-
 export const CONTACTS_PAGE_SIZE = 25
 
 export const CONTACT_SORTS = {

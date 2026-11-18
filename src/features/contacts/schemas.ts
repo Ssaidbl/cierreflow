@@ -1,11 +1,6 @@
 import { z } from 'zod'
 
-import {
-  ACTIVITY_TYPE_VALUES,
-  CONTACT_SOURCE_VALUES,
-  type ActivityType,
-  type ContactSource,
-} from '@/features/contacts/catalogs'
+import { CONTACT_SOURCE_VALUES, type ContactSource } from '@/features/contacts/catalogs'
 import { normalizePhone } from '@/lib/phone'
 
 // Las mismas reglas que los checks de public.contacts: la base de datos las vuelve a validar.
@@ -88,20 +83,4 @@ export function duplicateKeys(values: Pick<ContactFormValues, 'email' | 'phone'>
     email: email && z.email().safeParse(email).success ? email : null,
     phone: values.phone.trim() ? normalizePhone(values.phone) : null,
   }
-}
-
-export const activityFormSchema = z
-  .object({
-    type: z.enum(ACTIVITY_TYPE_VALUES, { error: 'Elige qué tipo de registro es.' }),
-    body: z.string().trim().max(5000, { error: 'El texto puede tener hasta 5000 caracteres.' }),
-  })
-  .refine((value) => value.type !== 'note' || value.body.length > 0, {
-    error: 'Escribe la nota.',
-    path: ['body'],
-  })
-
-export type ActivityFormValues = z.infer<typeof activityFormSchema>
-export const emptyActivityForm: ActivityFormValues = {
-  type: 'note' satisfies ActivityType,
-  body: '',
 }

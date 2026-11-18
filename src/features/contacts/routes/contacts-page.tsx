@@ -22,8 +22,9 @@ import {
   type ContactSource,
 } from '@/features/contacts/catalogs'
 import { ContactsTable, ContactsTableSkeleton } from '@/features/contacts/components/contacts-table'
-import { PaginationNav } from '@/features/contacts/components/pagination-nav'
-import { useCanManageContacts, useContactList, useTeamMembers } from '@/features/contacts/hooks'
+import { PaginationNav } from '@/components/shared/pagination-nav'
+import { useCanManageContacts, useContactList } from '@/features/contacts/hooks'
+import { useTeamMembers } from '@/features/organizations/team'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 

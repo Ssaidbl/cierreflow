@@ -3,25 +3,19 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   findDuplicates,
   getContact,
-  listActivities,
   listContacts,
-  listTeamMembers,
   type ContactListParams,
 } from '@/features/contacts/api'
-import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { useIsOwnerOrAdmin } from '@/features/organizations/hooks'
 
 export const contactKeys = {
   all: (organizationId: string) => ['contacts', organizationId] as const,
   list: (params: ContactListParams) => ['contacts', params.organizationId, 'list', params] as const,
   detail: (organizationId: string, contactId: string) =>
     ['contacts', organizationId, 'detail', contactId] as const,
-  activities: (organizationId: string, contactId: string) =>
-    ['contacts', organizationId, 'activities', contactId] as const,
   duplicates: (organizationId: string, keys: object, excludeId?: string) =>
     ['contacts', organizationId, 'duplicates', keys, excludeId ?? null] as const,
 }
-
-export const teamKey = (organizationId: string) => ['team', organizationId] as const
 
 export function useContactList(params: ContactListParams) {
   return useQuery({
@@ -36,22 +30,6 @@ export function useContact(organizationId: string, contactId: string) {
   return useQuery({
     queryKey: contactKeys.detail(organizationId, contactId),
     queryFn: () => getContact(organizationId, contactId),
-  })
-}
-
-export function useContactActivities(organizationId: string, contactId: string, enabled = true) {
-  return useQuery({
-    queryKey: contactKeys.activities(organizationId, contactId),
-    queryFn: () => listActivities(organizationId, contactId),
-    enabled,
-  })
-}
-
-export function useTeamMembers(organizationId: string) {
-  return useQuery({
-    queryKey: teamKey(organizationId),
-    queryFn: () => listTeamMembers(organizationId),
-    staleTime: 60_000,
   })
 }
 
@@ -70,6 +48,5 @@ export function useDuplicateCheck(
 
 /** Owner y Admin borran contactos, ven la papelera y restauran (la base lo vuelve a verificar). */
 export function useCanManageContacts(): boolean {
-  const { organization } = useCurrentOrganization()
-  return organization.role === 'owner' || organization.role === 'admin'
+  return useIsOwnerOrAdmin()
 }

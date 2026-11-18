@@ -20,7 +20,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { findDuplicates } from '@/features/contacts/api'
 import { CONTACT_SOURCES } from '@/features/contacts/catalogs'
 import { DuplicateAlert } from '@/features/contacts/components/duplicate-alert'
-import { contactKeys, useDuplicateCheck, useTeamMembers } from '@/features/contacts/hooks'
+import { contactKeys, useDuplicateCheck } from '@/features/contacts/hooks'
+import { useTeamMembers } from '@/features/organizations/team'
 import {
   contactFormSchema,
   duplicateKeys,

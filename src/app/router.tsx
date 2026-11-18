@@ -104,6 +104,46 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: 'oportunidades',
+                lazy: async () => ({
+                  Component: (await import('@/features/leads/routes/leads-board-page'))
+                    .LeadsBoardPage,
+                }),
+              },
+              {
+                path: 'oportunidades/lista',
+                lazy: async () => ({
+                  Component: (await import('@/features/leads/routes/leads-list-page'))
+                    .LeadsListPage,
+                }),
+              },
+              {
+                path: 'oportunidades/nueva',
+                lazy: async () => ({
+                  Component: (await import('@/features/leads/routes/lead-new-page')).LeadNewPage,
+                }),
+              },
+              {
+                path: 'oportunidades/papelera',
+                lazy: async () => ({
+                  Component: (await import('@/features/leads/routes/leads-trash-page'))
+                    .LeadsTrashPage,
+                }),
+              },
+              {
+                path: 'oportunidades/:leadId',
+                lazy: async () => ({
+                  Component: (await import('@/features/leads/routes/lead-detail-page'))
+                    .LeadDetailPage,
+                }),
+              },
+              {
+                path: 'oportunidades/:leadId/editar',
+                lazy: async () => ({
+                  Component: (await import('@/features/leads/routes/lead-edit-page')).LeadEditPage,
+                }),
+              },
+              {
                 path: 'perfil',
                 lazy: async () => ({
                   Component: (await import('@/features/profile/routes/profile-page')).ProfilePage,

@@ -1,4 +1,4 @@
-import { errorCode, toUserMessage } from '@/lib/errors'
+import { errorCode, NotAvailableError, toUserMessage } from '@/lib/errors'
 
 function messageOf(error: unknown): string {
   return typeof error === 'object' && error !== null && 'message' in error
@@ -25,13 +25,4 @@ export function contactErrorMessage(error: unknown, action: 'save' | 'restore' =
     return 'La persona responsable ya no es parte de tu equipo. Elige a alguien más.'
   }
   return toUserMessage(error)
-}
-
-/** Una escritura que la RLS filtró (0 filas): el registro ya no existe o no hay permiso. */
-export class NotAvailableError extends Error {
-  readonly code = 'not_available'
-  constructor(message = 'Este registro ya no está disponible o no tienes permiso para cambiarlo.') {
-    super(message)
-    this.name = 'NotAvailableError'
-  }
 }

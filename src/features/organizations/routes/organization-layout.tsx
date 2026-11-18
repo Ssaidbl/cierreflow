@@ -56,7 +56,8 @@ export function OrganizationLayout() {
   return (
     <SidebarProvider>
       <AppSidebar organization={organization} organizations={organizations.data} />
-      <SidebarInset>
+      {/* min-w-0: sin él, un contenido con scroll horizontal (el tablero) ensancha toda la página. */}
+      <SidebarInset className="min-w-0">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />

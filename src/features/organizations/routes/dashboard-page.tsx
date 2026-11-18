@@ -65,8 +65,15 @@ export function DashboardPage() {
           className="font-medium text-foreground underline underline-offset-4"
         >
           registrar tus contactos
+        </Link>{' '}
+        y después da seguimiento a sus{' '}
+        <Link
+          to={`/app/${organization.id}/oportunidades`}
+          className="font-medium text-foreground underline underline-offset-4"
+        >
+          oportunidades
         </Link>
-        ; las oportunidades llegan muy pronto.
+        .
       </p>
     </div>
   )

@@ -77,3 +77,12 @@ export function toUserMessage(error: unknown): string {
   if (error instanceof TypeError && /fetch|network/i.test(error.message)) return NETWORK
   return GENERIC
 }
+
+/** Una escritura que la RLS filtró (0 filas): el registro ya no existe o no hay permiso. */
+export class NotAvailableError extends Error {
+  readonly code = 'not_available'
+  constructor(message = 'Este registro ya no está disponible o no tienes permiso para cambiarlo.') {
+    super(message)
+    this.name = 'NotAvailableError'
+  }
+}
