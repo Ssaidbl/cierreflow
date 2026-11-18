@@ -1,0 +1,49 @@
+# Configuración de Supabase Cloud para PRODUCCIÓN (proyecto "CierreFlow", plan Free). Sesión 9A.
+#
+# Solo declara lo que se aplica en la nube: `supabase config push` deja sin cambios todo lo que este archivo no
+# declara. Los valores son los mismos que se prueban en local (supabase/config.toml), salvo las URLs y la
+# frecuencia mínima de correos. Uso (desde la raíz del repo; diff no cambia nada):
+#
+#   pnpm exec supabase config diff --workdir deploy/supabase-production --remote=dpqcnkhzsamtifyxiaux
+#   pnpm exec supabase config push --workdir deploy/supabase-production --remote=dpqcnkhzsamtifyxiaux
+#
+# Plantillas de correo en español: NO están aquí. En el plan Free, con el correo incluido de Supabase, la nube
+# rechaza cambiar las plantillas ("entitlement_required: auth.email_templates"); hace falta un SMTP propio
+# (sesión 9B). Cuando exista, se agregan las secciones [auth.email.template.*] y [auth.smtp].
+# docs/DEPLOYMENT.md §2.
+
+project_id = "dpqcnkhzsamtifyxiaux"
+
+[api]
+# Data API: solo estos esquemas; `private` nunca se expone.
+schemas = ["public", "graphql_public"]
+
+[auth]
+site_url = "https://cierreflow.cierreflow.workers.dev"
+# Una sola ruta exacta: los enlaces de los correos van a /auth/confirmar?next=… (src/features/auth/redirects.ts).
+additional_redirect_urls = ["https://cierreflow.cierreflow.workers.dev/auth/confirmar**"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+minimum_password_length = 8
+password_requirements = "letters_digits"
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+# Con una sesión de más de 24 h, cambiar la contraseña exige el código del correo.
+secure_password_change = true
+# En local es 1 s para las pruebas; aquí, un correo por minuto como mínimo por dirección.
+max_frequency = "1m0s"
+# La app pide un código de 6 dígitos (src/features/profile/schemas.ts).
+otp_length = 6
+otp_expiry = 3600
+
+[auth.mfa.totp]
+# La app no usa MFA en el MVP.
+enroll_enabled = false
+verify_enabled = false
