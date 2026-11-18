@@ -1,18 +1,14 @@
 import { readFileSync } from 'node:fs'
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from './support/fixtures'
 import { organizationIdFrom, searchInHistory, signIn } from './support/helpers'
 import { localSql } from './support/local-db'
 
-// Sesión 4 — contactos. Datos de prueba con prefijo propio; se borran físicamente al terminar (solo local).
-// Parte aleatoria: cada worker de Playwright carga el archivo por separado y, si dos lo cargan en el mismo
-// milisegundo, el afterAll de uno borraba los datos que el otro todavía estaba usando (falla intermitente).
+// Sesión 4 — contactos. Las pruebas que crean, editan o borran usan su propio negocio (fixture `tenant`, una
+// copia de "Taller Demo A" que se borra al terminar); las de solo lectura usan la seed, que nunca se modifica.
 const RUN = `E2E ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-
-test.afterAll(() => {
-  localSql(`delete from public.contacts where first_name like '${RUN}%';`)
-})
 
 /** Teléfono de CDMX que no choca con la seed ni con otras corridas. */
 function uniquePhone(): string {
@@ -35,12 +31,12 @@ async function search(page: Page, text: string) {
   expect(new URL(page.url()).searchParams.has('q')).toBe(false)
 }
 
-test('crear → buscar → editar → borrar → restaurar (admin)', async ({ page }) => {
+test('crear → buscar → editar → borrar → restaurar (admin)', async ({ page, tenant }) => {
   const firstName = `${RUN} Rocío`
   const email = `${RUN.replace(' ', '.').toLowerCase()}.rocio@example.com`
   const phone = uniquePhone()
 
-  await signIn(page, 'admin.a@example.com')
+  await signIn(page, tenant.admin.email)
   await openContacts(page)
 
   // Crear.
@@ -113,8 +109,11 @@ test('crear → buscar → editar → borrar → restaurar (admin)', async ({ pa
   await expect(page.getByText('Pidió cotización de prueba.')).toBeVisible()
 })
 
-test('avisa que el contacto ya existe antes de guardar y no lo duplica', async ({ page }) => {
-  await signIn(page, 'owner.a@example.com')
+test('avisa que el contacto ya existe antes de guardar y no lo duplica', async ({
+  page,
+  tenant,
+}) => {
+  await signIn(page, tenant.owner.email)
   await page.goto(`/app/${organizationIdFrom(page)}/contactos/nuevo`)
   await page.getByLabel('Nombre', { exact: true }).fill(`${RUN} Duplicado`)
   // Correo de la seed con otras mayúsculas.
@@ -147,8 +146,9 @@ function localEnv(name: string): string {
 
 test('un member no puede borrar contactos: ni en la interfaz ni directo contra la API', async ({
   page,
+  tenant,
 }) => {
-  await signIn(page, 'member.a@example.com')
+  await signIn(page, tenant.member.email)
   const organizationId = organizationIdFrom(page)
   await openContacts(page)
   await expect(page.getByRole('link', { name: 'Papelera' })).toHaveCount(0)

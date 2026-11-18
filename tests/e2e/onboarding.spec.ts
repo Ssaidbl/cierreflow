@@ -1,11 +1,19 @@
 import { expect, test } from '@playwright/test'
 
 import { organizationIdFrom, uniqueEmail, waitForEmailLink } from './support/helpers'
+import { deleteUserByEmail } from './support/local-db'
+
+// Las cuentas que se registran por la interfaz se borran al terminar cada prueba (con su negocio).
+const signedUp: string[] = []
+test.afterEach(() => {
+  for (const email of signedUp.splice(0)) deleteUserByEmail(email)
+})
 
 // ROADMAP sesión 3, criterios 1, 3 y 6: registro → confirmación (Mailpit) → crear negocio → panel →
 // cerrar sesión → volver atrás → volver a entrar y ver el mismo negocio. Todo con el teclado.
 test('flujo completo de alta, solo con el teclado', async ({ page, request }) => {
   const email = uniqueEmail('alta')
+  signedUp.push(email)
   const password = 'Prueba1234'
   const businessName = `Taller E2E ${Date.now()}`
 

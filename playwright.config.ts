@@ -16,6 +16,8 @@ const WORKERS = Math.min(2, Math.max(1, Number(process.env.E2E_WORKERS ?? 2) || 
 
 export default defineConfig({
   testDir: './tests/e2e',
+  // Falla la corrida si alguna prueba modificó la seed o dejó datos sin borrar (support/seed-guard.ts).
+  globalSetup: './tests/e2e/support/seed-guard.ts',
   fullyParallel: true,
   workers: WORKERS,
   forbidOnly: !!process.env.CI,

@@ -1,9 +1,17 @@
 import { expect, test } from '@playwright/test'
 
 import { signIn, signUp, uniqueEmail, waitForEmailLink } from './support/helpers'
+import { deleteUserByEmail } from './support/local-db'
+
+// Las cuentas que se registran por la interfaz se borran al terminar cada prueba (con su negocio).
+const signedUp: string[] = []
+test.afterEach(() => {
+  for (const email of signedUp.splice(0)) deleteUserByEmail(email)
+})
 
 test('recuperar la contraseña con el enlace del correo', async ({ browser, request }) => {
   const email = uniqueEmail('recuperar')
+  signedUp.push(email)
   const contextSignup = await browser.newContext()
   const signupPage = await contextSignup.newPage()
   await signUp(signupPage, { name: 'Recupera Prueba', email, password: 'Original123' })
@@ -44,6 +52,7 @@ test('el enlace de confirmación abierto en otro navegador explica qué hacer (P
   request,
 }) => {
   const email = uniqueEmail('otro-navegador')
+  signedUp.push(email)
   const contextSignup = await browser.newContext()
   await signUp(await contextSignup.newPage(), {
     name: 'Otro Navegador',

@@ -1,22 +1,15 @@
 import { readFileSync } from 'node:fs'
 
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from './support/fixtures'
 import { organizationIdFrom, searchInHistory, signIn } from './support/helpers'
-import { localSql } from './support/local-db'
+import { localSql, type Tenant } from './support/local-db'
 
-// Sesión 5 — oportunidades y Kanban. Datos con prefijo propio; se borran físicamente al terminar (solo local).
-// Parte aleatoria: cada worker de Playwright carga el archivo por separado y, si dos lo cargan en el mismo
-// milisegundo, el afterAll de uno borraba los datos que el otro todavía estaba usando (falla intermitente).
+// Sesión 5 — oportunidades y Kanban. Las pruebas que crean o mueven oportunidades usan su propio negocio
+// (fixture `tenant`, una copia de "Taller Demo A" que se borra al terminar): cada una tiene su propio tablero y
+// ninguna toca la seed. Las de solo lectura usan la seed.
 const RUN = `E2E ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-
-// Todas las pruebas usan el tablero de la Org A: en paralelo, una tarjeta nueva de otra prueba mueve las demás
-// justo mientras se arrastra. En orden (sin saltarse las siguientes si una falla).
-test.describe.configure({ mode: 'default' })
-
-test.afterAll(() => {
-  localSql(`delete from public.leads where title like '${RUN}%';`)
-})
 
 let counter = 0
 /** Título único por prueba (también al repetirlas con --repeat-each). */
@@ -24,16 +17,15 @@ const unique = (label: string) => `${RUN}-${(counter += 1)}-${Date.now().toStrin
 
 const sqlText = (value: string) => `'${value.replaceAll("'", "''")}'`
 
-/** Oportunidad de prueba creada directo en la base (de José, de la seed) en la etapa indicada. */
-function createLead(title: string, stageName = 'Nuevo'): string {
+/** Oportunidad de prueba creada directo en la base (de José, en el negocio de la prueba) en la etapa indicada. */
+function createLead(tenant: Tenant, title: string, stageName = 'Nuevo'): string {
   return localSql(`
     insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value, created_by)
-    select c.organization_id, c.id, p.id, s.id, ${sqlText(title)}, 5000,
-           (select id from auth.users where email = 'admin.a@example.com')
+    select c.organization_id, c.id, p.id, s.id, ${sqlText(title)}, 5000, '${tenant.admin.id}'
     from public.contacts c
     join public.pipelines p on p.organization_id = c.organization_id and p.is_default
     join public.pipeline_stages s on s.pipeline_id = p.id and s.name = ${sqlText(stageName)}
-    where c.email = 'jose.demo@example.com'
+    where c.organization_id = '${tenant.organizationId}' and c.email = 'jose.demo@example.com'
     returning id;`)
 }
 
@@ -120,9 +112,10 @@ async function moveWithKeyboard(page: Page, title: string, steps: number) {
 
 test('crear una oportunidad → moverla con el mouse y con el teclado → recargar y sigue ahí', async ({
   page,
+  tenant,
 }) => {
   const title = unique('Afinación mayor')
-  await signIn(page, 'admin.a@example.com')
+  await signIn(page, tenant.admin.email)
   await openBoard(page)
 
   // Crear.
@@ -179,14 +172,15 @@ test('crear una oportunidad → moverla con el mouse y con el teclado → recarg
 
 test('de "Nuevo" a "Ganado": con el mouse y con el teclado se registra el cierre', async ({
   page,
+  tenant,
 }) => {
   const byMouse = unique('Mouse a Ganado')
   const byKeyboard = unique('Teclado a Ganado')
-  createLead(byMouse)
-  createLead(byKeyboard)
+  createLead(tenant, byMouse)
+  createLead(tenant, byKeyboard)
   // Ancho suficiente para ver las 6 columnas y soltar con el mouse en "Ganado".
   await page.setViewportSize({ width: 2200, height: 1000 })
-  await signIn(page, 'admin.a@example.com')
+  await signIn(page, tenant.admin.email)
   await openBoard(page)
 
   await dragWithMouse(page, byMouse, 'Ganado')
@@ -215,10 +209,11 @@ test('de "Nuevo" a "Ganado": con el mouse y con el teclado se registra el cierre
 
 test('Escape cancela; si la base rechaza el cambio, la tarjeta regresa y se avisa; perder pide el motivo', async ({
   page,
+  tenant,
 }) => {
   const title = unique('Reversión')
-  createLead(title)
-  await signIn(page, 'admin.a@example.com')
+  createLead(tenant, title)
+  await signIn(page, tenant.admin.email)
   await openBoard(page)
 
   // Escape cancela sin mover.
@@ -270,11 +265,12 @@ test('Escape cancela; si la base rechaza el cambio, la tarjeta regresa y se avis
 
 test('en el celular se cambia la etapa con "Mover a…" y la página no se desborda', async ({
   page,
+  tenant,
 }) => {
   const title = unique('Celular')
-  createLead(title)
+  createLead(tenant, title)
   await page.setViewportSize({ width: 390, height: 844 })
-  await signIn(page, 'admin.a@example.com')
+  await signIn(page, tenant.admin.email)
   await page.goto(`/app/${organizationIdFrom(page)}/oportunidades`)
   await expect(card(page, title)).toBeVisible()
   // Sin arrastrar: no hay botón de mover ni tarjeta arrastrable.
@@ -305,10 +301,11 @@ test('en el celular se cambia la etapa con "Mover a…" y la página no se desbo
 
 test('un member no puede borrar oportunidades: ni en la interfaz ni directo contra la API', async ({
   page,
+  tenant,
 }) => {
   const title = unique('Del member')
-  const leadId = createLead(title)
-  await signIn(page, 'member.a@example.com')
+  const leadId = createLead(tenant, title)
+  await signIn(page, tenant.member.email)
   const organizationId = organizationIdFrom(page)
   await openBoard(page)
   await expect(page.getByRole('link', { name: 'Papelera' })).toHaveCount(0)
@@ -335,12 +332,13 @@ test('un member no puede borrar oportunidades: ni en la interfaz ni directo cont
 
 test('un contacto con oportunidades activas no se puede eliminar y se explica por qué', async ({
   page,
+  tenant,
 }) => {
-  // Lucía (seed) tiene "Mantenimiento de flotilla (demo)" abierta.
+  // Lucía (copia de la seed) tiene "Mantenimiento de flotilla (demo)" abierta.
   const contactId = localSql(
-    `select id from public.contacts where email = 'lucia.demo@example.com';`,
+    `select id from public.contacts where organization_id = '${tenant.organizationId}' and email = 'lucia.demo@example.com';`,
   )
-  await signIn(page, 'admin.a@example.com')
+  await signIn(page, tenant.admin.email)
   await page.goto(`/app/${organizationIdFrom(page)}/contactos/${contactId}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Lucía Demo Hernández' })).toBeVisible()
   await expect(
@@ -413,14 +411,15 @@ test('la lista filtra por etapa, responsable y seguimiento vencido, y busca por 
 
 test('la ficha del contacto muestra su historial y el de sus oportunidades, con la oportunidad de origen', async ({
   page,
+  tenant,
 }) => {
   const title = unique('Historial combinado')
   const note = `Nota en la oportunidad ${title}`
-  const leadId = createLead(title)
+  const leadId = createLead(tenant, title)
   const contactId = localSql(
-    `select id from public.contacts where email = 'jose.demo@example.com';`,
+    `select id from public.contacts where organization_id = '${tenant.organizationId}' and email = 'jose.demo@example.com';`,
   )
-  await signIn(page, 'member.a@example.com')
+  await signIn(page, tenant.member.email)
   const organizationId = organizationIdFrom(page)
 
   // Nota y cambio de etapa desde la ficha de la oportunidad.

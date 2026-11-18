@@ -1,43 +1,37 @@
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
+import { expect, test } from './support/fixtures'
 import { organizationIdFrom, signIn } from './support/helpers'
-import { localSql } from './support/local-db'
+import { localSql, type Tenant } from './support/local-db'
 
-// Sesión 6 — tareas y "Seguimientos pendientes". Datos con prefijo propio; se borran físicamente al terminar.
-// Parte aleatoria: cada worker carga el archivo por separado y no deben compartir el prefijo.
+// Sesión 6 — tareas y "Seguimientos pendientes". Las pruebas que escriben usan su propio negocio (fixture
+// `tenant`, una copia de "Taller Demo A" que se borra al terminar); las de solo lectura usan la seed.
 const RUN = `E2E-T ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-
-test.afterAll(() => {
-  localSql(`
-    delete from public.tasks where title like '${RUN}%';
-    delete from public.leads where title like '${RUN}%';`)
-})
 
 let counter = 0
 const unique = (label: string) => `${RUN}-${(counter += 1)}-${Date.now().toString(36)} ${label}`
 const sqlText = (value: string) => `'${value.replaceAll("'", "''")}'`
 
 /**
- * Oportunidad de prueba (de José, de la seed) con el próximo seguimiento indicado (SQL). En "Negociación": las
- * pruebas de arrastre de leads.spec.ts usan Nuevo, Contactado y Ganado, y una tarjeta nueva en esas columnas
- * movería sus tarjetas a mitad del arrastre.
+ * Oportunidad de prueba (de José, en el negocio de la prueba) en "Negociación", con el próximo seguimiento
+ * indicado (SQL) y el responsable indicado.
  */
 function createLead(
+  tenant: Tenant,
   title: string,
   followUp: string,
-  ownerEmail = 'member.a@example.com',
+  owner: 'member' | 'admin' = 'member',
   createdAt = 'now()',
 ): string {
   return localSql(`
     insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value, next_follow_up_at,
                               owner_id, created_by, created_at)
     select c.organization_id, c.id, p.id, s.id, ${sqlText(title)}, 5000, ${followUp},
-           (select id from auth.users where email = ${sqlText(ownerEmail)}),
-           (select id from auth.users where email = 'admin.a@example.com'), ${createdAt}
+           '${tenant[owner].id}', '${tenant.admin.id}', ${createdAt}
     from public.contacts c
     join public.pipelines p on p.organization_id = c.organization_id and p.is_default
     join public.pipeline_stages s on s.pipeline_id = p.id and s.name = 'Negociación'
-    where c.email = 'jose.demo@example.com'
+    where c.organization_id = '${tenant.organizationId}' and c.email = 'jose.demo@example.com'
     returning id;`)
 }
 
@@ -62,12 +56,13 @@ function taskRow(page: Page, listName: string, title: string) {
 
 test('crear una tarea desde una oportunidad → verla en Mis tareas → completarla → sale de pendientes', async ({
   page,
+  tenant,
 }) => {
   const leadTitle = unique('Oportunidad con tarea')
   const taskTitle = unique('Llamar para confirmar')
   // Seguimiento de la oportunidad en el futuro: lo único pendiente será la tarea.
-  const leadId = createLead(leadTitle, `now() + interval '5 days'`)
-  await signIn(page, 'member.a@example.com')
+  const leadId = createLead(tenant, leadTitle, `now() + interval '5 days'`)
+  await signIn(page, tenant.member.email)
   const organizationId = organizationIdFrom(page)
 
   // Desde la ficha de la oportunidad, con vencimiento ayer (hora de CDMX).
@@ -122,8 +117,8 @@ test('crear una tarea desde una oportunidad → verla en Mis tareas → completa
   await expect(taskRow(page, 'Mis tareas', taskTitle)).toHaveCount(0)
   expect(
     localSql(
-      `select t.status || '|' || (t.completed_by = u.id) from public.tasks t, auth.users u
-       where t.title = ${sqlText(taskTitle)} and u.email = 'member.a@example.com';`,
+      `select t.status || '|' || (t.completed_by = '${tenant.member.id}') from public.tasks t
+       where t.title = ${sqlText(taskTitle)};`,
     ),
   ).toBe('done|true')
 
@@ -151,15 +146,16 @@ test('crear una tarea desde una oportunidad → verla en Mis tareas → completa
 
 test('una oportunidad con seguimiento vencido aparece en Seguimientos pendientes (y sale al programarlo)', async ({
   page,
+  tenant,
 }) => {
   const overdue = unique('Seguimiento vencido')
   const withoutDate = unique('Sin fecha de seguimiento')
   const onTime = unique('Seguimiento al día')
-  createLead(overdue, `now() - interval '2 days'`)
-  createLead(withoutDate, 'null', 'admin.a@example.com')
-  createLead(onTime, `now() + interval '2 days'`)
+  createLead(tenant, overdue, `now() - interval '2 days'`)
+  createLead(tenant, withoutDate, 'null', 'admin')
+  createLead(tenant, onTime, `now() + interval '2 days'`)
 
-  await signIn(page, 'admin.a@example.com')
+  await signIn(page, tenant.admin.email)
 
   // Contador en la barra lateral (tareas vencidas + oportunidades pendientes).
   const counter = page.getByTestId('follow-ups-count')
@@ -200,37 +196,76 @@ test('una oportunidad con seguimiento vencido aparece en Seguimientos pendientes
   await expect(leads.getByRole('listitem').filter({ hasText: overdue })).toHaveCount(0)
 })
 
-test('al entrar avisa de los seguimientos pendientes y lleva a la lista', async ({ page }) => {
-  createLead(unique('Para el aviso'), `now() - interval '1 day'`)
-  await signIn(page, 'owner.a@example.com')
-  const toast = page.getByText(/^Tienes \d+ seguimientos? pendientes?$/).first()
-  await expect(toast).toBeVisible()
-  await page.getByRole('button', { name: 'Ver pendientes' }).first().click()
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Seguimientos pendientes' }),
-  ).toBeVisible()
-  // Una vez por pestaña: al volver al inicio no se repite el aviso (el Inicio lo muestra como recuadro).
-  await page.getByRole('link', { name: 'Inicio' }).click()
+test('aviso de pendientes: nunca en el Inicio; en otra pantalla, una vez (flotante en escritorio, dentro de la página en el celular)', async ({
+  page,
+  context,
+  tenant,
+}) => {
+  createLead(tenant, unique('Para el aviso'), `now() - interval '1 day'`)
+  const floating = (target: Page) =>
+    target
+      .locator('[data-sonner-toast]')
+      .filter({ hasText: /Tienes \d+ seguimientos? pendientes?/ })
+
+  // Al iniciar sesión se llega al Inicio: ahí está el recuadro y no sale el aviso flotante. Cuenta como
+  // avisado: al pasar a otra pantalla en la misma pestaña tampoco sale.
+  await signIn(page, tenant.owner.email)
+  const organizationId = organizationIdFrom(page)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Hola')
   await expect(page.getByRole('link', { name: 'Ver pendientes' })).toBeVisible()
-  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'seguimiento' })).toHaveCount(
-    0,
-  )
+  await page.getByRole('link', { name: 'Contactos', exact: true }).first().click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Contactos', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByTestId('follow-ups-count')).toBeVisible()
+  await expect(floating(page)).toHaveCount(0)
+
+  // Otra pestaña (su propio sessionStorage), en escritorio, entrando directo a Contactos: aviso flotante.
+  const desktop = await context.newPage()
+  await desktop.goto(`/app/${organizationId}/contactos`)
+  await expect(floating(desktop)).toBeVisible()
+  await expect(desktop.getByTestId('follow-ups-inline-notice')).toHaveCount(0)
+  await floating(desktop).getByRole('button', { name: 'Ver pendientes' }).click()
+  await expect(
+    desktop.getByRole('heading', { level: 1, name: 'Seguimientos pendientes' }),
+  ).toBeVisible()
+  // Una vez por pestaña: al volver a otra pantalla no se repite.
+  await desktop.getByRole('link', { name: 'Tareas', exact: true }).click()
+  await expect(desktop.getByRole('heading', { level: 1, name: 'Tareas' })).toBeVisible()
+  await expect(floating(desktop)).toHaveCount(0)
+
+  // Celular: el aviso va dentro de la página, arriba del título (lo empuja, no lo tapa), y se puede cerrar.
+  const mobile = await context.newPage()
+  await mobile.setViewportSize({ width: 390, height: 844 })
+  await mobile.goto(`/app/${organizationId}/contactos`)
+  const notice = mobile.getByTestId('follow-ups-inline-notice')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText(/Tienes \d+ seguimientos? pendientes?/)
+  await expect(floating(mobile)).toHaveCount(0)
+  await expect(notice).not.toHaveCSS('position', 'fixed')
+  await expect(notice).not.toHaveCSS('position', 'absolute')
+  const noticeBox = await notice.boundingBox()
+  const titleBox = await mobile.getByRole('heading', { level: 1, name: 'Contactos' }).boundingBox()
+  expect(noticeBox && titleBox && noticeBox.y + noticeBox.height <= titleBox.y).toBe(true)
+  await notice.getByRole('button', { name: 'Cerrar aviso' }).click()
+  await expect(notice).toHaveCount(0)
 })
 
 test('un member solo puede eliminar las tareas que creó; desde el contacto también se crean', async ({
   page,
+  tenant,
 }) => {
   const ofAdmin = unique('Creada por admin')
   const ofMember = unique('Creada por member')
   localSql(`
     insert into public.tasks (organization_id, title, contact_id, created_by)
-    select c.organization_id, ${sqlText(ofAdmin)}, c.id, (select id from auth.users where email = 'admin.a@example.com')
-    from public.contacts c where c.email = 'jose.demo@example.com';`)
+    select c.organization_id, ${sqlText(ofAdmin)}, c.id, '${tenant.admin.id}'
+    from public.contacts c
+    where c.organization_id = '${tenant.organizationId}' and c.email = 'jose.demo@example.com';`)
   const contactId = localSql(
-    `select id from public.contacts where email = 'jose.demo@example.com';`,
+    `select id from public.contacts where organization_id = '${tenant.organizationId}' and email = 'jose.demo@example.com';`,
   )
-  await signIn(page, 'member.a@example.com')
+  await signIn(page, tenant.member.email)
   const organizationId = organizationIdFrom(page)
   await page.goto(`/app/${organizationId}/contactos/${contactId}`)
 
@@ -274,17 +309,19 @@ test('en el celular las tareas y los seguimientos no se desbordan', async ({ pag
 
 test('una nota agregada aparece arriba en el historial con la fecha en formato es-MX', async ({
   page,
+  tenant,
 }) => {
   const leadTitle = unique('Historial con nota')
   const note = `Nota ${leadTitle}`
   // Creada hace una hora: la nota (ahora) debe quedar arriba de "Oportunidad creada".
   const leadId = createLead(
+    tenant,
     leadTitle,
     `now() + interval '3 days'`,
-    'member.a@example.com',
+    'member',
     `now() - interval '1 hour'`,
   )
-  await signIn(page, 'member.a@example.com')
+  await signIn(page, tenant.member.email)
   const organizationId = organizationIdFrom(page)
   await page.goto(`/app/${organizationId}/oportunidades/${leadId}`)
   await page.getByLabel('Detalle', { exact: true }).fill(note)

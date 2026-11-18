@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './support/fixtures'
 
 import { signIn } from './support/helpers'
 
@@ -17,12 +17,13 @@ test('en el celular, el menú se abre con un botón y muestra navegación y nego
   await expect(menu.getByText('Contactos')).toBeVisible()
 })
 
-test('perfil: cambiar el nombre se refleja en el menú de la cuenta', async ({ page }) => {
-  await signIn(page, 'admin.a@example.com')
+test('perfil: cambiar el nombre se refleja en el menú de la cuenta', async ({ page, tenant }) => {
+  // Cuenta propia de la prueba: cambiar el nombre de admin.a ensuciaba la seed ("Adán Editado …").
+  await signIn(page, tenant.admin.email)
   await page.getByRole('button', { name: /^Tu cuenta:/ }).click()
   await page.getByRole('menuitem', { name: 'Mi perfil' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Mi perfil' })).toBeVisible()
-  await expect(page.getByLabel('Correo')).toHaveValue('admin.a@example.com')
+  await expect(page.getByLabel('Correo')).toHaveValue(tenant.admin.email)
 
   const newName = `Adán Editado ${Date.now()}`
   await page.getByLabel('Nombre').fill(newName)
