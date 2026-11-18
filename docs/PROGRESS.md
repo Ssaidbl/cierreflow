@@ -693,3 +693,74 @@ Decisiones del usuario: el hallazgo 3 se acepta como comportamiento de Supabase 
 - `Strict-Transport-Security` cuando haya dominio propio.
 - Purga de `audit_logs` a 12 meses.
 
+
+## Sesión 10 — Rediseño visual y paisajes en pixel art (2026-11-18)
+
+**Estado: ✅ cerrada.** Cambió el aspecto de toda la app; la funcionalidad, los datos y los flujos siguen igual. Detalle: `DESIGN.md`.
+
+**Imágenes**
+- Las 7 ilustraciones se copiaron de Descargas a `docs/design/paisajes/`. El nombre de `onboarding.png` empezaba con un carácter invisible (U+206D); se copió como `onboarding.png`.
+- `pnpm pixelate` (`scripts/pixelate-landscapes.mjs`, sharp) genera WebP de pixel art real:
+  - cuadrícula uniforme;
+  - una paleta de 32 colores compartida por todas las escenas;
+  - escalado con vecino más cercano.
+
+  La más pesada pesa 36 KB (el límite era 200 KB).
+
+**Decisiones del usuario (2026-11-18)**
+- Aprobó las 6 propuestas:
+  1. Login en espejo.
+  2. En celular, solo la marca sobre el paisaje.
+  3. `/design-preview` solo en desarrollo.
+  4. Barras solo donde hay un total real; sin pastillas de "cambio".
+  5. Borde de campos 3:1.
+  6. Se conservan los nombres de la app ("Contactos").
+- Después pidió 3 ajustes, ya hechos:
+  1. Cuadrícula más fina en login y onboarding (480 de ancho).
+  2. La frase del login completa sobre cielo azul limpio.
+  3. Fechas con la fuente normal.
+
+**Hecho**
+- Tokens en `src/index.css`:
+  - fondo `#f5f4f0`, tarjetas `#fbfaf7`, texto carbón y gris medio, botón principal casi negro;
+  - acento azul cielo (enlaces, foco, selección, etapa activa), pastillas suaves;
+  - sombras y radios;
+  - Geist y Geist Mono autoalojadas.
+- Componentes base reescritos sobre los tokens.
+- Componentes nuevos: `PageTitle` (dos tonos), `KeyValueList`, `ProgressBar`, `Landscape`/`SceneSprite`, `PixelEdge` (borde rasgado en SVG, original), `SceneShell` y `SceneMessage`.
+- Las 29 pantallas con el nuevo diseño:
+  - acceso, registro, recuperación, invitación, portada y "Crea tu negocio" con paisaje grande;
+  - franja de paisaje en el Inicio;
+  - ilustraciones en los estados vacíos de contactos, oportunidades y tareas;
+  - paisaje de "sin acceso" en "No tienes acceso" y en el 404.
+- `/design-preview` (solo en desarrollo) con los componentes reales.
+
+**Pruebas nuevas:** `tests/e2e/design.spec.ts` (11):
+- contraste AA del texto contra cada pixel del paisaje que tiene detrás;
+- en el login de escritorio (5 tamaños), cielo azul limpio detrás de la frase;
+- paisajes decorativos y pixelados;
+- sin desborde horizontal.
+
+Mutaciones comprobadas: la frase visible en celular da 1.2:1 a 3.2:1, y la frase bajada en escritorio deja miles de pixeles fuera del cielo.
+
+**Errores encontrados y resueltos**
+- **Falso positivo posible en la prueba de contraste:** si el paisaje todavía no se pintaba, se medía contra el fondo. Ahora la prueba espera a que cada imagen esté cargada y decodificada.
+- **Al extender el cielo del login, la copa del árbol grande quedaba cortada en línea recta.** Se recortó la escena antes del árbol.
+- **Las capturas de página completa no mostraban las imágenes fuera de pantalla** (decodificación diferida). El script de capturas recorre la página antes de capturar.
+- **En la ficha de oportunidad (celular), el valor de "Próximo seguimiento" se partía.** Ahora las filas etiqueta→valor bajan el valor cuando no cabe.
+- **Los botones dentro de un aviso salían subrayados**, y los toasts usaban los colores de la librería y seguían el tema oscuro del sistema. Ambos se corrigieron.
+
+**Verificación final, en orden (base recién reiniciada con `supabase db reset`):**
+- `pnpm typecheck` 0; `pnpm lint` 0; `pnpm format:check` 0;
+- `pnpm test` 307/307 (24 archivos);
+- `supabase test db` 836/836 (18 archivos);
+- `pnpm build` 0;
+- `pnpm test:e2e` 62/62 con 2 workers (54.7 s);
+- `pnpm check:secrets` "Sin secretos en dist/client (131 archivos revisados)";
+- `/design-preview` no aparece en `dist/client` (0 coincidencias); 0 referencias a Google Fonts;
+- 58 capturas (29 pantallas × 1280 y 390 px) con 0 px de desborde horizontal.
+
+**Pendiente**
+- `next-themes` quedó sin uso (se puede quitar de las dependencias).
+- Los selectores segmentados con muchas opciones (Tareas, Configuración) se desplazan de lado en celular, como antes.
+- Despliegue: requiere que el usuario cree las cuentas.
