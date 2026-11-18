@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router'
 
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
@@ -9,9 +10,13 @@ import { FieldGroup } from '@/components/ui/field'
 import { AuthCard, TextLink } from '@/features/auth/components/auth-card'
 import { signInSchema, type SignInValues } from '@/features/auth/schemas'
 import { toUserMessage } from '@/lib/errors'
+import { safeNextPath } from '@/lib/safe-redirect'
 import { supabase } from '@/lib/supabase'
 
 export function LoginPage() {
+  const [searchParams] = useSearchParams()
+  const next = safeNextPath(searchParams.get('next'))
+  const nextQuery = next ? `?next=${encodeURIComponent(next)}` : ''
   const [formError, setFormError] = useState<string | null>(null)
   const form = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
@@ -33,7 +38,8 @@ export function LoginPage() {
       description="Entra para ver tus clientes, oportunidades y tareas."
       footer={
         <p>
-          ¿Todavía no tienes cuenta? <TextLink to="/registro">Crea una gratis</TextLink>
+          ¿Todavía no tienes cuenta?{' '}
+          <TextLink to={`/registro${nextQuery}`}>Crea una gratis</TextLink>
         </p>
       }
     >

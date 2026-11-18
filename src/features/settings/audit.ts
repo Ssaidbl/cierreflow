@@ -1,0 +1,186 @@
+import { ROLE_LABELS, type OrganizationRole } from '@/features/organizations/catalogs'
+
+// Bitácora (audit_logs) en palabras para personas. Los registros los escribe la base con triggers
+// (private.audit_row_change); aquí solo se describen. La pantalla muestra equipo, invitaciones, embudo y
+// datos del negocio; contactos y oportunidades también se registran, pero se consultarán en sus módulos.
+
+export const AUDIT_PAGE_SIZE = 25
+
+export const AUDIT_CATEGORIES = {
+  todo: 'Todo',
+  equipo: 'Equipo e invitaciones',
+  embudo: 'Embudo',
+  negocio: 'Datos del negocio y plan',
+} as const
+
+export type AuditCategory = keyof typeof AUDIT_CATEGORIES
+
+export const AUDIT_CATEGORY_TABLES: Record<AuditCategory, string[]> = {
+  equipo: ['organization_members', 'organization_invitations'],
+  embudo: ['pipelines', 'pipeline_stages'],
+  negocio: ['organizations', 'organization_settings', 'organization_subscriptions'],
+  todo: [
+    'organization_members',
+    'organization_invitations',
+    'pipelines',
+    'pipeline_stages',
+    'organizations',
+    'organization_settings',
+    'organization_subscriptions',
+  ],
+}
+
+export function isAuditCategory(value: string | null): value is AuditCategory {
+  return value !== null && Object.hasOwn(AUDIT_CATEGORIES, value)
+}
+
+export type AuditEntry = {
+  id: number
+  action: string
+  table_name: string
+  record_id: string
+  actor_id: string | null
+  actor_label: string | null
+  subject_label: string | null
+  changes: Record<string, [unknown, unknown]>
+  created_at: string
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  name: 'nombre',
+  industry: 'sector',
+  city: 'ciudad',
+  state: 'estado',
+  business_phone: 'teléfono',
+  business_email: 'correo',
+  legal_name: 'razón social',
+  tax_id: 'RFC',
+  address_line: 'dirección',
+  postal_code: 'código postal',
+  timezone: 'zona horaria',
+  follow_up_default_days: 'días para el próximo seguimiento',
+  plan_id: 'plan',
+  status: 'estado',
+  color: 'color',
+  position: 'orden',
+}
+
+function roleLabel(value: unknown): string {
+  return typeof value === 'string' && Object.hasOwn(ROLE_LABELS, value)
+    ? ROLE_LABELS[value as OrganizationRole]
+    : 'otro rol'
+}
+
+const quote = (value: unknown) => `"${typeof value === 'string' ? value : ''}"`
+
+function fieldList(changes: AuditEntry['changes']): string {
+  const labels = Object.keys(changes)
+    .map((key) => FIELD_LABELS[key])
+    .filter((label): label is string => Boolean(label))
+  if (labels.length === 0) return 'sus datos'
+  if (labels.length === 1) return labels[0] ?? ''
+  return `${labels.slice(0, -1).join(', ')} y ${labels.at(-1) ?? ''}`
+}
+
+/** Quién hizo el cambio: el nombre guardado en el momento, o "El sistema" si no hubo usuario. */
+export function actorText(entry: Pick<AuditEntry, 'actor_id' | 'actor_label'>): string {
+  if (entry.actor_label) return entry.actor_label
+  return entry.actor_id ? 'Alguien que ya no tiene cuenta' : 'El sistema'
+}
+
+/** Frase que describe el registro, sin el autor (se muestra aparte). */
+export function describeAuditEntry(entry: AuditEntry): string {
+  const subject = entry.subject_label ?? 'alguien'
+  const changes = entry.changes
+  switch (entry.action) {
+    case 'member_join':
+      return `${subject} entró al equipo como ${roleLabel(changes.role?.[1])}`
+    case 'member_leave':
+      return `${subject} salió del negocio`
+    case 'member_remove':
+      return `Quitó a ${subject} del equipo`
+    case 'role_change':
+      return `Cambió el rol de ${subject} de ${roleLabel(changes.role?.[0])} a ${roleLabel(changes.role?.[1])}`
+    case 'ownership_transfer':
+      return `Transfirió la propiedad del negocio a ${subject}`
+    case 'invitation_create':
+      return `Invitó a ${subject} como ${roleLabel(changes.role?.[1])}`
+    case 'invitation_revoke':
+      return `Canceló la invitación de ${subject}`
+    case 'invitation_accept':
+      return `${subject} aceptó su invitación`
+    default:
+      break
+  }
+
+  switch (entry.table_name) {
+    case 'organization_invitations':
+      return `Borró la invitación de ${subject}`
+    case 'pipeline_stages':
+      if (entry.action === 'insert') return `Agregó la etapa ${quote(entry.subject_label)}`
+      if (entry.action === 'delete') return `Eliminó la etapa ${quote(entry.subject_label)}`
+      if (changes.name) {
+        return `Renombró la etapa ${quote(changes.name[0])} a ${quote(changes.name[1])}`
+      }
+      if (isReorderOnly(entry)) return 'Cambió el orden de las etapas del embudo'
+      return `Cambió ${fieldList(changes)} de la etapa ${quote(entry.subject_label)}`
+    case 'pipelines':
+      if (entry.action === 'insert') return `Creó el embudo ${quote(entry.subject_label)}`
+      if (entry.action === 'delete') return `Eliminó el embudo ${quote(entry.subject_label)}`
+      if (changes.name) {
+        return `Renombró el embudo ${quote(changes.name[0])} a ${quote(changes.name[1])}`
+      }
+      return `Cambió ${fieldList(changes)} del embudo`
+    case 'organizations':
+      if (entry.action === 'insert') return `Creó el negocio ${quote(entry.subject_label)}`
+      return `Actualizó los datos del negocio: ${fieldList(changes)}`
+    case 'organization_settings':
+      if (entry.action === 'insert') return 'Se preparó la configuración del negocio'
+      return `Cambió la configuración: ${fieldList(changes)}`
+    case 'organization_subscriptions':
+      if (entry.action === 'insert') return 'Se activó el plan del negocio'
+      return `Cambió el plan: ${fieldList(changes)}`
+    default:
+      return 'Hizo un cambio'
+  }
+}
+
+/** Una etapa que solo cambió de lugar. */
+export function isReorderOnly(entry: AuditEntry): boolean {
+  return (
+    entry.table_name === 'pipeline_stages' &&
+    entry.action === 'update' &&
+    Object.keys(entry.changes).length === 1 &&
+    'position' in entry.changes
+  )
+}
+
+export type AuditItem = { key: string; entry: AuditEntry; text: string }
+
+/**
+ * Agrupa lo que pasó en una misma operación: reordenar mueve varias etapas a la vez (mismo instante y autor)
+ * y se muestra como un solo renglón; al agregar o eliminar una etapa, la base vuelve a numerar las demás y
+ * esos movimientos no se muestran aparte.
+ */
+export function toAuditItems(entries: AuditEntry[]): AuditItem[] {
+  const structuralChanges = new Set(
+    entries
+      .filter(
+        (entry) =>
+          entry.table_name === 'pipeline_stages' &&
+          (entry.action === 'insert' || entry.action === 'delete'),
+      )
+      .map((entry) => `${entry.created_at}|${entry.actor_id ?? ''}`),
+  )
+  const items: AuditItem[] = []
+  const seenReorders = new Set<string>()
+  for (const entry of entries) {
+    if (isReorderOnly(entry)) {
+      const operation = `${entry.created_at}|${entry.actor_id ?? ''}`
+      if (structuralChanges.has(operation) || seenReorders.has(operation)) continue
+      seenReorders.add(operation)
+    }
+    items.push({ key: String(entry.id), entry, text: describeAuditEntry(entry) })
+  }
+  return items
+}

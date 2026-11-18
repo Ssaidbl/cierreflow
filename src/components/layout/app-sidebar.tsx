@@ -11,7 +11,6 @@ import { Link, useMatch } from 'react-router'
 
 import { OrganizationSwitcher } from '@/components/layout/organization-switcher'
 import { UserMenu } from '@/components/layout/user-menu'
-import { Badge } from '@/components/ui/badge'
 import {
   Sidebar,
   SidebarContent,
@@ -30,14 +29,9 @@ import {
 import { totalPending } from '@/features/follow-ups/channels'
 import { useFollowUpSummary } from '@/features/follow-ups/hooks'
 import type { MyOrganization } from '@/features/organizations/api'
+import { canManageSettings } from '@/features/team/permissions'
 
 const count = new Intl.NumberFormat('es-MX')
-
-// Módulos que llegan en las próximas sesiones: se muestran como "Próximamente", sin enlace.
-const UPCOMING = [
-  { label: 'Equipo', icon: UsersIcon },
-  { label: 'Configuración', icon: SettingsIcon },
-] as const
 
 export function AppSidebar({
   organization,
@@ -52,6 +46,8 @@ export function AppSidebar({
   const isLeads = useMatch({ path: '/app/:orgId/oportunidades', end: false }) !== null
   const isFollowUps = useMatch({ path: '/app/:orgId/seguimientos', end: false }) !== null
   const isTasks = useMatch({ path: '/app/:orgId/tareas', end: false }) !== null
+  const isTeam = useMatch({ path: '/app/:orgId/equipo', end: false }) !== null
+  const isSettings = useMatch({ path: '/app/:orgId/configuracion', end: false }) !== null
   // Contador de seguimientos pendientes: tareas vencidas + oportunidades activas sin seguimiento al día.
   const followUps = useFollowUpSummary(organization.id)
   const pending = followUps.data ? totalPending(followUps.data) : 0
@@ -148,22 +144,33 @@ export function AppSidebar({
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-              {UPCOMING.map(({ label, icon: Icon }) => (
-                <SidebarMenuItem key={label}>
-                  <SidebarMenuButton
-                    aria-disabled="true"
-                    disabled
-                    className="cursor-default"
-                    tooltip={`${label}: próximamente`}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isTeam} tooltip="Equipo">
+                  <Link
+                    to={`/app/${organization.id}/equipo`}
+                    aria-current={isTeam ? 'page' : undefined}
+                    onClick={() => setOpenMobile(false)}
                   >
-                    <Icon aria-hidden="true" />
-                    <span>{label}</span>
-                    <Badge variant="secondary" className="ml-auto text-[0.65rem]">
-                      Próximamente
-                    </Badge>
+                    <UsersIcon aria-hidden="true" />
+                    <span>Equipo</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              {/* Solo Owner y Admin: un member no ve la configuración (la base también lo impide). */}
+              {canManageSettings(organization.role) && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={isSettings} tooltip="Configuración">
+                    <Link
+                      to={`/app/${organization.id}/configuracion`}
+                      aria-current={isSettings ? 'page' : undefined}
+                      onClick={() => setOpenMobile(false)}
+                    >
+                      <SettingsIcon aria-hidden="true" />
+                      <span>Configuración</span>
+                    </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              ))}
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

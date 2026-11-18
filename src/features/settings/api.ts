@@ -1,0 +1,225 @@
+import type { PostgrestError } from '@supabase/supabase-js'
+
+import type { AuditCategory } from '@/features/settings/audit'
+import { AUDIT_CATEGORY_TABLES, AUDIT_PAGE_SIZE, type AuditEntry } from '@/features/settings/audit'
+import type { BusinessUpdate } from '@/features/settings/schemas'
+import { NotAvailableError } from '@/lib/errors'
+import { supabase } from '@/lib/supabase'
+
+// Configuración del negocio con supabase-js y la sesión del usuario. Todo lo que se escribe aquí lo permite
+// la RLS solo a Owner y Admin (organizations_update, pipelines_*, pipeline_stages_*); el plan, el uso y la
+// bitácora también son de solo lectura para Owner y Admin (organization_subscriptions_select,
+// audit_logs_select). Las RPC add_pipeline_stage y reorder_pipeline_stages son invoker.
+
+// ── Datos del negocio ───────────────────────────────────────────────────────
+
+export type BusinessDetails = {
+  name: string
+  industry: string | null
+  city: string | null
+  state: string | null
+  business_phone: string | null
+}
+
+export async function getBusinessDetails(organizationId: string): Promise<BusinessDetails> {
+  const { data, error } = await supabase
+    .from('organizations')
+    .select('name, industry, city, state, business_phone')
+    .eq('id', organizationId)
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function updateBusinessDetails(organizationId: string, values: BusinessUpdate) {
+  const { data, error } = await supabase
+    .from('organizations')
+    .update(values)
+    .eq('id', organizationId)
+    .select('id')
+  if (error) throw error
+  if (data.length === 0) {
+    throw new NotAvailableError('No tienes permiso para cambiar los datos de este negocio.')
+  }
+}
+
+// ── Embudo ──────────────────────────────────────────────────────────────────
+
+export async function renamePipeline(organizationId: string, pipelineId: string, name: string) {
+  const { data, error } = await supabase
+    .from('pipelines')
+    .update({ name })
+    .eq('organization_id', organizationId)
+    .eq('id', pipelineId)
+    .select('id')
+  if (error) throw error
+  if (data.length === 0) throw new NotAvailableError('No tienes permiso para editar este embudo.')
+}
+
+export async function renameStage(organizationId: string, stageId: string, name: string) {
+  const { data, error } = await supabase
+    .from('pipeline_stages')
+    .update({ name })
+    .eq('organization_id', organizationId)
+    .eq('id', stageId)
+    .select('id')
+  if (error) throw error
+  if (data.length === 0) throw new NotAvailableError('Esta etapa ya no existe. Recarga la página.')
+}
+
+export async function addStage(pipelineId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc('add_pipeline_stage', {
+    p_pipeline_id: pipelineId,
+    p_name: name,
+  })
+  if (error) throw error
+  return data
+}
+
+/** `openStageIds`: TODAS las etapas abiertas en el orden nuevo (Ganado y Perdido siempre al final). */
+export async function reorderStages(pipelineId: string, openStageIds: string[]) {
+  const { error } = await supabase.rpc('reorder_pipeline_stages', {
+    p_pipeline_id: pipelineId,
+    p_stage_ids: openStageIds,
+  })
+  if (error) throw error
+}
+
+export async function deleteStage(organizationId: string, stageId: string) {
+  const { error, count } = await supabase
+    .from('pipeline_stages')
+    .delete({ count: 'exact' })
+    .eq('organization_id', organizationId)
+    .eq('id', stageId)
+  if (error) throw error
+  if (!count) throw new NotAvailableError('Esta etapa ya no existe. Recarga la página.')
+}
+
+/** Oportunidades por etapa, incluidas las de la papelera (también impiden borrar la etapa). */
+export async function countLeadsByStage(
+  organizationId: string,
+  stageIds: string[],
+): Promise<Record<string, number>> {
+  const results = await Promise.all(
+    stageIds.map(async (stageId) => {
+      const { count, error } = await supabase
+        .from('leads')
+        .select('id', { count: 'exact', head: true })
+        .eq('organization_id', organizationId)
+        .eq('stage_id', stageId)
+      if (error) throw error
+      return [stageId, count ?? 0] as const
+    }),
+  )
+  return Object.fromEntries(results)
+}
+
+// ── Plan y uso ──────────────────────────────────────────────────────────────
+
+export type PlanUsage = {
+  plan: {
+    name: string
+    description: string | null
+    priceMonthly: number
+    maxMembers: number | null
+    maxContacts: number | null
+    maxActiveLeads: number | null
+    maxPipelines: number | null
+  }
+  status: string
+  members: number
+  pendingInvitations: number
+  contacts: number
+  activeLeads: number
+  pipelines: number
+}
+
+function headCount(result: { count: number | null; error: PostgrestError | null }): number {
+  if (result.error) throw result.error
+  return result.count ?? 0
+}
+
+/** Conteos con las mismas reglas que enforce_plan_limits (contactos y oportunidades sin papelera). */
+export async function getPlanUsage(organizationId: string): Promise<PlanUsage | null> {
+  const now = new Date().toISOString()
+  const head = { count: 'exact', head: true } as const
+  const [subscription, members, pending, contacts, leads, pipelines] = await Promise.all([
+    supabase
+      .from('organization_subscriptions')
+      .select(
+        'status, plan:plans(name, description, price_monthly, max_members, max_contacts, max_active_leads, max_pipelines)',
+      )
+      .eq('organization_id', organizationId)
+      .maybeSingle(),
+    supabase
+      .from('organization_members')
+      .select('user_id', head)
+      .eq('organization_id', organizationId),
+    supabase
+      .from('organization_invitations')
+      .select('id', head)
+      .eq('organization_id', organizationId)
+      .is('accepted_at', null)
+      .is('revoked_at', null)
+      .gt('expires_at', now),
+    supabase
+      .from('contacts')
+      .select('id', head)
+      .eq('organization_id', organizationId)
+      .is('deleted_at', null),
+    supabase
+      .from('leads')
+      .select('id', head)
+      .eq('organization_id', organizationId)
+      .eq('status', 'open')
+      .is('deleted_at', null),
+    supabase.from('pipelines').select('id', head).eq('organization_id', organizationId),
+  ])
+  if (subscription.error) throw subscription.error
+  if (!subscription.data) return null
+  const plan = subscription.data.plan
+  return {
+    plan: {
+      name: plan.name,
+      description: plan.description,
+      priceMonthly: Number(plan.price_monthly),
+      maxMembers: plan.max_members,
+      maxContacts: plan.max_contacts,
+      maxActiveLeads: plan.max_active_leads,
+      maxPipelines: plan.max_pipelines,
+    },
+    status: subscription.data.status,
+    members: headCount(members),
+    pendingInvitations: headCount(pending),
+    contacts: headCount(contacts),
+    activeLeads: headCount(leads),
+    pipelines: headCount(pipelines),
+  }
+}
+
+// ── Bitácora ────────────────────────────────────────────────────────────────
+
+export async function listAuditEntries({
+  organizationId,
+  category,
+  page,
+}: {
+  organizationId: string
+  category: AuditCategory
+  page: number
+}): Promise<{ rows: AuditEntry[]; total: number }> {
+  const from = (page - 1) * AUDIT_PAGE_SIZE
+  const { data, error, count } = await supabase
+    .from('audit_logs')
+    .select(
+      'id, action, table_name, record_id, actor_id, actor_label, subject_label, changes, created_at',
+      { count: 'exact' },
+    )
+    .eq('organization_id', organizationId)
+    .in('table_name', AUDIT_CATEGORY_TABLES[category])
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, from + AUDIT_PAGE_SIZE - 1)
+  if (error) throw error
+  return { rows: data as AuditEntry[], total: count ?? 0 }
+}

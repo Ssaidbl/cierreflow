@@ -10,12 +10,16 @@ export type TeamMember = {
   role: OrganizationRole
   fullName: string | null
   email: string
+  /** Desde cuándo está en el negocio. */
+  joinedAt: string
 }
 
 export async function listTeamMembers(organizationId: string): Promise<TeamMember[]> {
   const { data, error } = await supabase
     .from('organization_members')
-    .select('user_id, role, profile:profiles!organization_members_user_id_fkey(full_name, email)')
+    .select(
+      'user_id, role, created_at, profile:profiles!organization_members_user_id_fkey(full_name, email)',
+    )
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: true })
   if (error) throw error
@@ -24,6 +28,7 @@ export async function listTeamMembers(organizationId: string): Promise<TeamMembe
     role: row.role as OrganizationRole,
     fullName: row.profile.full_name,
     email: row.profile.email,
+    joinedAt: row.created_at,
   }))
 }
 

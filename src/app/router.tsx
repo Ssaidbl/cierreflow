@@ -22,6 +22,14 @@ export const router = createBrowserRouter([
       { path: '/', element: <HomePage /> },
       // Enlaces de los correos (confirmación y recuperación): con o sin sesión.
       { path: '/auth/confirmar', element: <AuthCallbackPage /> },
+      // "Te invitaron a…": con o sin sesión (sin sesión pide iniciar sesión o crear la cuenta).
+      {
+        path: '/invitacion',
+        lazy: async () => ({
+          Component: (await import('@/features/team/routes/accept-invitation-page'))
+            .AcceptInvitationPage,
+        }),
+      },
       {
         element: <RequireGuest />,
         children: [
@@ -155,6 +163,62 @@ export const router = createBrowserRouter([
                   Component: (await import('@/features/follow-ups/routes/follow-ups-page'))
                     .FollowUpsPage,
                 }),
+              },
+              {
+                path: 'equipo',
+                lazy: async () => ({
+                  Component: (await import('@/features/team/routes/team-page')).TeamPage,
+                }),
+              },
+              {
+                path: 'configuracion',
+                lazy: async () => ({
+                  Component: (await import('@/features/settings/routes/settings-layout'))
+                    .SettingsLayout,
+                }),
+                children: [
+                  {
+                    index: true,
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/settings-layout'))
+                        .SettingsIndexRedirect,
+                    }),
+                  },
+                  {
+                    path: 'negocio',
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/business-settings-page'))
+                        .BusinessSettingsPage,
+                    }),
+                  },
+                  {
+                    path: 'embudo',
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/pipeline-settings-page'))
+                        .PipelineSettingsPage,
+                    }),
+                  },
+                  {
+                    path: 'plan',
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/plan-page')).PlanPage,
+                    }),
+                  },
+                  {
+                    path: 'bitacora',
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/audit-log-page'))
+                        .AuditLogPage,
+                    }),
+                  },
+                  {
+                    path: 'integraciones',
+                    lazy: async () => ({
+                      Component: (await import('@/features/settings/routes/integrations-page'))
+                        .IntegrationsPage,
+                    }),
+                  },
+                ],
               },
               {
                 path: 'perfil',

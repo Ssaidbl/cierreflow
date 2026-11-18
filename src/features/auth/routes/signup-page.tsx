@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { MailCheckIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
+import { useSearchParams } from 'react-router'
 
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
@@ -10,10 +11,17 @@ import { FieldGroup } from '@/components/ui/field'
 import { AuthCard, TextLink } from '@/features/auth/components/auth-card'
 import { authCallbackUrl } from '@/features/auth/redirects'
 import { signUpSchema, type SignUpValues } from '@/features/auth/schemas'
+import { INVITATION_PATH } from '@/features/team/invitation-link'
 import { toUserMessage } from '@/lib/errors'
+import { safeNextPath } from '@/lib/safe-redirect'
 import { supabase } from '@/lib/supabase'
 
 export function SignupPage() {
+  const [searchParams] = useSearchParams()
+  // A dónde llevar después de confirmar el correo (p. ej. de regreso a la invitación).
+  const next = safeNextPath(searchParams.get('next'))
+  const nextQuery = next ? `?next=${encodeURIComponent(next)}` : ''
+  const fromInvitation = next === INVITATION_PATH
   const [formError, setFormError] = useState<string | null>(null)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const form = useForm<SignUpValues>({
@@ -27,7 +35,10 @@ export function SignupPage() {
     const { data, error } = await supabase.auth.signUp({
       email: values.email,
       password: values.password,
-      options: { data: { full_name: values.fullName }, emailRedirectTo: authCallbackUrl('/app') },
+      options: {
+        data: { full_name: values.fullName },
+        emailRedirectTo: authCallbackUrl(next ?? '/app'),
+      },
     })
     if (error) {
       setFormError(toUserMessage(error))
@@ -50,14 +61,18 @@ export function SignupPage() {
         }
         footer={
           <p>
-            ¿Ya la confirmaste? <TextLink to="/login">Inicia sesión</TextLink>
+            ¿Ya la confirmaste? <TextLink to={`/login${nextQuery}`}>Inicia sesión</TextLink>
           </p>
         }
       >
         <div className="flex gap-3 text-sm text-muted-foreground">
           <MailCheckIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
           <div className="space-y-2">
-            <p>Abre el enlace en este mismo navegador para entrar directo a crear tu negocio.</p>
+            <p>
+              {fromInvitation
+                ? 'Abre el enlace en este mismo navegador para volver directo a tu invitación.'
+                : 'Abre el enlace en este mismo navegador para entrar directo a crear tu negocio.'}
+            </p>
             <p>
               ¿No te llegó? Revisa la carpeta de spam o vuelve a registrarte con el mismo correo en
               unos minutos.
@@ -71,10 +86,14 @@ export function SignupPage() {
   return (
     <AuthCard
       title="Crea tu cuenta"
-      description="Es gratis. Solo necesitas tu nombre y un correo."
+      description={
+        fromInvitation
+          ? 'Usa el mismo correo al que te invitaron. Es gratis.'
+          : 'Es gratis. Solo necesitas tu nombre y un correo.'
+      }
       footer={
         <p>
-          ¿Ya tienes cuenta? <TextLink to="/login">Inicia sesión</TextLink>
+          ¿Ya tienes cuenta? <TextLink to={`/login${nextQuery}`}>Inicia sesión</TextLink>
         </p>
       }
     >

@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { MailIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
@@ -9,6 +10,8 @@ import { BrandMark } from '@/components/shared/brand'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import {
@@ -26,6 +29,7 @@ import {
   createOrganizationSchema,
   type CreateOrganizationValues,
 } from '@/features/organizations/schemas'
+import { INVITATION_PATH, readPendingInvitation } from '@/features/team/invitation-link'
 import { toUserMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 
@@ -35,6 +39,8 @@ export function CreateOrganizationPage() {
   const { user } = useAuth()
   const organizations = useMyOrganizations()
   const [formError, setFormError] = useState<string | null>(null)
+  // Quien llegó por un enlace de invitación probablemente no necesita crear un negocio.
+  const [hasPendingInvitation] = useState(() => readPendingInvitation() !== null)
 
   const form = useForm<CreateOrganizationValues>({
     resolver: zodResolver(createOrganizationSchema),
@@ -91,6 +97,18 @@ export function CreateOrganizationPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {hasPendingInvitation && (
+            <Alert className="mb-6">
+              <MailIcon aria-hidden="true" />
+              <AlertTitle>Tienes una invitación pendiente</AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>Si te invitaron a un negocio, no necesitas crear uno: acepta la invitación.</p>
+                <Button asChild size="sm">
+                  <Link to={INVITATION_PATH}>Ver mi invitación</Link>
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           <form noValidate onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}>
             <FieldGroup>
               <FormAlert message={formError} />

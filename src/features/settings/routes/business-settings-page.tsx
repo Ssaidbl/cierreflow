@@ -1,0 +1,222 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useState } from 'react'
+import { Controller, useForm, type Control } from 'react-hook-form'
+import { toast } from 'sonner'
+
+import { ErrorState } from '@/components/shared/error-state'
+import { FormAlert } from '@/components/shared/form-alert'
+import { SubmitButton } from '@/components/shared/submit-button'
+import { TextField } from '@/components/shared/text-field'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/features/auth/use-auth'
+import { INDUSTRIES, MEXICAN_STATES } from '@/features/organizations/catalogs'
+import { myOrganizationsQueryKey, useCurrentOrganization } from '@/features/organizations/hooks'
+import {
+  getBusinessDetails,
+  updateBusinessDetails,
+  type BusinessDetails,
+} from '@/features/settings/api'
+import { businessSchema, toBusinessUpdate, type BusinessValues } from '@/features/settings/schemas'
+import { toUserMessage } from '@/lib/errors'
+import { formatPhone } from '@/lib/phone'
+
+// Radix Select no admite un valor vacío: "Sin especificar" se guarda como null.
+const NONE = '__none__'
+
+function CatalogSelect({
+  control,
+  name,
+  label,
+  options,
+  placeholder,
+}: {
+  control: Control<BusinessValues>
+  name: 'industry' | 'state'
+  label: string
+  options: readonly string[]
+  placeholder: string
+}) {
+  const id = useId()
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field, fieldState }) => {
+        // Un valor guardado antes que no está en la lista se conserva como opción.
+        const all =
+          field.value && !options.includes(field.value) ? [field.value, ...options] : options
+        return (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+            <Select
+              name={field.name}
+              value={field.value || NONE}
+              onValueChange={(value) => field.onChange(value === NONE ? '' : value)}
+            >
+              <SelectTrigger id={id} aria-invalid={fieldState.invalid} onBlur={field.onBlur}>
+                <SelectValue placeholder={placeholder} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE}>Sin especificar</SelectItem>
+                {all.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+          </Field>
+        )
+      }}
+    />
+  )
+}
+
+function BusinessForm({
+  organizationId,
+  details,
+}: {
+  organizationId: string
+  details: BusinessDetails
+}) {
+  const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const [formError, setFormError] = useState<string | null>(null)
+  const form = useForm<BusinessValues>({
+    resolver: zodResolver(businessSchema),
+    defaultValues: {
+      name: details.name,
+      industry: details.industry ?? '',
+      city: details.city ?? '',
+      state: details.state ?? '',
+      phone: details.business_phone ? formatPhone(details.business_phone) : '',
+    },
+    mode: 'onTouched',
+  })
+
+  const mutation = useMutation({
+    mutationFn: (values: BusinessValues) =>
+      updateBusinessDetails(organizationId, toBusinessUpdate(values)),
+    onSuccess: async (_, values) => {
+      form.reset(values)
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['business', organizationId] }),
+        // El nombre aparece en el selector de negocios y en el encabezado.
+        queryClient.invalidateQueries({ queryKey: myOrganizationsQueryKey(user?.id ?? '') }),
+      ])
+      toast.success('Guardamos los datos del negocio.')
+    },
+    onError: (error) => setFormError(toUserMessage(error)),
+  })
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) =>
+        void form.handleSubmit((values) => {
+          setFormError(null)
+          mutation.mutate(values)
+        })(event)
+      }
+    >
+      <FieldGroup>
+        <FormAlert message={formError} />
+        <TextField
+          control={form.control}
+          name="name"
+          label="Nombre del negocio"
+          autoComplete="organization"
+        />
+        <CatalogSelect
+          control={form.control}
+          name="industry"
+          label="Sector"
+          options={INDUSTRIES}
+          placeholder="Elige a qué se dedica"
+        />
+        <div className="grid gap-6 sm:grid-cols-2">
+          <TextField
+            control={form.control}
+            name="city"
+            label="Ciudad"
+            autoComplete="address-level2"
+          />
+          <CatalogSelect
+            control={form.control}
+            name="state"
+            label="Estado"
+            options={MEXICAN_STATES}
+            placeholder="Elige un estado"
+          />
+        </div>
+        <TextField
+          control={form.control}
+          name="phone"
+          label="Teléfono del negocio"
+          type="tel"
+          autoComplete="tel"
+          placeholder="55 1234 5678"
+          description="Si es de otro país, agrega la lada, por ejemplo +1 415 555 0100."
+        />
+        <SubmitButton
+          isLoading={mutation.isPending}
+          loadingText="Guardando…"
+          disabled={mutation.isPending || !form.formState.isDirty}
+          className="w-fit"
+        >
+          Guardar cambios
+        </SubmitButton>
+      </FieldGroup>
+    </form>
+  )
+}
+
+export function BusinessSettingsPage() {
+  const { organization } = useCurrentOrganization()
+  const details = useQuery({
+    queryKey: ['business', organization.id],
+    queryFn: () => getBusinessDetails(organization.id),
+  })
+
+  return (
+    <Card>
+      <title>{`Datos del negocio · ${organization.name} · CierreFlow`}</title>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-base font-semibold">Datos del negocio</h2>
+        </CardTitle>
+        <CardDescription>
+          Así aparece tu negocio para tu equipo. Solo el nombre es obligatorio.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {details.isError ? (
+          <ErrorState error={details.error} onRetry={() => void details.refetch()} />
+        ) : details.isPending ? (
+          <div className="space-y-4" aria-busy="true" aria-label="Cargando los datos del negocio">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : (
+          <BusinessForm
+            key={details.dataUpdatedAt}
+            organizationId={organization.id}
+            details={details.data}
+          />
+        )}
+      </CardContent>
+    </Card>
+  )
+}
