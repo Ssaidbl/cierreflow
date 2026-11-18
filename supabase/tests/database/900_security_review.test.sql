@@ -59,6 +59,27 @@ select throws_ok(format($$insert into public.pipelines (organization_id, name) v
   '42501', null, 'A4b. outsider (sin negocio) sondea la Org A: debe recibir solo 42501');
 select throws_ok(format($$insert into public.pipelines (organization_id, name) values (%L, 'Sonda')$$, gen_random_uuid()),
   '42501', null, 'A4c. outsider con un id inventado recibe 42501 (referencia)');
+-- A4 extendida a contacts (sesión 4): la Org A se deja justo en su límite de contactos, así que un trigger
+-- que leyera el plan antes de verificar la membresía respondería "Tu plan permite hasta N contactos.".
+select pg_temp.logout();
+insert into public.contacts (organization_id, first_name, created_by) values (:'org_a', 'Contacto de A', :'owner_a');
+update public.plans set max_contacts = 1 where code = 'free';
+select pg_temp.login_as(:'member_a');
+select throws_ok(format($$insert into public.contacts (organization_id, first_name) values (%L, 'Control')$$, :'org_a'),
+  'P0001', 'Tu plan permite hasta 1 contacto.', 'A4d. control: la Org A está en su límite (un miembro sí recibe el aviso del plan)');
+select pg_temp.login_as(:'owner_b');
+select throws_ok(format($$insert into public.contacts (organization_id, first_name) values (%L, 'Intruso')$$, :'org_a'),
+  '42501', 'new row violates row-level security policy for table "contacts"',
+  'A4e. owner_b no crea contactos en la Org A llena y el error no revela su plan');
+select pg_temp.login_as(:'outsider');
+select throws_ok(format($$insert into public.contacts (organization_id, first_name) values (%L, 'Sonda')$$, :'org_a'),
+  '42501', 'new row violates row-level security policy for table "contacts"',
+  'A4f. outsider sondea la Org A llena: solo recibe 42501');
+select throws_ok(format($$insert into public.contacts (organization_id, first_name) values (%L, 'Sonda')$$, gen_random_uuid()),
+  '42501', 'new row violates row-level security policy for table "contacts"',
+  'A4g. outsider con un id inventado recibe exactamente el mismo error (referencia)');
+select pg_temp.logout();
+update public.plans set max_contacts = 500 where code = 'free';
 select pg_temp.login_as(:'owner_b');
 -- RPC con el id de otra organización.
 select throws_ok(format($$select public.create_invitation(%L, 'complice@example.com', 'member')$$, :'org_a'),

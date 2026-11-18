@@ -73,3 +73,36 @@ where o.name = 'Taller Demo A';
 insert into public.tasks (organization_id, title, due_at, created_by)
 select id, 'Tarea de prueba de la Org B', now() + interval '1 day', 'bbbbbbbb-0000-4000-8000-000000000001'
 from public.organizations where name = 'Taller Demo B';
+
+-- ── Contactos de prueba (sesión 4) ──────────────────────────────────────────
+-- Nombres claramente de demo, correos @example.com y teléfonos ficticios.
+insert into public.contacts (organization_id, first_name, last_name, email, phone, company_name, job_title,
+                             source, notes, owner_id, created_by, created_at)
+select o.id, c.first_name, c.last_name, c.email, c.phone, c.company_name, c.job_title, c.source, c.notes,
+       c.owner_id, c.created_by, now() - c.age
+from public.organizations o
+cross join (values
+  ('Lucía', 'Demo Hernández', 'lucia.demo@example.com', '+525511110001', 'Transportes Demo', 'Gerente de flota',
+   'referral', 'Contacto de prueba.', 'aaaaaaaa-0000-4000-8000-000000000001'::uuid,
+   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, interval '30 days'),
+  ('José', 'Demo Martínez', 'jose.demo@example.com', '+525511110002', null, null,
+   'walk_in', null, 'aaaaaaaa-0000-4000-8000-000000000003'::uuid,
+   'aaaaaaaa-0000-4000-8000-000000000003'::uuid, interval '20 days'),
+  ('Refaccionaria', 'Demo', 'compras.refaccionaria@example.com', null, 'Refaccionaria Demo', 'Compras',
+   'phone', null, null, 'aaaaaaaa-0000-4000-8000-000000000002'::uuid, interval '10 days'),
+  ('Sofía', 'Demo Ruiz', null, '+525511110004', null, null,
+   'whatsapp', null, 'aaaaaaaa-0000-4000-8000-000000000002'::uuid,
+   'aaaaaaaa-0000-4000-8000-000000000002'::uuid, interval '5 days'),
+  ('Ernesto', 'Demo López', 'ernesto.demo@example.com', '+14155550100', 'Flotilla Demo USA', null,
+   'website', null, null, 'aaaaaaaa-0000-4000-8000-000000000001'::uuid, interval '1 day')
+) as c(first_name, last_name, email, phone, company_name, job_title, source, notes, owner_id, created_by, age)
+where o.name = 'Taller Demo A';
+
+insert into public.activities (organization_id, contact_id, type, body, occurred_at, created_by)
+select c.organization_id, c.id, 'note', 'Nota de prueba: pidió cotización de afinación.', now() - interval '2 days',
+       'aaaaaaaa-0000-4000-8000-000000000003'
+from public.contacts c where c.email = 'lucia.demo@example.com';
+
+insert into public.contacts (organization_id, first_name, last_name, email, created_by)
+select id, 'Contacto', 'Demo de B', 'contacto.b@example.com', 'bbbbbbbb-0000-4000-8000-000000000001'
+from public.organizations where name = 'Taller Demo B';

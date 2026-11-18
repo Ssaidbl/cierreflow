@@ -2,13 +2,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(27);
+select plan(29);
 
 -- Tablas del esquema public en esta etapa.
 select tables_are('public', array[
   'profiles', 'plans', 'organizations', 'organization_members', 'organization_invitations',
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
-  'tasks', 'audit_logs', 'usage_events'
+  'tasks', 'audit_logs', 'usage_events', 'contacts', 'activities'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.
@@ -34,6 +34,10 @@ select policies_are('public', 'pipelines',
 select policies_are('public', 'pipeline_stages', array[
   'pipeline_stages_select', 'pipeline_stages_insert', 'pipeline_stages_update', 'pipeline_stages_delete']);
 select policies_are('public', 'tasks', array['tasks_select', 'tasks_insert', 'tasks_update', 'tasks_delete']);
+select policies_are('public', 'contacts', array[
+  'contacts_select', 'contacts_insert', 'contacts_update']);
+select policies_are('public', 'activities', array[
+  'activities_select', 'activities_insert', 'activities_update', 'activities_delete']);
 select policies_are('public', 'audit_logs', array['audit_logs_select']);
 select policies_are('public', 'usage_events', array['usage_events_select']);
 
@@ -90,7 +94,8 @@ select is(
      and (c.column_name in ('id', 'organization_id', 'user_id', 'created_by', 'created_at', 'role',
                             'deleted_by', 'invited_by', 'token_hash', 'is_default', 'stage_type',
                             'completed_at', 'completed_by', 'pipeline_id', 'accepted_at', 'accepted_by',
-                            'expires_at', 'plan_id', 'actor_id')
+                            'expires_at', 'plan_id', 'actor_id',
+                            'display_name', 'email_normalized', 'search_text')
           or (c.table_name = 'profiles' and c.column_name = 'email'))
      and has_column_privilege('authenticated', format('public.%I', c.table_name), c.column_name, 'UPDATE')),
   '{}'::text[], 'meta 4: authenticated no tiene UPDATE sobre columnas protegidas');
