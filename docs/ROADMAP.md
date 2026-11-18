@@ -197,7 +197,7 @@ Reglas para todas las sesiones (de CLAUDE.md):
 Registrados por decisión del usuario el 2026-11-17. Ninguno bloquea el MVP local, pero **todos** deben resolverse antes de lanzar con clientes reales.
 
 - **LFPDPPP — entregable aparte:** aviso de privacidad, proceso para atender los derechos ARCO (acceso, rectificación, cancelación y oposición) y purga física programada de lo borrado lógicamente.
-- **Repositorio remoto:** hoy el código solo existe en el WSL del usuario. Recomendación aceptada (2026-11-17): repositorio privado en GitHub (gratis). Lo crea el usuario o me autoriza a crearlo; no se hace push sin pedirlo.
+- ~~**Repositorio remoto**~~ ✅ Creado el 2026-11-17 con autorización del usuario: https://github.com/Ssaidbl/cierreflow (privado). Sigue sin hacerse push sin que el usuario lo pida.
 - **CAPTCHA en registro e inicio de sesión:** sin CAPTCHA en el MVP; se decide antes de producción.
 - **Supabase Pro:** se presupuesta cuando haya clientes reales (la pausa a los 7 días y la falta de backups del plan Free no son aceptables en producción).
 - **Planes de pago:** precios, IVA y cobro se definen cuando haya cobro. En el MVP solo existe el plan `free`.

@@ -226,3 +226,20 @@ Documentos actualizados: `CLAUDE.md` (matriz de roles), `SECURITY.md` (§3, §4 
 **Verificación final, en orden:** `pnpm typecheck` 0 · `pnpm lint` 0 · `pnpm test` 69/69 · `pnpm test:coverage` 0 · `supabase test db` 268/268 · `pnpm build` 0 · `pnpm format:check` 0 · `pnpm test:e2e` 12/12 · `pnpm check:secrets` "Sin secretos en dist/client".
 
 **Pendiente:** nada de la sesión 3. Siguiente: sesión 4 (contactos).
+
+## Repositorio remoto (2026-11-17)
+
+Con autorización del usuario se creó el repositorio **privado** https://github.com/Ssaidbl/cierreflow y se subió `main`.
+
+**Antes de subir**, se revisó todo el historial (13 commits):
+- el único archivo `.env*` en Git es `.env.example`, que solo tiene marcadores; `.env.local` está ignorado (`.gitignore:10`);
+- ninguna de las 5 llaves locales reales (secret, service_role, JWT secret, publishable, anon) aparece en ningún commit;
+- no hay patrones de llaves secretas, JWT, llaves privadas ni tokens de GitHub;
+- el token de `gh` no aparece en el repositorio.
+
+**Después de subir**, se comprobó en GitHub:
+- visibilidad `PRIVATE`;
+- 13 commits, con el último igual al local (`f41f416`);
+- 136 archivos, los mismos que rastrea Git localmente;
+- `.env.local` no existe en GitHub (404);
+- no hay `node_modules`, `dist`, `.wrangler` ni `.dev.vars`.

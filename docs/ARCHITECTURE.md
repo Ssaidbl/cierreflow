@@ -247,4 +247,4 @@ Antes eran dudas abiertas; quedaron resueltas así:
 7. **Git:** el usuario ya configuró `user.name`, `user.email` e `init.defaultBranch=main`.
 8. **Contraseñas:** mínimo 8 caracteres, con letras y números (`[auth] minimum_password_length = 8`, `password_requirements = "letters_digits"`; se aplica en la sesión 3). La protección contra contraseñas filtradas solo existe en Supabase Pro.
 9. **Borrar la propia cuenta:** no en el MVP. Se atiende como solicitud de cancelación (LFPDPPP).
-10. **Repositorio remoto:** privado en GitHub cuando el usuario lo cree o lo autorice.
+10. **Repositorio remoto:** privado en GitHub, creado el 2026-11-17 con autorización del usuario (`gh repo create --private`): https://github.com/Ssaidbl/cierreflow. `origin`, rama `main`.
