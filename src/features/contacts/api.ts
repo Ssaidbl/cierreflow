@@ -57,15 +57,20 @@ export async function listContacts({
   pageSize = CONTACTS_PAGE_SIZE,
   trash = false,
 }: ContactListParams): Promise<ContactListResult> {
+  // RPC por POST (search_contacts, security invoker): el término de búsqueda —que puede ser un nombre, un
+  // correo o un teléfono— va en el cuerpo, no en la URL que guardan los logs (SECURITY.md §8, S9-4). En la
+  // URL solo quedan filtros sin datos personales.
+  const term = search ? normalizeSearchTerm(search) : null
   let query = supabase
-    .from('contacts')
-    .select(CONTACT_COLUMNS, { count: 'exact' })
-    .eq('organization_id', organizationId)
+    .rpc(
+      'search_contacts',
+      { p_organization_id: organizationId, p_search: term ?? undefined },
+      { count: 'exact' },
+    )
+    .select(CONTACT_COLUMNS)
 
   query = trash ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null)
 
-  const term = search ? normalizeSearchTerm(search) : null
-  if (term) query = query.ilike('search_text', `%${term}%`)
   if (source === 'none') query = query.is('source', null)
   else if (source) query = query.eq('source', source)
   if (ownerId === 'none') query = query.is('owner_id', null)
@@ -122,39 +127,22 @@ export async function findDuplicates(
   keys: { email: string | null; phone: string | null; displayName: string | null },
   excludeId?: string,
 ): Promise<DuplicateMatch[]> {
-  const base = () => {
-    let query = supabase
-      .from('contacts')
-      .select('id, display_name, email, phone')
-      .eq('organization_id', organizationId)
-      .is('deleted_at', null)
-      .limit(3)
-    if (excludeId) query = query.neq('id', excludeId)
-    return query
-  }
-  // Consultas separadas (sin `or`): ningún valor capturado se interpreta como sintaxis de filtro.
-  const checks: [DuplicateMatch['reason'], ReturnType<typeof base> | null][] = [
-    ['email', keys.email ? base().eq('email_normalized', keys.email) : null],
-    ['phone', keys.phone ? base().eq('phone', keys.phone) : null],
-    [
-      'name',
-      keys.displayName
-        ? base().ilike('display_name', keys.displayName.replace(/[%_*\\]/g, ''))
-        : null,
-    ],
-  ]
-  const matches: DuplicateMatch[] = []
-  for (const [reason, query] of checks) {
-    if (!query) continue
-    const { data, error } = await query
-    if (error) throw error
-    for (const row of data) {
-      if (!matches.some((match) => match.id === row.id)) {
-        matches.push({ ...row, display_name: row.display_name ?? '', reason })
-      }
-    }
-  }
-  return matches
+  if (!keys.email && !keys.phone && !keys.displayName) return []
+  // RPC por POST (find_contact_duplicates, security invoker): el correo, el teléfono y el nombre van en el
+  // cuerpo de la petición, no en la URL (SECURITY.md §8, S9-4). Se comparan como texto literal.
+  const { data, error } = await supabase.rpc('find_contact_duplicates', {
+    p_organization_id: organizationId,
+    p_email: keys.email ?? undefined,
+    p_phone: keys.phone ?? undefined,
+    p_display_name: keys.displayName ?? undefined,
+    p_exclude_id: excludeId,
+  })
+  if (error) throw error
+  return data.map((row) => ({
+    ...row,
+    display_name: row.display_name ?? '',
+    reason: row.reason as DuplicateMatch['reason'],
+  }))
 }
 
 export async function createContact(organizationId: string, values: ContactWrite): Promise<string> {

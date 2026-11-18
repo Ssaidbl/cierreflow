@@ -1,14 +1,14 @@
 // Revisión de seguridad independiente (sesión 9) contra Supabase LOCAL, con sesiones reales de la seed y la
 // API de datos real (PostgREST, RPC y GraphQL), no con `set role`. Cada prueba afirma el comportamiento SEGURO:
-// si falla, demuestra un hallazgo. `it.fails` marca un hallazgo comprobado que espera una decisión del usuario
-// (docs/SECURITY.md §8): la aserción falla hoy y la prueba se debe invertir a `it` cuando se corrija.
+// si falla, demuestra un hallazgo (docs/SECURITY.md §8).
 // Requiere `pnpm db:start`, `pnpm db:reset` (seed) y `pnpm env:local`.
 import { spawnSync } from 'node:child_process'
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { findDuplicates } from '@/features/contacts/api'
+import { findDuplicates, listContacts } from '@/features/contacts/api'
+import { listLeads, searchContactOptions } from '@/features/leads/api'
 import { errorCode } from '@/lib/errors'
 import type { Database } from '@/types/database'
 
@@ -298,26 +298,35 @@ describe('Invitaciones: límite de usuarios bajo concurrencia', () => {
 })
 
 describe('Datos personales en logs', () => {
-  // S9-4: findDuplicates manda el correo y el teléfono del contacto en la URL (GET con filtros de PostgREST).
-  // El gateway de la API (Kong en local; los "API logs" del proyecto en Supabase Cloud) guarda la URL completa.
-  // Pendiente de decisión del usuario (SECURITY.md §8): mandar estos valores en el cuerpo (RPC por POST).
-  it.fails(
-    'S9-4: buscar duplicados no deja el correo ni el teléfono del contacto en los logs de la API',
-    async () => {
-      const since = new Date(Date.now() - 2_000).toISOString()
-      const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`
-      const email = `privado.${unique}@example.com`
-      const phone = `+5255${unique.slice(-8)}`
-      session.client = memberA
-      await findDuplicates(A.org, { email, phone, displayName: null })
-      // Kong escribe su registro al terminar la respuesta.
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      const logs = readGatewayLogs(since)
-      expect(logs).toContain('/rest/v1/contacts')
-      expect(logs).not.toContain(encodeURIComponent(email))
-      expect(logs).not.toContain(encodeURIComponent(phone))
-    },
-  )
+  // S9-4 (corregido en la sesión 9, decisión del usuario): las búsquedas y la revisión de duplicados mandaban el
+  // correo, el teléfono o el nombre en la URL (GET con filtros de PostgREST), y el gateway de la API (Kong en
+  // local; los "API logs" del proyecto en Supabase Cloud) guarda la URL completa. Ahora van por RPC en el
+  // cuerpo de un POST. Se prueba con el código real de la interfaz.
+  it('S9-4: buscar y revisar duplicados no deja nombres, correos ni teléfonos en los logs de la API', async () => {
+    const since = new Date(Date.now() - 2_000).toISOString()
+    const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`
+    const email = `privado.${unique}@example.com`
+    const phone = `+5255${unique.slice(-8)}`
+    const name = `zuleika${unique}`
+    session.client = memberA
+    await findDuplicates(A.org, { email, phone, displayName: `Zuleika${unique}` })
+    await listContacts({ organizationId: A.org, search: email })
+    await listContacts({ organizationId: A.org, search: name })
+    await searchContactOptions(A.org, name)
+    await listLeads({ organizationId: A.org, search: name })
+    // Kong escribe su registro al terminar la respuesta.
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    const logs = readGatewayLogs(since)
+    // Las peticiones sí pasaron por el gateway…
+    for (const rpc of ['find_contact_duplicates', 'search_contacts', 'search_leads']) {
+      expect(logs).toContain(`POST /rest/v1/rpc/${rpc}`)
+    }
+    // …pero ningún dato personal quedó en lo registrado, en ninguna codificación.
+    for (const value of [email, phone, name, unique.slice(-8)]) {
+      expect(logs).not.toContain(value)
+      expect(logs).not.toContain(encodeURIComponent(value))
+    }
+  })
 })
 
 /** Registro de acceso del gateway local (Kong), stdout y stderr, desde `since`. */

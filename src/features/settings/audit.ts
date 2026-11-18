@@ -42,8 +42,20 @@ export type AuditEntry = {
   actor_id: string | null
   actor_label: string | null
   subject_label: string | null
-  changes: Record<string, [unknown, unknown]>
+  changes: Record<string, AuditChange>
   created_at: string
+}
+
+/**
+ * `[anterior, nuevo]`, o `true` cuando la tabla tiene datos personales: entonces la base guarda solo QUÉ campo
+ * cambió, sin valores (contactos, oportunidades, datos del negocio y el correo de una invitación; S9-3).
+ */
+export type AuditChange = [unknown, unknown] | true
+
+/** Valores anterior y nuevo de un campo, si la bitácora los guarda. */
+function change(changes: AuditEntry['changes'], key: string): [unknown, unknown] | undefined {
+  const value = changes[key]
+  return Array.isArray(value) ? value : undefined
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -92,19 +104,20 @@ export function actorText(entry: Pick<AuditEntry, 'actor_id' | 'actor_label'>): 
 export function describeAuditEntry(entry: AuditEntry): string {
   const subject = entry.subject_label ?? 'alguien'
   const changes = entry.changes
+  const renamed = change(changes, 'name')
   switch (entry.action) {
     case 'member_join':
-      return `${subject} entró al equipo como ${roleLabel(changes.role?.[1])}`
+      return `${subject} entró al equipo como ${roleLabel(change(changes, 'role')?.[1])}`
     case 'member_leave':
       return `${subject} salió del negocio`
     case 'member_remove':
       return `Quitó a ${subject} del equipo`
     case 'role_change':
-      return `Cambió el rol de ${subject} de ${roleLabel(changes.role?.[0])} a ${roleLabel(changes.role?.[1])}`
+      return `Cambió el rol de ${subject} de ${roleLabel(change(changes, 'role')?.[0])} a ${roleLabel(change(changes, 'role')?.[1])}`
     case 'ownership_transfer':
       return `Transfirió la propiedad del negocio a ${subject}`
     case 'invitation_create':
-      return `Invitó a ${subject} como ${roleLabel(changes.role?.[1])}`
+      return `Invitó a ${subject} como ${roleLabel(change(changes, 'role')?.[1])}`
     case 'invitation_revoke':
       return `Canceló la invitación de ${subject}`
     case 'invitation_accept':
@@ -119,17 +132,13 @@ export function describeAuditEntry(entry: AuditEntry): string {
     case 'pipeline_stages':
       if (entry.action === 'insert') return `Agregó la etapa ${quote(entry.subject_label)}`
       if (entry.action === 'delete') return `Eliminó la etapa ${quote(entry.subject_label)}`
-      if (changes.name) {
-        return `Renombró la etapa ${quote(changes.name[0])} a ${quote(changes.name[1])}`
-      }
+      if (renamed) return `Renombró la etapa ${quote(renamed[0])} a ${quote(renamed[1])}`
       if (isReorderOnly(entry)) return 'Cambió el orden de las etapas del embudo'
       return `Cambió ${fieldList(changes)} de la etapa ${quote(entry.subject_label)}`
     case 'pipelines':
       if (entry.action === 'insert') return `Creó el embudo ${quote(entry.subject_label)}`
       if (entry.action === 'delete') return `Eliminó el embudo ${quote(entry.subject_label)}`
-      if (changes.name) {
-        return `Renombró el embudo ${quote(changes.name[0])} a ${quote(changes.name[1])}`
-      }
+      if (renamed) return `Renombró el embudo ${quote(renamed[0])} a ${quote(renamed[1])}`
       return `Cambió ${fieldList(changes)} del embudo`
     case 'organizations':
       if (entry.action === 'insert') return `Creó el negocio ${quote(entry.subject_label)}`

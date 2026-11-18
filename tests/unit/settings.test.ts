@@ -109,6 +109,24 @@ describe('bitácora en palabras', () => {
     ).toBe('Actualizó los datos del negocio: nombre, ciudad y teléfono')
   })
 
+  it('sin valores personales (S9-3): la bitácora sigue diciendo qué cambió', () => {
+    // Datos del negocio: la base guarda solo los nombres de los campos.
+    expect(
+      describeAuditEntry(entry({ changes: { tax_id: true, address_line: true, name: true } })),
+    ).toBe('Actualizó los datos del negocio: RFC, dirección y nombre')
+    // Invitación: el correo llega como `true` y el rol con su valor.
+    expect(
+      describeAuditEntry(
+        entry({
+          action: 'invitation_create',
+          table_name: 'organization_invitations',
+          subject_label: 'eva@example.com',
+          changes: { email: true, email_normalized: true, role: [null, 'admin'] },
+        }),
+      ),
+    ).toBe('Invitó a eva@example.com como Administrador')
+  })
+
   it('autor: nombre guardado, cuenta borrada o sistema', () => {
     expect(actorText({ actor_id: 'u1', actor_label: 'Ana (ana@example.com)' })).toBe(
       'Ana (ana@example.com)',

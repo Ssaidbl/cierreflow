@@ -95,15 +95,19 @@ export async function listLeads({
   trash = false,
   now = new Date(),
 }: LeadListParams): Promise<LeadListResult> {
+  // RPC por POST (search_leads, security invoker): el término —servicio, nombre, correo o teléfono del
+  // contacto— va en el cuerpo, no en la URL que guardan los logs (SECURITY.md §8, S9-4).
+  const term = search ? normalizeSearchTerm(search) : null
   let query = supabase
-    .from('lead_list')
-    .select(LEAD_COLUMNS, { count: 'exact' })
-    .eq('organization_id', organizationId)
+    .rpc(
+      'search_leads',
+      { p_organization_id: organizationId, p_search: term ?? undefined },
+      { count: 'exact' },
+    )
+    .select(LEAD_COLUMNS)
 
   query = trash ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null)
 
-  const term = search ? normalizeSearchTerm(search) : null
-  if (term) query = query.ilike('search_text', `%${term}%`)
   if (stageId) query = query.eq('stage_id', stageId)
   if (ownerId === 'none') query = query.is('owner_id', null)
   else if (ownerId) query = query.eq('owner_id', ownerId)
@@ -262,13 +266,13 @@ export async function searchContactOptions(
   organizationId: string,
   search: string,
 ): Promise<ContactOption[]> {
-  let query = supabase
-    .from('contacts')
-    .select('id, display_name, company_name')
-    .eq('organization_id', organizationId)
-    .is('deleted_at', null)
+  // RPC por POST (search_contacts): el término no viaja en la URL (SECURITY.md §8, S9-4).
   const term = normalizeSearchTerm(search)
-  if (term) query = query.ilike('search_text', `%${term}%`).order('display_name')
+  let query = supabase
+    .rpc('search_contacts', { p_organization_id: organizationId, p_search: term ?? undefined })
+    .select('id, display_name, company_name')
+    .is('deleted_at', null)
+  if (term) query = query.order('display_name')
   else query = query.order('created_at', { ascending: false })
   const { data, error } = await query.limit(8)
   if (error) throw error

@@ -265,9 +265,9 @@ describe('cambios de etapa e historial', () => {
       { type: 'call', body: 'Llamada de ayer', occurred_at: yesterday },
     )
     const history = await listActivities(orgA, { kind: 'lead', id: leadId })
-    expect(history.find((item) => item.body === 'Llamada de ayer')?.occurred_at).toBe(
-      yesterday.replace('Z', '+00:00'),
-    )
+    // Se comparan instantes, no textos: Postgres omite los ceros finales (".780" → ".78").
+    const saved = history.find((item) => item.body === 'Llamada de ayer')?.occurred_at
+    expect(saved && new Date(saved).toISOString()).toBe(yesterday)
     const future = createActivity(
       orgA,
       { kind: 'lead', id: leadId },
