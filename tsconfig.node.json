@@ -22,7 +22,9 @@
     "vite.config.ts",
     "vitest.config.ts",
     "playwright.config.ts",
+    "playwright.guide.config.ts",
     "tests/e2e",
-    "tests/config"
+    "tests/config",
+    "tests/guide"
   ]
 }
