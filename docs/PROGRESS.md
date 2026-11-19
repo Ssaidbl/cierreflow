@@ -1289,3 +1289,51 @@ Push sí, **despliegue no**: el usuario revisa las capturas antes.
 - Una importación de 1,000 filas con notas largas (~5 MB) no se probó contra Supabase Cloud (límite de tamaño de petición).
 - La regla 6 de `CLAUDE.md` ("WhatsApp: solo APIs oficiales, no se implementa en el MVP") no se tocó. Los enlaces `wa.me` son la función oficial "click to chat" y no son una integración; conviene que el usuario ajuste el texto de la regla si lo cree necesario.
 
+## Ajustes antes de desplegar y despliegue (2026-11-19)
+
+**Pedido del usuario:**
+1. "Agregar rápido" pregunta antes de agregar la oportunidad a un cliente existente.
+2. El panel de tareas devuelve el foco del teclado.
+3. La importación va en lotes, con reintento seguro.
+4. Nueva regla 6 de `CLAUDE.md`.
+5. Sin cambios a las plantillas por giro.
+
+Con la suite en verde, autorizó migración, despliegue y comprobaciones en producción, y la prueba de punta a punta con su cuenta real y un negocio de demostración.
+
+**Hecho:**
+- **Agregar rápido:** si el teléfono ya es de un cliente, lo muestra (nombre, teléfono y correo) y pregunta "¿Agregar la oportunidad a este cliente?".
+  - "Sí, es el mismo" agrega la oportunidad a ese cliente.
+  - "No, es otra persona" vacía el teléfono para escribir otro.
+  - Sin respuesta no se crea nada: el botón principal lleva el foco a la pregunta.
+- **Panel de tareas:** al cerrarse, el foco vuelve al botón que lo abrió (`use-return-focus`). Si ese botón ya no existe, va a la lista o al título.
+- **Importación en lotes de 200 filas:**
+  - cada lote es una llamada con `request_id` derivado del contenido (SHA-256 del negocio y las filas), así que reintentar, recargar o volver a subir el mismo archivo nunca duplica;
+  - si un lote falla, el resultado dice qué filas no entraron y ofrece "Reintentar las filas que faltan";
+  - los duplicados entre lotes los encuentra el navegador y se mandan sin datos (`duplicate_of_row`), para que la bitácora cuente lo mismo que la pantalla;
+  - medido en local: 1,000 filas con notas de 4,129 caracteres, revisión 301 ms e importación 1,130 ms en 5 lotes.
+- **Regla 6 de `CLAUDE.md`** cambiada por el texto del usuario. Se ajustaron `ROADMAP.md`, `SECURITY.md` e `INTEGRATIONS.md`.
+- **Negocio de demostración:** `OPERACION-PILOTO.md` §5B y `docs/ejemplos/clientes-demo-taller.csv` (10 clientes "(demo)", teléfonos +1 202 555 0101–0110, del rango norteamericano reservado para ficción).
+
+**Errores encontrados y resueltos:**
+- Con Docker Desktop apagado no había base local; el usuario lo encendió. Kong no arrancaba hasta `supabase stop` + `supabase start`.
+- E2E de importación: la bitácora decía "1 omitido por duplicado" y la pantalla 2, porque el navegador no mandaba las duplicadas entre lotes. Ahora se mandan marcadas y la base las cuenta (pgTAP 991 §12).
+
+**Verificación local** (base recién reiniciada):
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0;
+- `pnpm test` 566/566 (43 archivos); `supabase test db` 1374/1374 (28 archivos);
+- `pnpm build` 0; `pnpm check:secrets` sin secretos (165 archivos);
+- `pnpm test:e2e` 109/109, "Seed intacta";
+- `pnpm audit --prod` "No known vulnerabilities found"; `db advisors` "No issues found"; `db lint` "No schema errors found";
+- `check:repo-secrets` sin secretos (138 commits).
+
+**Producción:**
+- `db push --remote --dry-run`: solo `20261119100000_pilot_capture_whatsapp_sectors.sql`, `"seeds": []`. Se aplicó con `--yes`; `migration list --remote`: 23 de 23.
+- Solo lectura: 6 giros y 30 mensajes en el catálogo; 0 negocios y 0 cuentas; `anon` sin acceso a `message_templates` ni a `import_contacts`; RLS activa en `message_templates` y `contact_imports`.
+- Advisors (seguridad, warn): 7 de funciones `security definer` ejecutables. Son las 6 conocidas más `import_contacts`, justificada en `SECURITY.md` §3.
+- Build con el piloto: sin secretos, 0 referencias a local, CSP con `worker-src 'self' blob:` y el Supabase de producción.
+- `pnpm deploy:worker` (versión `abd8a18c`): la verificación de Observability en la API de Cloudflare dio 4 OK (Logs encendidos, invocation logs apagados, traces apagados).
+- `pnpm check:prod-auth` 4 de 4; `/api/v1/health` 200 `{"status":"ok"}`; `/login` con `X-Frame-Options: DENY` y la CSP nueva.
+- Sin sesión, `import_contacts`, `quick_add_lead`, `apply_sector_template` y `create_organization` responden `401 42501 permission denied`.
+
+**Pendiente:** la prueba de punta a punta con la cuenta real del usuario y "Taller Demo (CierreFlow)" (pasos en el reporte de la sesión y en `OPERACION-PILOTO.md` §1 y §5B).
+
