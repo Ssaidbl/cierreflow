@@ -1216,4 +1216,4 @@ Solo local: **sin despliegue** (lo revisa el usuario antes).
 
 **Pendiente**
 - Revisión del usuario antes de desplegar (no se desplegó).
-- La captura del historial muestra el selector de fecha nativo del navegador de pruebas en formato de Estados Unidos (`11/18/2026, 06:28 PM`). No es de la app: depende del navegador. En un navegador en español se ve en español.
+- La captura del historial muestra el selector de fecha nativo del navegador de pruebas en formato de Estados Unidos (`11/18/2026, 06:28 PM`). No es de la app: ese campo lo dibuja el navegador con su propio idioma. No se comprobó con un navegador en español.
