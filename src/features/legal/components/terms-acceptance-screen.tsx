@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ExternalLinkIcon } from 'lucide-react'
+import { DownloadIcon, ExternalLinkIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link } from 'react-router'
@@ -22,22 +22,38 @@ import { formatLegalDate } from '@/features/legal/dates'
 import { termsStatusQueryKey } from '@/features/legal/hooks'
 import { acceptTermsSchema, type AcceptTermsValues } from '@/features/legal/schemas'
 import { TERMS_REVIEWED, TERMS_VERSION, TermsContent } from '@/features/legal/terms-content'
+import { useMyOrganizations } from '@/features/organizations/hooks'
+import { canManageSettings } from '@/features/team/permissions'
+import { CIERREFLOW_CONTACT_EMAIL, CIERREFLOW_CONTACT_URL } from '@/lib/contact'
 import { toUserMessage } from '@/lib/errors'
+import { cn } from '@/lib/utils'
 
 const CHECKBOX_ID = 'aceptar-terminos'
 const ERROR_ID = `${CHECKBOX_ID}-error`
 
-/** Marco de pantalla completa de la aceptación (solo la marca: todavía no hay negocio ni menú). */
-export function TermsGateShell({ children }: { children: ReactNode }) {
+/**
+ * Marco de pantalla completa de la aceptación (solo la marca: todavía no hay negocio ni menú). También lo usa
+ * /exportar/:orgId; `wide` le da el ancho de Configuración para las tarjetas de descarga.
+ */
+export function TermsGateShell({
+  children,
+  wide = false,
+}: {
+  children: ReactNode
+  wide?: boolean
+}) {
+  const width = wide ? 'max-w-5xl' : 'max-w-3xl'
   return (
     <div className="min-h-svh bg-background text-foreground">
       <header className="border-b">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-4 font-semibold sm:px-6">
+        <div
+          className={cn('mx-auto flex items-center gap-2 px-4 py-4 font-semibold sm:px-6', width)}
+        >
           <BrandMark className="size-7" />
           CierreFlow
         </div>
       </header>
-      <main className="mx-auto max-w-3xl space-y-8 px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+      <main className={cn('mx-auto space-y-8 px-4 py-8 sm:px-6 sm:py-10', width)}>{children}</main>
     </div>
   )
 }
@@ -164,7 +180,54 @@ export function TermsAcceptanceScreen({ status }: { status: TermsStatus }) {
         </FieldGroup>
       </form>
 
+      <ExportWithoutAccepting />
+
       <LegalLinks newTab className="justify-start" />
     </TermsGateShell>
+  )
+}
+
+/**
+ * "¿No estás de acuerdo?": quien es Owner o Admin de algún negocio puede llevarse sus datos sin aceptar
+ * (/exportar/:orgId), como prometen los términos (secciones 5 y 11). Solo con sus membresías; mientras cargan o si
+ * fallan no se muestra nada, para no estorbar la aceptación. Un member o alguien sin negocio no lo ve.
+ */
+function ExportWithoutAccepting() {
+  const organizations = useMyOrganizations()
+  const exportable = (organizations.data ?? []).filter((organization) =>
+    canManageSettings(organization.role),
+  )
+  if (exportable.length === 0) return null
+
+  return (
+    <section
+      aria-labelledby="exportar-sin-aceptar"
+      className="space-y-3 rounded-xl border bg-card p-4 sm:p-6"
+    >
+      <h2 id="exportar-sin-aceptar" className="text-base font-semibold tracking-tight">
+        ¿No estás de acuerdo?
+      </h2>
+      <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+        No necesitas aceptarlos para llevarte tus datos: descarga una copia de{' '}
+        {exportable.length === 1 ? 'tu negocio' : 'tus negocios'}. Para cancelar, escríbenos a{' '}
+        <a href={CIERREFLOW_CONTACT_URL} className="link">
+          {CIERREFLOW_CONTACT_EMAIL}
+        </a>
+        .
+      </p>
+      <ul className="space-y-2 text-sm">
+        {exportable.map((organization) => (
+          <li key={organization.id}>
+            <Link
+              to={`/exportar/${organization.id}`}
+              className="link inline-flex items-center gap-1.5"
+            >
+              <DownloadIcon className="size-4 shrink-0" aria-hidden="true" />
+              Descargar los datos de {organization.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
