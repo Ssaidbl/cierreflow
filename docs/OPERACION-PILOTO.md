@@ -29,7 +29,7 @@ Guía paso a paso para quien administra CierreFlow durante el piloto. No hace fa
    - la guía para el dueño (`GUIA-USUARIO.md`, con sus imágenes de `docs/guia-usuario/`). En la app, el menú **Cómo empezar** le muestra los primeros 5 pasos.
 7. Sigue el plan de 4 semanas de `PILOTO-PLAN.md`: sesión de arranque, una llamada por semana y entrevista final.
 
-Al entrar por primera vez, la app la lleva a **"Crea tu negocio"**: escribe el nombre y queda como **propietaria**. Cada cuenta puede ser propietaria de máximo 2 negocios. Su nombre aparece como su correo hasta que lo escriba en **Mi perfil**.
+Al entrar por primera vez, la app la lleva a **"Crea tu negocio"**: escribe el nombre, elige su **giro** (taller automotriz, clínica estética, barbería, gimnasio, agencia o servicios en general; con él se preparan sus etapas y 5 mensajes de WhatsApp, `PLANTILLAS-GIRO.md`) y queda como **propietaria**. Cada cuenta puede ser propietaria de máximo 2 negocios. Su nombre aparece como su correo hasta que lo escriba en **Mi perfil**.
 
 ## 2. Cómo cambia la persona su contraseña (al entrar)
 

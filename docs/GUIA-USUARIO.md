@@ -18,7 +18,9 @@ Funciona en la computadora y en el celular, desde el navegador. No hay que insta
 | --- | --- |
 | **Contacto** | Un cliente o posible cliente: una persona o una empresa. |
 | **Oportunidad** | Un trabajo que te pidieron y todavía no está cerrado: una cotización, un servicio, un paquete. Una persona puede tener varias. |
-| **Etapa** | En qué paso va una oportunidad: Nuevo, Contactado, Cotización enviada, Negociación, Ganado o Perdido. |
+| **Etapa** | En qué paso va una oportunidad. Dependen de tu **giro**: en un taller, por ejemplo, Nuevo, Diagnóstico, Cotización enviada, Autorizado, En reparación, Ganado o Perdido. |
+| **Giro** | A qué se dedica tu negocio (taller automotriz, clínica estética, barbería, gimnasio, agencia o servicios en general). Con él preparamos tus etapas y tus mensajes de WhatsApp. |
+| **Plantilla de mensaje** | Un mensaje de WhatsApp ya escrito que usas una y otra vez. CierreFlow le pone el nombre del cliente y los datos de su oportunidad. |
 | **Seguimiento** | La próxima vez que tienes que buscar a ese cliente. |
 | **Tarea** | Algo que tienes que hacer, con fecha: llamar, entregar, cobrar. |
 | **Venta** | Una oportunidad en **Ganado**. Mandar una cotización todavía no es una venta. |
@@ -26,16 +28,21 @@ Funciona en la computadora y en el celular, desde el navegador. No hay que insta
 ## Tu día con CierreFlow
 
 1. **Al abrir el negocio:** entra a **Seguimientos**. Ahí está todo lo que ya se te pasó: tareas vencidas y clientes a los que no has buscado. Atiéndelos primero.
-2. **Cuando llega o llama alguien nuevo:** agrégalo en **Contactos** y crea su **oportunidad** con lo que te pidió.
-3. **Cada vez que hablas con un cliente:** anótalo en su **historial** y pon la fecha del próximo seguimiento.
-4. **Cuando una oportunidad avanza:** muévela de etapa en el **tablero**. Si ya te pagó o aceptó, a **Ganado**; si no se hizo, a **Perdido**.
-5. **Al cerrar:** revisa **Tareas** para ver lo de mañana.
+2. **Cuando llega o llama alguien nuevo:** toca **Agregar rápido** (arriba, en cualquier pantalla) y en un solo paso quedan el contacto y su oportunidad.
+3. **Para darle seguimiento:** toca **Enviar WhatsApp**, elige un mensaje y mándalo desde tu WhatsApp. Al regresar, CierreFlow lo anota en el historial y te pregunta cuándo le vuelves a escribir.
+4. **Cada vez que hablas con un cliente por otro medio:** anótalo en su **historial** y pon la fecha del próximo seguimiento.
+5. **Cuando una oportunidad avanza:** muévela de etapa en el **tablero**. Si ya te pagó o aceptó, a **Ganado**; si no se hizo, a **Perdido**.
+6. **Al cerrar:** revisa **Tareas** para ver lo de mañana.
 
 ## Cómo empezar
 
 Si eres el dueño o administrador, en el menú verás **Cómo empezar**, con 5 pasos y cuántos llevas (por ejemplo, **2/5**). Cada paso se marca solo cuando lo haces de verdad. El botón de cada paso te lleva a donde se hace.
 
 ![Cómo empezar, con 2 de 5 pasos hechos](guia-usuario/02-como-empezar.png)
+
+Al crear tu negocio eliges tu **giro**. CierreFlow prepara tus etapas y 5 mensajes de WhatsApp pensados para ese giro (los puedes cambiar después).
+
+![Crear tu negocio eligiendo el giro](guia-usuario/20-crear-negocio-giro.png)
 
 Cuando ya no la necesites, abajo está **Ocultar del menú**. Para que vuelva a aparecer: **Configuración → Preferencias → Mostrar en el menú**. Ocultarla solo cambia en tu navegador; las demás personas del equipo la siguen viendo hasta que ellas la oculten.
 
@@ -60,7 +67,11 @@ Tu lista de clientes. Arriba puedes buscar por nombre, teléfono, correo o empre
 
 ![Lista de contactos](guia-usuario/03-contactos.png)
 
-**Agregar un cliente:** **Contactos → Nuevo contacto**. Solo el **nombre** es obligatorio; con un teléfono o un correo ya lo puedes buscar después. Si escribes un teléfono o correo que ya tiene otro cliente, CierreFlow te avisa para que no lo registres dos veces.
+**Agregar rápido (ideal en el celular):** el botón **Agregar rápido**, arriba en cualquier pantalla, te pide solo el nombre, el teléfono, qué le interesa y, si lo sabes, cuánto costaría. Con eso crea el contacto y su oportunidad, con el próximo seguimiento ya puesto. Si el teléfono ya es de otro cliente, te lo dice y agrega la oportunidad a ese cliente en lugar de repetirlo.
+
+![Agregar rápido en el celular](guia-usuario/19-agregar-rapido-celular.png)
+
+**Agregar un cliente con todos sus datos:** **Contactos → Nuevo contacto**. Solo el **nombre** es obligatorio; con un teléfono o un correo ya lo puedes buscar después. Si escribes un teléfono o correo que ya tiene otro cliente, CierreFlow te avisa para que no lo registres dos veces.
 
 ![Nuevo contacto](guia-usuario/04-contacto-nuevo.png)
 
@@ -73,7 +84,41 @@ Tu lista de clientes. Arriba puedes buscar por nombre, teléfono, correo o empre
 
 ![Ficha de un cliente](guia-usuario/05-contacto-ficha.png)
 
-> CierreFlow **no manda mensajes** de WhatsApp ni correos por ti. Tú hablas con tu cliente como siempre y aquí anotas lo que pasó.
+### Traer tu lista de clientes (importar)
+
+Si ya tienes a tus clientes en Excel o en otra lista, no los captures uno por uno. Solo el dueño o un administrador puede importar.
+
+1. **Contactos → Importar**. Puedes descargar una plantilla de Excel con las columnas listas.
+2. Elige tu archivo (Excel o CSV, hasta 1,000 clientes).
+
+   ![Subir el archivo de clientes](guia-usuario/16-importar-subir.png)
+
+3. Dinos qué columna es el nombre, el teléfono, el correo, etcétera. CierreFlow adivina casi todas por su título.
+4. **Revisa**: antes de guardar nada te muestra cada fila: las que están listas, las que ya tienes (mismo correo o teléfono), las repetidas dentro del archivo y las que tienen un error (por ejemplo, sin nombre o con un correo mal escrito).
+
+   ![Revisión antes de importar](guia-usuario/17-importar-revision.png)
+
+5. Toca **Importar**. Al final te dice cuántos entraron y cuántos no, y puedes **descargar las filas que no entraron** para corregirlas y volver a subirlas.
+
+   ![Resultado de la importación](guia-usuario/18-importar-resultado.png)
+
+## Escribirle a un cliente por WhatsApp
+
+En la ficha del cliente, en la de la oportunidad, en cada tarjeta del tablero y en **Seguimientos** está **Enviar WhatsApp** (si el cliente no tiene teléfono, te ofrece agregarlo).
+
+1. Elige una **plantilla** (por ejemplo "Seguimiento de cotización"). El mensaje aparece ya con el nombre del cliente, el servicio y el monto. Puedes cambiar lo que quieras antes de enviarlo.
+
+   ![Escribir un mensaje de WhatsApp](guia-usuario/12-whatsapp-componer.png)
+
+2. Toca **Abrir WhatsApp**. Se abre tu WhatsApp con el mensaje listo: **tú lo envías**. CierreFlow no manda nada por ti.
+3. Al regresar te pregunta **"¿Enviaste el mensaje?"**. Si dices que sí, lo anota en el historial como "Mensaje de WhatsApp" (con la nota de que lo registraste tú, porque CierreFlow no puede ver tu WhatsApp) y te pregunta cuándo le vuelves a escribir: mañana, en 2 días, en una semana u otra fecha.
+
+   ![¿Enviaste el mensaje?](guia-usuario/13-whatsapp-confirmar.png)
+
+   ![El mensaje en el historial](guia-usuario/14-historial-whatsapp.png)
+
+Si un mensaje pide un dato que no tienes (por ejemplo, el monto), CierreFlow te avisa antes de abrir WhatsApp para que lo escribas o lo quites.
+
 
 ## Oportunidades
 
@@ -145,13 +190,22 @@ Tu plan permite **3 personas** (contándote a ti), **500 contactos** y **200 opo
 Solo para el propietario y los administradores:
 
 - **Negocio**: nombre, giro, teléfono, ciudad, dirección y RFC.
-- **Embudo**: cambiar el nombre de las etapas o agregar otras (por ejemplo "Cita agendada" en una barbería). Ganado y Perdido siempre están.
+- **Embudo**: cambiar el nombre de las etapas o agregar otras (por ejemplo "Cita agendada" en una barbería). Ganado y Perdido siempre están. Si cambias tu giro en **Negocio**, aquí puedes **Aplicar plantilla de mi giro**: antes de cambiar nada te muestra qué etapas se agregan, cuáles se quitan y qué mensajes se suman. No quita etapas que tengan oportunidades ni borra tus mensajes.
+
+  ![Aplicar la plantilla del giro](guia-usuario/21-plantilla-giro.png)
+
+- **Mensajes**: tus plantillas de WhatsApp. Escribe el mensaje una vez y usa las palabras entre llaves, como {nombre} o {servicio}, para que CierreFlow ponga los datos de cada cliente. Todo tu equipo las usa; solo el dueño y los administradores las cambian.
+
+  ![Mensajes de WhatsApp](guia-usuario/15-configuracion-mensajes.png)
+
 - **Preferencias**: tu zona horaria y en cuántos días se sugiere el próximo seguimiento.
 - **Plan y uso** y **Bitácora** (quién cambió qué en el equipo y la configuración).
 
 ## Preguntas frecuentes
 
 **¿Puedo usarlo en el celular?** Sí, en el navegador del celular. Todo funciona igual.
+
+**¿CierreFlow manda los WhatsApp por mí?** No. Abre tu WhatsApp con el mensaje listo y tú lo envías. Por eso te pregunta si lo enviaste: solo así lo puede anotar.
 
 **Borré algo por error.** Los clientes y oportunidades borrados van a la **Papelera** (botón arriba de cada lista) durante **30 días**. El dueño o un administrador los puede restaurar. Después de 30 días se borran para siempre.
 

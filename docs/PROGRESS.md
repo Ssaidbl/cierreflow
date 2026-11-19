@@ -1217,3 +1217,75 @@ Solo local: **sin despliegue** (lo revisa el usuario antes).
 **Pendiente**
 - Revisión del usuario antes de desplegar (no se desplegó).
 - La captura del historial muestra el selector de fecha nativo del navegador de pruebas en formato de Estados Unidos (`11/18/2026, 06:28 PM`). No es de la app: ese campo lo dibuja el navegador con su propio idioma. No se comprobó con un navegador en español.
+
+## Preparación del piloto: WhatsApp con enlaces, captura rápida y plantillas por giro (2026-11-18)
+
+**Pedido del usuario:** tres mejoras sin servicios de pago y respetando "nada falso":
+1. seguimiento por WhatsApp con enlaces `wa.me` (sin API), con plantillas por negocio;
+2. importar contactos de CSV y Excel, y "Agregar rápido" para el celular;
+3. plantillas por giro al crear el negocio y para negocios existentes.
+
+Push sí, **despliegue no**: el usuario revisa las capturas antes.
+
+**Base de datos** (`20261119100000_pilot_capture_whatsapp_sectors.sql`; solo local, **pendiente de aplicar en producción**):
+- `business_sectors` y `sector_message_templates`: catálogo de 6 giros con sus etapas y 5 mensajes cada uno (`PLANTILLAS-GIRO.md`). También `organizations.sector`.
+- `message_templates` por negocio, con `source_sector`: todos los miembros las leen; Owner y Admin las administran. Máximo 50 por negocio. En la bitácora queda el nombre, sin el texto.
+- `activities.metadata = {"via":"wa_link"}` en actividades `whatsapp`: la persona dijo que lo envió; CierreFlow no lo confirma. `lead_list` y `task_list` exponen el teléfono del contacto.
+- `import_contacts` (definer, justificada en `SECURITY.md` §3) y `contact_imports`: vista previa e importación, duplicados en el archivo y contra los contactos activos, límite del plan, doble clic seguro por `request_id` y **una sola** entrada de bitácora, solo con conteos.
+- `quick_add_lead` (invoker): contacto y oportunidad en una transacción.
+- `create_organization(nombre, request_id, giro)`: etapas y mensajes del giro. `apply_sector_template`: no quita etapas con oportunidades; agrega los mensajes del giro junto a los existentes; respeta el máximo de 50.
+
+**Interfaz:**
+- "Enviar WhatsApp" en la ficha del contacto, la de la oportunidad, la tarjeta del tablero y las filas de Seguimientos. Sin teléfono válido, ofrece agregarlo.
+- Flujo: plantilla → vista previa editable con variables llenas → `wa.me` en pestaña nueva → "¿Enviaste el mensaje?" → actividad + próximo seguimiento (mañana, 2 días, una semana u otra fecha). La pregunta sobrevive a recargar la página.
+- Configuración → Mensajes.
+- Contactos → Importar (CSV y .xlsx, con plantillas para descargar y descarga de filas con error).
+- Botón "Agregar rápido" en la barra superior.
+- Giro en "Crea tu negocio" y en Configuración → Negocio; "Aplicar plantilla de mi giro" en Configuración → Embudo, con vista previa.
+
+**Dependencias** (pedidas por el usuario): papaparse 5.7.0, read-excel-file 9.3.14, write-excel-file 4.1.1 (MIT); `@types/papaparse` 5.5.2 de desarrollo. Overrides `worker-f` 0.1.21 y `graceful-fs` 4.2.11 (sus versiones nuevas tenían menos de 2 semanas). `exceljs` y `xlsx` de npm se descartaron por `pnpm audit`. La CSP agrega `worker-src 'self' blob:`.
+
+**Cómo se hizo:**
+- Las pruebas pgTAP se escribieron desde la especificación antes de correr la migración.
+- El frontend lo hicieron 5 agentes en paralelo, cada uno en su git worktree, y se fusionó a mano sin conflictos.
+- Después, una revisión independiente: 6 lentes y 2 verificadores por hallazgo. Confirmó 10 hallazgos y rechazó 2; todos se corrigieron (abajo).
+
+**Errores encontrados y resueltos:**
+- pgTAP 990: un `CHECK` que da `NULL` deja pasar la fila. Una actividad `whatsapp` sin `via` se aceptaba; ahora se compara con `coalesce`.
+- `quick_add_lead` (invoker) no podía llamar a una función de `private`: la normalización del teléfono va escrita dentro.
+- Importación: un teléfono que libphonenumber rechaza pero parece E.164 (`+52 55 1234 567`) pasaba la revisión de la base; ahora se manda sin `+`.
+- E2E de Agregar rápido a 390 px: el aviso de error se quitaba al salir del campo, el botón subía y el toque no le atinaba. Ahora el error se revisa mientras se escribe.
+- Revisión independiente:
+  - al cambiar de giro, los mensajes del giro nuevo nunca se agregaban (clave única por tipo). Se agregó `source_sector` y los nuevos se suman, con el giro entre paréntesis si el nombre existe;
+  - con 50 plantillas, aplicar la plantilla fallaba completo;
+  - Ganado o Perdido con el nombre de una etapa del giro daba un error genérico;
+  - el teléfono recién agregado no se veía en el tablero por la caché;
+  - a 768 px, la fila de Seguimientos y el encabezado de las fichas se desbordaban;
+  - el foco se perdía al cerrar los paneles sin botón de apertura;
+  - el tablero y Seguimientos no ofrecían agregar el teléfono.
+- `supabase db lint`: 7 avisos por arreglos vacíos sin tipo; corregidos.
+- Capturas: doble punto en "10:00 a.m.."; el botón nativo de archivo decía "Choose File" (ahora "Elegir archivo").
+
+**Pruebas nuevas:**
+- pgTAP: `990` (129), `991` (78), `992` (62), `993` (82). Mutaciones en cada una (`SECURITY.md` §6).
+- Unitarias: whatsapp 25, contact-import 55, quick-add 33, message-templates 12, sector-template-preview 24.
+- Integración: whatsapp 7, contact-import 4, quick-add 6, message-templates 8.
+- E2E: whatsapp 5, contact-import 5, quick-add 3, message-templates 3, sector-templates 4, con escaneo de accesibilidad de las pantallas nuevas en escritorio y a 390 px. Las de WhatsApp comprueban el enlace sin salir a WhatsApp (`wa.me` interceptado).
+- Capturas: `tests/guide/new-screens.spec.ts` (`pnpm docs:screenshots`) genera las de revisión (1280 y 390) en `test-results/revision-pantallas/` y las de la guía en `docs/guia-usuario/` (12 a 21; las 1 a 11 se regeneraron).
+
+**Verificación local** (base recién reiniciada):
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0;
+- `pnpm test` 540/540 (42 archivos); `supabase test db` 1370/1370 (28 archivos);
+- `pnpm build` 0; `pnpm check:secrets` sin secretos (166 archivos);
+- `pnpm test:e2e` 106/106, "Seed intacta";
+- `pnpm audit --prod` "No known vulnerabilities found"; `supabase db advisors --level warn` "No issues found"; `supabase db lint` "No schema errors found";
+- `pnpm check:repo-secrets` sin secretos (129 commits).
+
+**Documentación:** `DATABASE.md` §3.18–3.21 y §4.7, `SECURITY.md` §3, §4, §6 y §7, `API.md`, `ARCHITECTURE.md` (dependencias), `INTEGRATIONS.md` (enlaces `wa.me`), `DEPLOYMENT.md` (CSP), `OPERACION-PILOTO.md`, `GUIA-USUARIO.md` (secciones nuevas con capturas) y `PLANTILLAS-GIRO.md` (nuevo, para que el usuario revise etapas y mensajes).
+
+**Pendiente:**
+- Aprobación del usuario de las pantallas. Luego: `db push --remote` de la migración y `pnpm deploy:worker`.
+- El panel de tareas (`use-task-sheet`) también pierde el foco al cerrarse; es anterior a este cambio y no se tocó.
+- Una importación de 1,000 filas con notas largas (~5 MB) no se probó contra Supabase Cloud (límite de tamaño de petición).
+- La regla 6 de `CLAUDE.md` ("WhatsApp: solo APIs oficiales, no se implementa en el MVP") no se tocó. Los enlaces `wa.me` son la función oficial "click to chat" y no son una integración; conviene que el usuario ajuste el texto de la regla si lo cree necesario.
+
