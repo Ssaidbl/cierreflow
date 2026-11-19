@@ -1,4 +1,12 @@
-import { ContactIcon, PlusIcon, SearchIcon, SearchXIcon, Trash2Icon, XIcon } from 'lucide-react'
+import {
+  ContactIcon,
+  PlusIcon,
+  SearchIcon,
+  SearchXIcon,
+  Trash2Icon,
+  UploadIcon,
+  XIcon,
+} from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -143,12 +151,20 @@ export function ContactsPage() {
             Las personas y empresas con las que tu negocio tiene trato.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {canManage && (
             <Button variant="outline" asChild>
               <Link to={`/app/${organization.id}/contactos/papelera`}>
                 <Trash2Icon aria-hidden="true" />
                 Papelera
+              </Link>
+            </Button>
+          )}
+          {canManage && (
+            <Button variant="outline" asChild>
+              <Link to={`/app/${organization.id}/contactos/importar`}>
+                <UploadIcon aria-hidden="true" />
+                Importar
               </Link>
             </Button>
           )}
@@ -248,12 +264,22 @@ export function ContactsPage() {
             title="Todavía no tienes contactos"
             description="Agrega a tus clientes y prospectos para tener sus datos a la mano y anotar cada llamada o visita."
             action={
-              <Button asChild>
-                <Link to={`/app/${organization.id}/contactos/nuevo`}>
-                  <PlusIcon aria-hidden="true" />
-                  Agregar tu primer contacto
-                </Link>
-              </Button>
+              <div className="flex flex-col items-center gap-2 sm:flex-row">
+                <Button asChild>
+                  <Link to={`/app/${organization.id}/contactos/nuevo`}>
+                    <PlusIcon aria-hidden="true" />
+                    Agregar tu primer contacto
+                  </Link>
+                </Button>
+                {canManage && (
+                  <Button variant="outline" asChild>
+                    <Link to={`/app/${organization.id}/contactos/importar`}>
+                      <UploadIcon aria-hidden="true" />
+                      Importar desde Excel o CSV
+                    </Link>
+                  </Button>
+                )}
+              </div>
             }
           />
         )

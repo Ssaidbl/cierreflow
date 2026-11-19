@@ -25,5 +25,11 @@ saveExact: true
 
 # axe-core 4.14.1 salió el 2026-11-16 (2 días antes de instalarlo): se fija la 4.14.0, del 2026-10-05, que
 # cumple el rango `~4.14.0` de @axe-core/playwright 4.14.0. Revisar al actualizar @axe-core/playwright.
+# read-excel-file 9.3.14 (importación de contactos) acepta `worker-f@^0.1.12`; pnpm tomaba la 0.1.25, del
+# 2026-11-17 (1 día antes de instalarla). Se fija la 0.1.21, del 2026-10-26. graceful-fs 4.2.12 salió el
+# 2026-11-12 (6 días antes): se fija la 4.2.11, del 2023-03-16, para todo el árbol (todos piden ^4.x).
+# Revisar ambas al actualizar read-excel-file.
 overrides:
   axe-core: 4.14.0
+  graceful-fs: 4.2.11
+  worker-f: 0.1.21

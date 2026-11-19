@@ -2,7 +2,12 @@ import type { PostgrestError } from '@supabase/supabase-js'
 
 import type { ApplySectorTemplateResult } from '@/features/sectors/template-preview'
 import type { AuditCategory } from '@/features/settings/audit'
-import { AUDIT_CATEGORY_TABLES, AUDIT_PAGE_SIZE, type AuditEntry } from '@/features/settings/audit'
+import {
+  AUDIT_CATEGORY_ACTIONS,
+  AUDIT_CATEGORY_TABLES,
+  AUDIT_PAGE_SIZE,
+  type AuditEntry,
+} from '@/features/settings/audit'
 import type { BusinessUpdate } from '@/features/settings/schemas'
 import { NotAvailableError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
@@ -235,6 +240,10 @@ export async function listAuditEntries({
   page: number
 }): Promise<{ rows: AuditEntry[]; total: number }> {
   const from = (page - 1) * AUDIT_PAGE_SIZE
+  // Las tablas de la categoría y, además, sus acciones resumidas (p. ej. "Importó 120 contactos"), sin traer los
+  // registros de cada contacto. Tablas y acciones son constantes del código (sin texto de la persona).
+  const tables = `table_name.in.(${AUDIT_CATEGORY_TABLES[category].join(',')})`
+  const actions = AUDIT_CATEGORY_ACTIONS[category]
   const { data, error, count } = await supabase
     .from('audit_logs')
     .select(
@@ -242,7 +251,7 @@ export async function listAuditEntries({
       { count: 'exact' },
     )
     .eq('organization_id', organizationId)
-    .in('table_name', AUDIT_CATEGORY_TABLES[category])
+    .or(actions.length > 0 ? `${tables},action.in.(${actions.join(',')})` : tables)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(from, from + AUDIT_PAGE_SIZE - 1)

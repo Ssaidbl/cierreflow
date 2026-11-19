@@ -1,4 +1,5 @@
 import { ROLE_LABELS, type OrganizationRole } from '@/features/organizations/catalogs'
+import { formatCountOf } from '@/lib/format'
 
 // Bitácora (audit_logs) en palabras para personas. Los registros los escribe la base con triggers
 // (private.audit_row_change); aquí solo se describen. La pantalla muestra equipo, invitaciones, embudo y
@@ -34,6 +35,17 @@ export const AUDIT_CATEGORY_TABLES: Record<AuditCategory, string[]> = {
     'organization_subscriptions',
     'message_templates',
   ],
+}
+
+/**
+ * Acciones que se muestran aunque su tabla no esté en la categoría. Importar contactos deja UN registro resumido
+ * (table_name 'contacts', action 'contacts_import', solo conteos); los cambios a cada contacto no se listan aquí.
+ */
+export const AUDIT_CATEGORY_ACTIONS: Record<AuditCategory, string[]> = {
+  todo: ['contacts_import'],
+  negocio: ['contacts_import'],
+  equipo: [],
+  embudo: [],
 }
 
 export function isAuditCategory(value: string | null): value is AuditCategory {
@@ -107,6 +119,21 @@ export function actorText(entry: Pick<AuditEntry, 'actor_id' | 'actor_label'>): 
   return entry.actor_id ? 'Alguien que ya no tiene cuenta' : 'El sistema'
 }
 
+/** Importación de contactos: la base guarda solo conteos (sin datos personales). */
+function importSummary(changes: AuditEntry['changes']): string {
+  const count = (key: string) => {
+    const value: unknown = (changes as Record<string, unknown>)[key]
+    return typeof value === 'number' ? value : 0
+  }
+  const skipped = [
+    count('duplicates') > 0 &&
+      formatCountOf(count('duplicates'), 'omitido por duplicado', 'omitidos por duplicado'),
+    count('invalid') > 0 && formatCountOf(count('invalid'), 'con error', 'con errores'),
+  ].filter(Boolean)
+  const imported = `Importó ${formatCountOf(count('imported'), 'contacto', 'contactos')}`
+  return skipped.length > 0 ? `${imported} (${skipped.join(', ')})` : imported
+}
+
 /** Frase que describe el registro, sin el autor (se muestra aparte). */
 export function describeAuditEntry(entry: AuditEntry): string {
   const subject = entry.subject_label ?? 'alguien'
@@ -129,6 +156,8 @@ export function describeAuditEntry(entry: AuditEntry): string {
       return `Canceló la invitación de ${subject}`
     case 'invitation_accept':
       return `${subject} aceptó su invitación`
+    case 'contacts_import':
+      return importSummary(changes)
     default:
       break
   }

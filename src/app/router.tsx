@@ -123,6 +123,13 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: 'contactos/importar',
+                lazy: async () => ({
+                  Component: (await import('@/features/contacts/routes/contact-import-page'))
+                    .ContactImportPage,
+                }),
+              },
+              {
                 path: 'contactos/:contactId',
                 lazy: async () => ({
                   Component: (await import('@/features/contacts/routes/contact-detail-page'))
