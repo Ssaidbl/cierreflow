@@ -1,3 +1,4 @@
+import { describeExportCounts } from '@/features/data-export/catalogs'
 import { ROLE_LABELS, type OrganizationRole } from '@/features/organizations/catalogs'
 import { formatCountOf } from '@/lib/format'
 
@@ -134,6 +135,22 @@ function importSummary(changes: AuditEntry['changes']): string {
   return skipped.length > 0 ? `${imported} (${skipped.join(', ')})` : imported
 }
 
+/**
+ * Exportar datos (table_name 'organizations', action 'data_export'): la base guarda solo el formato y cuántos
+ * registros de cada tipo (start_data_export), nunca los datos.
+ */
+function exportSummary(changes: AuditEntry['changes']): string {
+  const values = changes as Record<string, unknown>
+  const counts = describeExportCounts(values)
+  const prefix =
+    values.format === 'xlsx'
+      ? 'Exportó datos a Excel'
+      : values.format === 'csv'
+        ? 'Exportó a CSV'
+        : 'Exportó datos'
+  return counts ? `${prefix}: ${counts}` : prefix
+}
+
 /** Frase que describe el registro, sin el autor (se muestra aparte). */
 export function describeAuditEntry(entry: AuditEntry): string {
   const subject = entry.subject_label ?? 'alguien'
@@ -158,6 +175,8 @@ export function describeAuditEntry(entry: AuditEntry): string {
       return `${subject} aceptó su invitación`
     case 'contacts_import':
       return importSummary(changes)
+    case 'data_export':
+      return exportSummary(changes)
     default:
       break
   }
