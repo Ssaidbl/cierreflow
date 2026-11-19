@@ -476,7 +476,7 @@ declare
   v_max integer;
   v_active integer;
   v_audit_mark bigint;
-  v_ids uuid[] := '{}';
+  v_ids uuid[] := '{}'::uuid[];
   v_contact_id uuid;
   v_constraint text;
   v_import_id uuid;
@@ -902,12 +902,12 @@ declare
   v_pipeline uuid;
   v_target text;
   v_stage record;
-  v_kept_ids uuid[] := '{}';
-  v_kept_names text[] := '{}';
-  v_kept_keys text[] := '{}';
-  v_removed_ids uuid[] := '{}';
-  v_removed_names text[] := '{}';
-  v_added_names text[] := '{}';
+  v_kept_ids uuid[] := '{}'::uuid[];
+  v_kept_names text[] := '{}'::text[];
+  v_kept_keys text[] := '{}'::text[];
+  v_removed_ids uuid[] := '{}'::uuid[];
+  v_removed_names text[] := '{}'::text[];
+  v_added_names text[] := '{}'::text[];
   v_blocked text;
   v_next_temp integer;
   v_open_count integer;
