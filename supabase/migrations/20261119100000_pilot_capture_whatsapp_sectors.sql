@@ -309,7 +309,8 @@ alter table public.activities add constraint activities_metadata_shape_check che
   type = 'stage_change'
   or metadata = '{}'::jsonb
   or (type = 'whatsapp'
-      and metadata ->> 'via' = 'wa_link'
+      -- coalesce: sin "via" (o con via null) la comparación daría NULL y un CHECK con NULL deja pasar la fila.
+      and coalesce(metadata ->> 'via', '') = 'wa_link'
       and (metadata - 'via' - 'template_name') = '{}'::jsonb
       and (not metadata ? 'template_name'
            or (jsonb_typeof(metadata -> 'template_name') = 'string'
