@@ -175,6 +175,7 @@ Quedan para el lanzamiento abierto (`ROADMAP.md`).
    - 2 negocios, cada uno con 1 membresía (su owner) y su embudo por defecto de 6 etapas;
    - 0 contactos;
    - ningún dato de la seed.
+5. **Cuentas de prueba borradas (2026-11-18):** las 2 cuentas y Tienda A y Tienda B se borraron con `private.delete_account` (`OPERACION-PILOTO.md` §5), con autorización del usuario. Producción quedó con 0 cuentas y 0 negocios, y `account_deletions` con los folios 1 y 2 (`test_account`).
 
 Lectura de la base de producción, solo conteos y sin datos personales: `pnpm exec supabase db query --remote --read-only "<consulta>"`.
 
@@ -184,6 +185,6 @@ Lectura de la base de producción, solo conteos y sin datos personales: `pnpm ex
   - SMTP propio y plantillas en español;
   - rate limiting del Worker;
   - CAPTCHA (Turnstile) si se decide;
-  - aviso de privacidad y proceso ARCO (`SECURITY.md` §7).
+  - revisión legal del aviso de privacidad (`SECURITY.md` §7). El proceso de cancelación ARCO ya existe: `OPERACION-PILOTO.md` §5A.
 - **Dominio propio** (no autorizado todavía): Site URL y redirección, `Strict-Transport-Security`, regla de rate limiting del WAF.
 - **Plan Pro de Supabase** (respaldos, sin pausa) antes de depender de la app.

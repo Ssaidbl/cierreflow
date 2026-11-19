@@ -1077,3 +1077,61 @@ Lo configuró Codex en el navegador del usuario, con las instrucciones de esta s
 - **Prueba de alerta:** el monitor temporal a `/api/v1/no-existe` se marcó Down el 2026-11-18 a las 17:32:07 (hora de la Ciudad de México) con `404 Not Found`. El usuario confirmó que llegó el correo "Monitor is DOWN" y el monitor temporal se borró. También se borró, con autorización del usuario, un monitor previo llamado `gmail.com` que ya existía en la cuenta.
 - `MONITORING.md` §3.6 corregido para que el monitor 3 sea Keyword desde el principio.
 - **Estado final** (reportado por el usuario con captura de UptimeRobot): exactamente 3 monitores ("CierreFlow API", "CierreFlow app" y "Supabase Auth"), los 3 en **Up**.
+
+## Borrado de cuentas y cancelación ARCO (2026-11-18)
+
+**Pedido del usuario:** borrar de producción las 2 cuentas de prueba (dueñas de "Tienda A" y "Tienda B"). Desde el panel (Authentication → Users → Delete user) fallaba con "Database error deleting user".
+
+**Causa (reproducida en local):** con la API de administración de Auth local (la misma que usa el panel), `DELETE /auth/v1/admin/users/<owner.b>` → `500 {"code":"P0001","message":"El negocio debe tener un propietario. Transfiere la propiedad antes de quitarlo o cambiar su rol."}`.
+- Borrar la cuenta borra en cascada su membresía de owner (`auth.users` → `profiles` → `organization_members`).
+- El trigger `ensure_owner_remains` lo rechaza porque el negocio seguiría existiendo sin dueño, y no se borra nada.
+- El trigger se queda igual (decisión de diseño: un negocio nunca sin dueño, y un clic en el panel no borra un negocio entero).
+
+**Hecho** (`20261119000000_account_deletion.sql`):
+- `private.account_deletion_preview(correo)`: qué se borraría, sin cambiar nada.
+- `private.delete_account(correo, negocios_a_borrar, motivo)`: en una transacción:
+  - borra los negocios donde la cuenta es la dueña, con todos sus datos;
+  - en los demás negocios, borra las invitaciones a su correo y la quita del equipo; esos negocios conservan sus datos, sin autor ni responsable;
+  - limpia su nombre, correo e id de `audit_logs` y `usage_events` ("Cuenta eliminada");
+  - borra su rastro en Auth (`audit_log_entries`, `flow_state`, `refresh_tokens`) y la cuenta;
+  - en la bitácora de cada negocio que se queda solo agrega "Quitó a Cuenta eliminada del equipo".
+- Si el número de negocios no coincide con la vista previa, no borra nada.
+- `public.account_deletions`: folio, fecha, motivo (`arco_request` o `test_account`) y conteos, sin datos personales; RLS sin políticas y sin privilegios para la API.
+- Documentación: `OPERACION-PILOTO.md` §5 (reescrita, para alguien no técnico) y §5A "Cómo atender una solicitud de cancelación (ARCO)"; `DATABASE.md` §3.17 y §4.6; `SECURITY.md` §4, §6 y §7.
+
+**Pruebas:** pgTAP `980_account_deletion` (64 aserciones):
+- dueña de 2 negocios y admin de un tercero;
+- solo miembro;
+- cuenta sin negocios;
+- protecciones;
+- la causa del error del panel;
+- búsqueda en todas las filas de `public` y `auth`: no queda su id, su correo ni su nombre.
+
+**Mutaciones:** cada una de 5 partes quitadas del procedimiento hace fallar al menos una prueba (detalle en `SECURITY.md` §6).
+
+**Errores encontrados y resueltos:** la primera versión solo limpiaba los efectos secundarios en la bitácora de los negocios de los que la cuenta salía. La invitación pendiente a su correo en otro negocio dejaba ahí una entrada "delete" (prueba 5.21). Ahora la limpieza aplica a cualquier negocio que se queda.
+
+**Verificación local:**
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0;
+- `pnpm test` 345/345;
+- `supabase test db` 1015/1015 (24 archivos), también después de `supabase db reset`;
+- `pnpm build` 0; `pnpm check:secrets` sin secretos;
+- `pnpm test:e2e` 84/84, "Seed intacta";
+- `supabase db lint` sin errores; `db advisors` "No issues found"; `pnpm check:repo-secrets` sin secretos (102 commits).
+- Procedimiento de punta a punta con el Auth local: `owner.b` iniciaba sesión (200), después del borrado ya no (400); `owner.a` sí; ningún negocio sin dueño.
+
+**Producción (autorizado por el usuario):**
+- `db push --remote --dry-run` mostró solo la migración nueva; `db push --remote --yes` la aplicó; `migration list --remote`: 22 de 22.
+- `anon` y `authenticated` sin `EXECUTE` en las funciones ni privilegios sobre `account_deletions`; RLS activa.
+- Vista previa como `postgres`: `saidortiz869@…` → Tienda A y `saidnsb129@…` → Tienda B, ambos sin datos y sin otras personas. El usuario confirmó la lista antes del borrado.
+- `delete_account(…, 1, 'test_account')` para las 2: folios 1 y 2, 1 negocio borrado y 0 membresías cada una.
+- Después (solo lectura): 0 en cuentas, identidades, sesiones, refresh tokens, perfiles, negocios, membresías, invitaciones, configuración, suscripciones, embudos, etapas, contactos, oportunidades, actividades, tareas, asignaciones, bitácora y eventos de uso; 0 entradas de la bitácora de Auth con esos correos; `plans` 1 (el catálogo); `account_deletions` 2.
+- `pnpm check:prod-auth` 4 de 4 (registro cerrado). `/api/v1/health` 200.
+- **GitHub Actions** (run 44425801277 sobre `aefd000`): ✅ `success` en 5 min 37 s; pgTAP 1015/1015, Playwright 84/84, "Seed intacta". Secretos: ✅.
+- No se volvió a desplegar el Worker: la app no cambió (solo `src/types/database.ts`, que son tipos).
+- **Queda 1 fila en `auth.flow_state`** del 2026-11-18 08:47 UTC (`email/signup`) que apunta a una cuenta que ya no existía antes de esta sesión (la "Cuenta A" sin confirmar que se borró desde el panel, `DEPLOYMENT.md` §8). No tiene correos. No se borró: falta la autorización del usuario.
+
+**Pendiente**
+- Decidir si se borra esa fila de `auth.flow_state`.
+- Con un restaurado de respaldo, las cancelaciones posteriores se repiten a mano (`OPERACION-PILOTO.md` §5A).
+- Revisión legal de los plazos ARCO (`OPERACION-PILOTO.md` §7).
