@@ -24,10 +24,9 @@ export function HomePage() {
         {pilot.closed && (
           <p className="text-pretty" data-testid="pilot-notice">
             <Badge variant="sky" className="mr-2 align-middle">
-              Piloto cerrado
+              Acceso por invitación
             </Badge>
-            El acceso es por invitación. ¿Quieres probarlo con tu negocio? Escríbenos a{' '}
-            <PilotContactLink />.
+            ¿Quieres usar CierreFlow en tu negocio? Escríbenos a <PilotContactLink />.
           </p>
         )}
         <div className="flex flex-col gap-3 sm:flex-row">

@@ -27,7 +27,7 @@ function InvitationOnlyPage() {
   return (
     <AuthCard
       title="Acceso por invitación"
-      description="CierreFlow está en piloto cerrado: nosotros creamos tu cuenta y te damos los datos para entrar."
+      description="El acceso a CierreFlow es por invitación: nosotros creamos tu cuenta y te damos los datos para entrar."
       footer={
         <p>
           ¿Ya tienes cuenta? <TextLink to="/login">Inicia sesión</TextLink>
@@ -35,7 +35,7 @@ function InvitationOnlyPage() {
       }
     >
       <p className="text-sm">
-        ¿Quieres probarlo con tu negocio? Escríbenos a <PilotContactLink />.
+        ¿Quieres usar CierreFlow en tu negocio? Escríbenos a <PilotContactLink />.
       </p>
     </AuthCard>
   )

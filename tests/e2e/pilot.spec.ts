@@ -6,15 +6,20 @@ import { signIn } from './support/helpers'
 import { ageSessions, localSql } from './support/local-db'
 
 // Piloto cerrado (sesión 9B): la misma app con VITE_PILOT_MODE=closed (segundo servidor de playwright.config.ts).
-// Sin registro público ni recuperación por correo: todo remite al contacto del piloto.
+// Sin registro público ni recuperación por correo: todo remite al contacto. Para quien la ve, es "acceso por
+// invitación".
 const CONTACT = 'piloto@example.com'
+// La palabra "piloto" ya no se muestra (el correo de contacto de prueba sí la lleva: se excluye).
+const NO_PILOT_WORDING = /piloto(?!@)/i
 
 test('login: invita a escribir al contacto en lugar de registrarse o recuperar por correo', async ({
   page,
 }) => {
   await page.goto('/login')
   await expect(page.getByRole('heading', { name: 'Inicia sesión' })).toBeVisible()
-  await expect(page.getByText('¿Quieres probar CierreFlow? Escríbenos a')).toBeVisible()
+  await expect(
+    page.getByText('Acceso por invitación. ¿Quieres usar CierreFlow en tu negocio? Escríbenos a'),
+  ).toBeVisible()
   const contacts = page.getByRole('link', { name: CONTACT })
   await expect(contacts).toHaveCount(2)
   await expect(contacts.first()).toHaveAttribute('href', `mailto:${CONTACT}`)
@@ -25,20 +30,30 @@ test('login: invita a escribir al contacto en lugar de registrarse o recuperar p
     'href',
     '/privacidad',
   )
+  await expect(page.getByRole('link', { name: 'Términos y condiciones' })).toHaveAttribute(
+    'href',
+    '/terminos',
+  )
+  await expect(page.getByText(NO_PILOT_WORDING)).toHaveCount(0)
 })
 
 test('registro y recuperación no muestran formularios: acceso por invitación', async ({ page }) => {
   await page.goto('/registro')
   await expect(page.getByRole('heading', { name: 'Acceso por invitación' })).toBeVisible()
+  await expect(
+    page.getByText(
+      'El acceso a CierreFlow es por invitación: nosotros creamos tu cuenta y te damos los datos para entrar.',
+    ),
+  ).toBeVisible()
+  await expect(page.getByText(NO_PILOT_WORDING)).toHaveCount(0)
   await expect(page.getByRole('link', { name: CONTACT })).toBeVisible()
   await expect(page.getByLabel('Tu nombre')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Crear cuenta' })).toHaveCount(0)
 
   await page.goto('/recuperar')
   await expect(page.getByRole('heading', { name: 'Recupera tu contraseña' })).toBeVisible()
-  await expect(
-    page.getByText('Durante el piloto, restablecemos las contraseñas a mano.'),
-  ).toBeVisible()
+  await expect(page.getByText('Por ahora, restablecemos las contraseñas a mano.')).toBeVisible()
+  await expect(page.getByText(NO_PILOT_WORDING)).toHaveCount(0)
   await expect(page.getByRole('link', { name: CONTACT })).toBeVisible()
   await expect(page.getByLabel('Correo')).toHaveCount(0)
 })
@@ -46,11 +61,15 @@ test('registro y recuperación no muestran formularios: acceso por invitación',
 test('portada: acceso por invitación y sin "Crear cuenta gratis"', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1, name: 'CierreFlow' })).toBeVisible()
-  await expect(page.getByTestId('pilot-notice')).toContainText('El acceso es por invitación')
+  const notice = page.getByTestId('pilot-notice')
+  await expect(notice).toContainText('Acceso por invitación')
+  await expect(notice).toContainText('¿Quieres usar CierreFlow en tu negocio? Escríbenos a')
+  await expect(page.getByText(NO_PILOT_WORDING)).toHaveCount(0)
   await expect(page.getByRole('link', { name: CONTACT })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Crear cuenta gratis' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Aviso de privacidad' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Términos y condiciones' })).toBeVisible()
 })
 
 test('invitación sin sesión: solo "Iniciar sesión" y el contacto, sin "Crear mi cuenta"', async ({
@@ -73,7 +92,10 @@ test('invitación sin sesión: solo "Iniciar sesión" y el contacto, sin "Crear 
     page.getByRole('heading', { name: `Te invitaron a ${tenant.organizationName}` }),
   ).toBeVisible()
   await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toBeVisible()
-  await expect(page.getByText('Entra con la cuenta que te dieron.')).toBeVisible()
+  await expect(
+    page.getByText('El acceso a CierreFlow es por invitación: entra con la cuenta que te dieron.'),
+  ).toBeVisible()
+  await expect(page.getByRole('link', { name: CONTACT })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Crear mi cuenta' })).toHaveCount(0)
   await expectAccessible(page, 'Invitación (piloto)')
 })
@@ -82,7 +104,7 @@ test('las pantallas de acceso del piloto pasan el escaneo de accesibilidad (axe)
   page,
 }) => {
   // Son las que ve producción (piloto cerrado): portada, login, registro y recuperación sin formularios.
-  for (const path of ['/', '/login', '/registro', '/recuperar', '/privacidad']) {
+  for (const path of ['/', '/login', '/registro', '/recuperar', '/privacidad', '/terminos']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
     await expectAccessible(page, `${path} (piloto)`)
