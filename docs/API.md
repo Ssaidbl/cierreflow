@@ -257,14 +257,37 @@ Calculadas (solo lectura): `display_name`, `email_normalized`, `search_text`. Du
 | update | — | — | Se borra y se vuelve a crear. |
 | delete | Fila completa | Todos, si la tarea es visible | |
 
+#### `business_sectors`, `sector_message_templates` (catálogo de giros)
+
+| Op. | Columnas | Quién | Notas |
+| --- | --- | --- | --- |
+| select | Todas | Cualquier usuario con sesión | Solo lectura; cambian con migraciones. `PLANTILLAS-GIRO.md`. |
+
+#### `message_templates` (plantillas de mensaje de WhatsApp)
+
+| Op. | Columnas | Quién | Notas |
+| --- | --- | --- | --- |
+| select | Todas | Todos | |
+| insert | `organization_id`, `name`, `body`, `sort_order`, `template_key` | O, A | `23505` en `message_templates_org_name_key` si el nombre ya existe (sin importar mayúsculas). `P0001` `Puedes tener hasta 50 plantillas de mensaje.` `23514` con nombre o texto vacíos o largos. |
+| update | `name`, `body`, `sort_order` | O, A | |
+| delete | Fila completa | O, A | |
+
+#### `contact_imports` (resultado de cada importación)
+
+| Op. | Columnas | Quién | Notas |
+| --- | --- | --- | --- |
+| select | Todas | O, A | Sin datos personales. Solo la escribe `import_contacts`. |
+
+`organizations.sector` (giro) se edita con `update` como las demás columnas del negocio (O, A); `23503` si el giro no existe. `activities.metadata` se puede escribir solo al insertar y solo como `{"via":"wa_link"}` (+ `template_name`) en una actividad `whatsapp`; cualquier otra forma da `23514`.
+
 ### 3.5 Vistas (solo lectura)
 
 Las tres son `security_invoker`: aplican la RLS de las tablas de abajo con los permisos de quien consulta. `authenticated` solo tiene `SELECT`; `anon`, nada.
 
 | Vista | Qué agrega | Uso |
 | --- | --- | --- |
-| `lead_list` | Columnas de `leads` + `contact_name`, `contact_company` y `search_text` (título y datos del contacto, en minúsculas y sin acentos) | Lista, Kanban y seguimientos. Para buscar por texto, `search_leads`. |
-| `task_list` | Columnas de `tasks` + `related_contact_id` (el contacto directo o el de la oportunidad), `contact_name`, `lead_title`, `lead_status` y `assignee_ids uuid[]` | Lista de tareas. **Oculta para todos** (también O y A) las tareas ligadas a algo en la papelera. |
+| `lead_list` | Columnas de `leads` + `contact_name`, `contact_company`, `search_text` (título y datos del contacto, en minúsculas y sin acentos) y, desde `20261119100000`, `contact_phone` y `contact_first_name` (para el enlace de WhatsApp) | Lista, Kanban y seguimientos. Para buscar por texto, `search_leads`. |
+| `task_list` | Columnas de `tasks` + `related_contact_id` (el contacto directo o el de la oportunidad), `contact_name`, `lead_title`, `lead_status` y `assignee_ids uuid[]` | Lista de tareas. **Oculta para todos** (también O y A) las tareas ligadas a algo en la papelera. Desde `20261119100000` también `contact_phone` y `contact_first_name`. |
 | `contact_timeline` | Actividades del contacto **y** de sus oportunidades, con `timeline_contact_id` para filtrar, `lead_title` y `lead_deleted_at` | Historial de la ficha del contacto. |
 
 ## 4. RPC (funciones en `public`)
@@ -283,7 +306,7 @@ Todas tienen `set search_path = ''`. `EXECUTE` está revocado a `public` y `anon
 
 | Función | Devuelve | Seguridad | Quién | Migración (versión vigente) |
 | --- | --- | --- | --- | --- |
-| `create_organization` | `uuid` | definer | Cualquier usuario con sesión | `20261118200000` |
+| `create_organization` | `uuid` | definer | Cualquier usuario con sesión | `20261119100000` |
 | `create_invitation` | `text` (token) | invoker | O (admin o member), A (member) | `170700` |
 | `get_invitation` | filas | definer | **`anon`** y `authenticated` | `170700` |
 | `accept_invitation` | `uuid` | definer | El usuario con el correo invitado | `170700` |
@@ -299,6 +322,9 @@ Todas tienen `set search_path = ''`. `EXECUTE` está revocado a `public` y `anon
 | `search_contacts` | `setof contacts` | invoker, `stable` | Todos (la RLS decide qué filas) | `20261118010000` |
 | `search_leads` | `setof lead_list` | invoker, `stable` | Todos (la RLS decide qué filas) | `20261118010000` |
 | `find_contact_duplicates` | filas | invoker, `stable` | Todos (la RLS decide qué filas) | `20261118010000` |
+| `import_contacts` | `jsonb` | definer | O, A | `20261119100000` |
+| `quick_add_lead` | 1 fila | invoker | Todos | `20261119100000` |
+| `apply_sector_template` | `jsonb` | invoker | O, A | `20261119100000` |
 
 Las versiones cortas son `20261117xxxxxx`. `transfer_ownership` se definió en `170700` y se reemplazó en `230000` y en `20261118000000` (vigente). Ninguna se borró.
 
@@ -310,7 +336,8 @@ Notación de errores: código SQLSTATE y mensaje exacto. Sin código explícito,
 
 #### Negocios y equipo
 
-**`create_organization(p_name text, p_request_id uuid default null) → uuid`**
+**`create_organization(p_name text, p_request_id uuid default null, p_sector text default 'general') → uuid`**
+Desde `20261119100000`, el embudo y 5 plantillas de mensaje salen del giro (`p_sector`, uno de `business_sectors`; `22023` `Elige un giro de la lista.` si no existe). Con `general` las etapas son las 6 de siempre.
 Crea, en una transacción, el negocio, la membresía `owner` de quien llama, la configuración, la suscripción `free` (`active`) y el embudo "Embudo de ventas" con las 6 etapas por defecto. Devuelve el id del negocio. Con `p_request_id` (UUID que la SPA genera una vez por formulario), repetir la llamada devuelve el negocio que **esa misma cuenta** ya creó con ese valor, aunque ya tenga el máximo de 2 (envíos repetidos, migración `200000`). Dos llamadas simultáneas se forman con un bloqueo por cuenta.
 - `42501` `Debes iniciar sesión.`
 - `22023` `El nombre del negocio debe tener entre 2 y 120 caracteres.` (se recorta antes de contar)
@@ -437,6 +464,29 @@ Funciones en `private`, `security invoker`, sin `EXECUTE` para `anon` ni `authen
 | `private.purge_audit_logs()` | Diario 09:17 | Bitácora con más de 12 meses (`930`). |
 | `private.purge_trash()` | Diario 09:27 | Contactos (con todas sus oportunidades) y oportunidades con más de 30 días en la papelera, con sus notas y tareas (`960`). |
 | `private.purge_usage_events()` | Diario 09:37 | `usage_events` con más de 12 meses (`960`). |
+
+#### Captura rápida y giros (2026-11-18)
+
+**`import_contacts(p_organization_id uuid, p_rows jsonb, p_request_id uuid default null, p_dry_run boolean default false) → jsonb`**
+`p_rows`: arreglo de 1 a 1,000 objetos `{row, first_name, last_name, company_name, email, phone, source, notes}` (`row` = número de fila del archivo). Responde `{import_id, dry_run, replayed, total_rows, imported, ready, duplicates, invalid, plan: {max_contacts, active_contacts, new_contacts, exceeds}, rows: [{row, status, field?, code?, of_row?}]}` con `status` en `ready` (vista previa), `imported`, `duplicate_file`, `duplicate_existing` o `invalid`. Sin valores en la respuesta.
+- `42501` `Debes iniciar sesión.`
+- `42501` `Solo el propietario o un administrador puede importar contactos.` (también negocio ajeno o inexistente)
+- `22023` `El archivo debe tener entre 1 y 1,000 filas con datos.`
+- `22023` `Falta el identificador de la importación.` (importación real sin `p_request_id`)
+- `P0001` `Tu plan permite hasta N contactos. Tienes A y el archivo trae B nuevos: puedes importar C como máximo.` (no importa nada)
+
+**`quick_add_lead(p_organization_id uuid, p_first_name text, p_phone text, p_title text, p_value numeric default null, p_last_name text default null, p_existing_contact_id uuid default null, p_request_id uuid default null) → table(contact_id uuid, lead_id uuid, contact_created boolean)`**
+- `42501` `Debes iniciar sesión.` / `No tienes acceso a este negocio.`
+- `22023` `Escribe qué le interesa (hasta 150 caracteres).`, `El valor estimado no es válido.`, `Escribe el nombre.`, `Escribe un teléfono válido, por ejemplo 55 1234 5678.`
+- `P0001` `El contacto elegido no existe o está en la papelera.` (con `p_existing_contact_id`)
+- `23505` en `contacts_org_phone_unique`: ya hay un contacto activo con ese teléfono.
+- Los de los triggers (`P0001` del límite de contactos u oportunidades activas): no queda nada creado.
+
+**`apply_sector_template(p_organization_id uuid) → jsonb`**
+Responde `{sector, added: [nombres], removed: [nombres], kept: [nombres], templates_added: n}`.
+- `42501` `No tienes permiso para editar este embudo.` (también negocio ajeno o inexistente)
+- `P0001` `No se puede aplicar la plantilla: estas etapas tienen oportunidades: Etapa (n), …. Muévelas a otra etapa primero.` (no cambia nada)
+- `P0001` `Puedes tener hasta 50 plantillas de mensaje.`
 
 ## 5. Errores y cómo los muestra la SPA
 

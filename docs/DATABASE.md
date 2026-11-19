@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio. **Borrado de cuentas, 2026-11-18** (`20261119000000_account_deletion.sql`): `account_deletions` (§3.17) y `private.delete_account` (§4.6).
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio. **Borrado de cuentas, 2026-11-18** (`20261119000000_account_deletion.sql`): `account_deletions` (§3.17) y `private.delete_account` (§4.6). **Preparación del piloto, 2026-11-18** (`20261119100000_pilot_capture_whatsapp_sectors.sql`): catálogo de giros (§3.18), `organizations.sector`, plantillas de mensaje (§3.19), registro de importaciones (§3.20), metadata de WhatsApp en `activities`, teléfono del contacto en `lead_list` y `task_list`, y las RPC `import_contacts`, `quick_add_lead`, `apply_sector_template` y `create_organization` con giro (§4.7).
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -28,7 +28,7 @@ Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITE
 
 | Esquema | Expuesto por la API | Contenido |
 | --- | --- | --- |
-| `public` | Sí | Tablas de negocio, vistas `security_invoker` y las 16 RPC públicas (lista completa en §4.2 y en `API.md` §4). |
+| `public` | Sí | Tablas de negocio, vistas `security_invoker` y las 19 RPC públicas (lista completa en §4.2 y en `API.md` §4). |
 | `private` | **No** | Funciones auxiliares de RLS, triggers y las purgas programadas con `pg_cron` (§4.4). `authenticated` tiene `USAGE` en el esquema y `EXECUTE` solo en las funciones que usan las políticas. |
 
 ## 3. Tablas
@@ -443,6 +443,63 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - RLS activada, sin políticas y sin privilegios para `anon` ni `authenticated`: nadie la lee ni la escribe por la API. Solo la escribe `private.delete_account`. Está en `public` (y no en `private`) para que entre en el respaldo semanal, que copia `auth` y `public`.
 - Se conserva indefinidamente: no tiene datos personales.
 
+### 3.18 `business_sectors` y `sector_message_templates` (catálogo de giros, solo lectura)
+
+`business_sectors`:
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `code` | text | PK, `^[a-z_]{2,40}$` (`auto_repair`, `aesthetic_clinic`, `barbershop`, `gym`, `agency`, `general`) |
+| `name` | text | NN, 1..60 ("Taller automotriz"…) |
+| `description` | text | NN, `<= 300` |
+| `stages` | text[] | NN, 1..8 etapas **abiertas** en orden, sin nulos. Ganado y Perdido se agregan siempre al final. |
+| `sort_order` | smallint | NN |
+| `created_at`, `updated_at` | timestamptz | NN |
+
+`sector_message_templates`: PK `(sector_code, template_key)`; `sector_code` FK → `business_sectors on delete cascade`; `template_key` en (`first_contact`, `quote_follow_up`, `appointment_reminder`, `reactivation`, `thanks`); `name` 1..60 sin espacios a los lados; `body` 1..1000; `sort_order`. 5 por giro, 30 en total.
+
+- Las dos tienen RLS con una política `select` `using (true)` para `authenticated` y solo `SELECT`: el catálogo es igual para todos y solo cambia con migraciones (como `plans`).
+- Contenido completo, para revisar: `PLANTILLAS-GIRO.md`.
+- `organizations.sector` (text NN, default `'general'`, FK → `business_sectors`, índice `organizations_sector_idx`): el giro del negocio. Owner y Admin lo cambian (`grant update (sector)`). Cambiarlo **no** cambia el embudo: para eso está `apply_sector_template` (§4.7). La columna `industry` (texto libre) se conserva con sus datos, pero la interfaz ya no la usa.
+
+### 3.19 `message_templates` (plantillas de mensaje de WhatsApp por negocio)
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | uuid | PK |
+| `organization_id` | uuid | NN, FK → `organizations(id) on delete cascade` |
+| `name` | text | NN, 1..60, sin espacios a los lados |
+| `body` | text | NN, 1..1000 (sin contar espacios a los lados) |
+| `template_key` | text | null; una de las 5 claves de §3.18 si vino de la plantilla del giro |
+| `sort_order` | smallint | NN, default 100, 0..1000 |
+| `created_by` | uuid | default `auth.uid()`, FK → `profiles on delete set null` |
+| `created_at`, `updated_at` | timestamptz | NN |
+
+- Índices: UQ `message_templates_org_name_key (organization_id, lower(name))` (nombre único sin importar mayúsculas), UQ parcial `message_templates_org_key_key (organization_id, template_key) where template_key is not null`, `(created_by)`.
+- Variables en el texto: `{nombre}`, `{negocio}`, `{servicio}`, `{monto}`, `{responsable}` (`src/features/message-templates/variables.ts`). Se llenan en el navegador al escribirle a un cliente.
+- Triggers: `limit_message_templates` (máximo 50 por negocio, `P0001`), `prevent_immutable_changes` (`id`, `organization_id`, `template_key`, `created_by`, `created_at`), `set_updated_at` y `audit_row_change` (asunto = nombre; el texto se guarda solo como `true`).
+- Todos los miembros las leen; Owner y Admin las crean, editan y borran (`SECURITY.md` §4).
+
+### 3.20 `contact_imports` (importaciones de contactos)
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | uuid | PK; es el `record_id` de la entrada `contacts_import` de la bitácora |
+| `organization_id` | uuid | NN, FK → `organizations on delete cascade` |
+| `request_id` | uuid | NN; UQ `contact_imports_request_id_key (organization_id, request_id)` |
+| `created_by` | uuid | FK → `profiles on delete set null`, índice |
+| `created_at` | timestamptz | NN |
+| `total_rows`, `imported`, `duplicates`, `invalid` | integer | NN, `>= 0` (`total_rows <= 1000`) |
+| `result` | jsonb | NN, objeto: la misma respuesta de `import_contacts` (estado de cada fila por número de fila y código), **sin valores** |
+
+- Solo la escribe `import_contacts`. Owner y Admin la leen. Sin datos personales; se conserva.
+
+### 3.21 Cambios en tablas y vistas existentes (preparación del piloto)
+
+- `activities`: nuevo check `activities_metadata_shape_check`. `metadata` es `{}`, salvo en `stage_change` (trigger) y en un `whatsapp` con `{"via": "wa_link"}` más `"template_name"` opcional (texto de 1..60): **la persona dijo que envió el mensaje que CierreFlow le abrió en WhatsApp**; CierreFlow no puede confirmar el envío. `authenticated` recibe `insert (metadata)`, nunca `update`. Las comparaciones usan `coalesce` porque un `CHECK` que da `NULL` deja pasar la fila (lo encontró pgTAP `990` 9.11).
+- `audit_logs.action` admite `contacts_import`.
+- `lead_list` agrega al final `contact_phone` y `contact_first_name`; `task_list`, `contact_phone` y `contact_first_name` (del contacto de la tarea o, si no tiene, del de su oportunidad). Siguen `security_invoker`.
+
 ## 4. Funciones
 
 ### 4.1 Auxiliares de RLS (esquema `private`, `security definer`, `stable`, `set search_path = ''`)
@@ -527,6 +584,17 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `delete_account(email, organizations_to_delete, reason)` → `(folio, organizations_deleted, memberships_removed)` | En una transacción y de una en una (`pg_advisory_xact_lock`): verifica que `organizations_to_delete` coincida con la vista previa; borra los negocios donde es la dueña (cascada); borra las invitaciones a su correo en los demás; la quita de los demás negocios; limpia sus datos personales de `audit_logs` y `usage_events` de esos negocios; borra sus entradas de `auth.audit_log_entries`, `auth.flow_state` y `auth.refresh_tokens` y la cuenta (`auth.users`, que en cascada borra perfil, identidades y sesiones); escribe `account_deletions`. `reason`: `arco_request` o `test_account`. | `980` |
 
 **Por qué "Delete user" del panel falla con una cuenta propietaria:** hace `delete from auth.users`; la cascada borra la membresía `owner` y `ensure_owner_remains` rechaza la sentencia porque el negocio sigue existiendo sin dueño (`P0001`, "El negocio debe tener un propietario…"). GoTrue lo reporta como `500 unexpected_failure` y el panel como "Database error deleting user". El trigger no se cambió: un negocio nunca queda sin dueño. `delete_account` borra primero el negocio y después la cuenta.
+
+### 4.7 Preparación del piloto: importación, agregar rápido y giros (2026-11-18)
+
+| Función | Seguridad | Qué hace | Prueba |
+| --- | --- | --- | --- |
+| `import_contacts(org, rows jsonb, request_id, dry_run)` → jsonb | **definer** | Owner/Admin (`42501` igual para un negocio ajeno o inexistente). 1..1,000 filas (`22023`). Normaliza (trim, correo en minúsculas, teléfono sin separadores y `+521…` → `+52…`), valida cada fila (`invalid` con `field` y `code`), marca duplicados contra contactos **activos** (`duplicate_existing`, por correo o teléfono) y dentro del archivo (`duplicate_file`, `of_row`), y revisa el límite del plan. `dry_run`: no escribe nada. Real: una importación a la vez por negocio y con el candado del límite de contactos; inserta fila por fila, reemplaza las entradas de la bitácora por contacto por una sola `contacts_import` con conteos, y guarda `contact_imports`. Repetir el `request_id` devuelve el resultado guardado (`replayed`). La respuesta nunca trae valores. | `991` |
+| `quick_add_lead(org, first_name, phone, title, value, last_name, existing_contact_id, request_id)` → `(contact_id, lead_id, contact_created)` | invoker | Cualquier miembro. En una transacción: crea el contacto (teléfono obligatorio, normalizado como arriba; el índice único rechaza un teléfono repetido con `23505`) o usa uno existente y activo, y crea la oportunidad en la primera etapa abierta del embudo, con el próximo seguimiento en N días a las 10:00 de la zona del negocio (N = `follow_up_default_days`). Con `request_id`, repetir devuelve lo mismo. | `992` |
+| `create_organization(name, request_id, sector default 'general')` → uuid | definer | Igual que antes (§4.2) más el giro: guarda `organizations.sector`, crea las etapas del giro + Ganado + Perdido y copia sus 5 plantillas de mensaje. Giro inexistente: `22023` "Elige un giro de la lista.". Con `general`, las mismas 6 etapas de siempre. | `050`, `940`, `993` |
+| `apply_sector_template(org)` → jsonb | invoker | Owner/Admin. Con el giro guardado: conserva las etapas abiertas cuyo nombre coincide (sin importar mayúsculas ni espacios), agrega las que faltan, quita las demás y ordena como el giro; Ganado y Perdido no se tocan. Si una etapa que se quitaría tiene oportunidades (también en la papelera), `P0001` con la lista y no cambia nada. Agrega las plantillas del giro que falten (`on conflict do nothing`): no borra ni cambia las del negocio. Devuelve `{sector, added, removed, kept, templates_added}`; aplicarla otra vez no cambia nada. | `993` |
+
+`private.normalize_phone_text` (invoker, sin `EXECUTE` para nadie más que el dueño) la usa `import_contacts`; `quick_add_lead` repite la expresión porque es invoker. `private.limit_message_templates` es el trigger de §3.19.
 
 ## 5. Diagrama ER
 
