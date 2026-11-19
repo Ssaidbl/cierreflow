@@ -1,5 +1,7 @@
-# Respaldo semanal CIFRADO de la base de producción (docs/RESPALDOS.md). Costo $0: repo privado con los minutos y
-# el almacenamiento de artefactos gratuitos de GitHub Actions.
+# Respaldo DIARIO y CIFRADO de la base de producción (docs/RESPALDOS.md). Costo $0: repo privado con los minutos y
+# el almacenamiento de artefactos gratuitos de GitHub Actions (≈ 2 minutos por corrida, ≈ 62 al mes; cada respaldo
+# pesaba 26 KB el 2026-11-19, así que 90 respaldos caben de sobra en los 500 MB gratuitos).
+# Hasta el 2026-11-19 era semanal (archivo respaldo-semanal.yml); cambió a diario por decisión del usuario.
 #
 # - Hace el dump con la CLI de Supabase (roles, esquema y datos, el método recomendado por Supabase).
 # - Lo cifra con la llave PÚBLICA de deploy/backups/recipient.txt (age). La llave privada nunca está en GitHub,
@@ -8,12 +10,12 @@
 # - El artefacto se borra solo a los 90 días.
 #
 # Requiere el secret SUPABASE_DB_URL (cadena de conexión del "session pooler"; ver docs/RESPALDOS.md).
-name: Respaldo semanal de producción
+name: Respaldo diario de producción
 
 on:
   schedule:
-    # Domingos 10:23 UTC (04:23 de la Ciudad de México).
-    - cron: '23 10 * * 0'
+    # Todos los días, 10:23 UTC (04:23 de la Ciudad de México).
+    - cron: '23 10 * * *'
   workflow_dispatch:
 
 permissions:

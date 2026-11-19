@@ -706,3 +706,147 @@ comment on function public.start_data_export(uuid, text, text[]) is
   'conteos. docs/API.md §4.6.';
 revoke all on function public.start_data_export(uuid, text, text[]) from public, anon;
 grant execute on function public.start_data_export(uuid, text, text[]) to authenticated;
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- 4. BORRADO DE CUENTAS: motivo "terminó el servicio"
+-- ════════════════════════════════════════════════════════════════════════════
+-- Al terminar el servicio (el cliente canceló o dejó de pagar) y pasar los 30 días para exportar, los datos se
+-- borran con el mismo procedimiento (Términos y condiciones §5; OPERACION-PILOTO.md §5C). No es una solicitud ARCO,
+-- así que se registra con su propio motivo. La función es idéntica a la de 20261119000000_account_deletion.sql salvo
+-- la validación del motivo.
+alter table public.account_deletions drop constraint account_deletions_reason_check;
+alter table public.account_deletions add constraint account_deletions_reason_check
+  check (reason in ('arco_request', 'service_ended', 'test_account'));
+
+create or replace function private.delete_account(
+  p_email text,
+  p_organizations_to_delete integer,
+  p_reason text
+)
+returns table (folio bigint, organizations_deleted integer, memberships_removed integer)
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_email text := lower(trim(coalesce(p_email, '')));
+  v_uid uuid;
+  v_uid_text text;
+  v_owned uuid[];
+  v_other uuid[];
+  v_invitations uuid[];
+  v_audit_mark bigint;
+  v_folio bigint;
+  -- Columnas que apuntan a una cuenta y que la base pone en null al borrarla.
+  v_ref_columns text[] := array['created_by', 'deleted_by', 'owner_id', 'completed_by', 'invited_by',
+                                'accepted_by', 'assigned_by', 'actor_id'];
+begin
+  if p_reason is null or p_reason not in ('arco_request', 'service_ended', 'test_account') then
+    raise exception 'El motivo debe ser ''arco_request'' (solicitud de cancelación), ''service_ended'' (terminó el servicio y pasaron los 30 días para exportar) o ''test_account'' (cuenta de prueba).';
+  end if;
+  if p_organizations_to_delete is null then
+    raise exception 'Escribe cuántos negocios se borran, como lo dice la vista previa.';
+  end if;
+
+  -- Un borrado a la vez.
+  perform pg_advisory_xact_lock(hashtextextended('cierreflow.delete_account', 0));
+
+  select u.id into v_uid from auth.users u where lower(u.email) = v_email for update;
+  if v_uid is null then
+    raise exception 'No hay ninguna cuenta con el correo %.', v_email using errcode = 'P0002';
+  end if;
+  v_uid_text := v_uid::text;
+
+  -- Sus membresías, bloqueadas: nadie le transfiere ni le quita un negocio mientras tanto.
+  perform 1 from public.organization_members m where m.user_id = v_uid for update;
+  select coalesce(array_agg(m.organization_id) filter (where m.role = 'owner'), '{}'),
+         coalesce(array_agg(m.organization_id) filter (where m.role <> 'owner'), '{}')
+    into v_owned, v_other
+  from public.organization_members m where m.user_id = v_uid;
+
+  if cardinality(v_owned) <> p_organizations_to_delete then
+    raise exception 'La vista previa ya no coincide: se borrarían % % y escribiste %. Vuelve a revisar la vista previa.',
+      cardinality(v_owned), case when cardinality(v_owned) = 1 then 'negocio' else 'negocios' end,
+      p_organizations_to_delete;
+  end if;
+
+  -- Invitaciones a su correo (o que ella aceptó) en los negocios que se quedan.
+  select coalesce(array_agg(i.id), '{}') into v_invitations
+  from public.organization_invitations i
+  where (i.email_normalized = v_email or i.accepted_by = v_uid)
+    and i.organization_id <> all (v_owned);
+
+  -- 1. Sus negocios, con todo lo que tienen. La bitácora de un negocio borrado se borra con él.
+  delete from public.organizations o where o.id = any (v_owned);
+
+  v_audit_mark := coalesce((select max(a.id) from public.audit_logs a), 0);
+
+  -- 2. Invitaciones a su correo en los demás negocios.
+  delete from public.organization_invitations i where i.id = any (v_invitations);
+
+  -- 3. Sale de los demás negocios (sus invitaciones pendientes ahí se cancelan solas, por trigger).
+  delete from public.organization_members m where m.user_id = v_uid;
+
+  -- 4. Sus datos personales en las bitácoras de los negocios que se quedan.
+  update public.audit_logs a set subject_label = 'Cuenta eliminada'
+  where (a.table_name = 'organization_members' and a.record_id = v_uid_text)
+     or (a.table_name = 'organization_invitations' and a.record_id = any (v_invitations::text[]));
+  update public.audit_logs a set record_id = 'cuenta-eliminada'
+  where a.table_name = 'organization_members' and a.record_id = v_uid_text;
+  update public.audit_logs a set actor_label = 'Cuenta eliminada' where a.actor_id = v_uid;
+  update public.audit_logs a
+  set changes = (
+    select coalesce(jsonb_object_agg(e.key,
+      case
+        when jsonb_typeof(e.value) = 'array' then
+          (select jsonb_agg(case when x.value = to_jsonb(v_uid_text) then 'null'::jsonb else x.value end
+                            order by x.ord)
+           from jsonb_array_elements(e.value) with ordinality as x(value, ord))
+        when e.value = to_jsonb(v_uid_text) then 'null'::jsonb
+        else e.value
+      end), '{}'::jsonb)
+    from jsonb_each(a.changes) as e)
+  where a.changes::text like '%' || v_uid_text || '%';
+  update public.usage_events e set metadata = e.metadata - 'record_id'
+  where e.metadata ->> 'record_id' = v_uid_text;
+
+  -- 5. Su rastro en Auth y la cuenta. GoTrue guarda su correo en la bitácora de Auth.
+  delete from auth.audit_log_entries l
+  where l.payload ->> 'actor_id' = v_uid_text
+     or l.payload ->> 'actor_username' = v_email
+     or l.payload -> 'traits' ->> 'user_id' = v_uid_text
+     or lower(l.payload -> 'traits' ->> 'user_email') = v_email;
+  delete from auth.flow_state f where f.user_id = v_uid;
+  delete from auth.refresh_tokens r where r.user_id = v_uid_text;
+  delete from auth.users u where u.id = v_uid;
+
+  -- Lo que el borrado mismo escribió en la bitácora como efecto secundario: los `set null` de las columnas que
+  -- apuntaban a la cuenta y el borrado de las invitaciones a su correo. Se quedan "Quitó a Cuenta eliminada del
+  -- equipo" y las invitaciones que ella había creado y que se cancelaron. Puede ser en cualquier negocio que se
+  -- queda, no solo en los suyos: una invitación a su correo o algo que creó en un negocio del que ya había salido.
+  delete from public.audit_logs a
+  where a.id > v_audit_mark
+    and a.actor_id is null
+    and ((a.action = 'update'
+          and not exists (select 1 from jsonb_object_keys(a.changes) as k where k <> all (v_ref_columns)))
+         or (a.action = 'delete' and a.table_name = 'organization_invitations'
+             and a.record_id = any (v_invitations::text[])));
+
+  -- 6. El registro mínimo.
+  insert into public.account_deletions (reason, organizations_deleted, memberships_removed)
+  values (p_reason, cardinality(v_owned), cardinality(v_other))
+  returning id into v_folio;
+
+  folio := v_folio;
+  organizations_deleted := cardinality(v_owned);
+  memberships_removed := cardinality(v_other);
+  return next;
+end;
+$$;
+
+
+comment on function private.delete_account(text, integer, text) is
+  'Borra una cuenta, los negocios donde es la dueña (con todos sus datos) y su rastro personal; la quita de los '
+  'demás negocios. Registra la cancelación en account_deletions sin datos personales. Motivo: arco_request, '
+  'service_ended o test_account. OPERACION-PILOTO.md §5 y §5C.';
+revoke all on function private.delete_account(text, integer, text) from public, anon, authenticated;

@@ -1,7 +1,7 @@
 # Suite completa en GitHub Actions: tipos, lint, formato, Vitest (unitarias, integración contra Supabase local y
 # Worker en workerd), pgTAP, build, revisión de secretos en el build y Playwright (E2E).
 #
-# Cuidando los minutos gratuitos (repo privado, ~2,000 min/mes compartidos con el respaldo semanal; ver
+# Cuidando los minutos gratuitos (repo privado, ~2,000 min/mes compartidos con el respaldo diario; ver
 # docs/MONITORING.md §3.3):
 # - un solo job: cada job se cobra redondeado al minuto y repite la instalación y el arranque de Docker;
 # - no corre si el cambio solo toca documentación;

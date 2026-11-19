@@ -6,7 +6,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(44);
+select plan(45);
 
 \set v1 '2026-11-19'
 \set v2 '2026-12-01'
@@ -138,8 +138,10 @@ values ('fddddddd-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000
 select pg_temp.login_as('fddddddd-0000-4000-8000-000000000001');
 select public.accept_terms(:'v2');
 select pg_temp.logout();
-select lives_ok($$select * from private.delete_account('test.terms.delete@example.com', 0, 'test_account')$$,
-  '7.1 private.delete_account borra una cuenta que aceptó los términos');
+select lives_ok($$select * from private.delete_account('test.terms.delete@example.com', 0, 'service_ended')$$,
+  '7.1 private.delete_account borra una cuenta que aceptó los términos (motivo: terminó el servicio)');
+select is((select reason from public.account_deletions order by id desc limit 1), 'service_ended',
+  '7.1b la cancelación queda registrada con el motivo "terminó el servicio"');
 select is((select count(*)::int from public.terms_acceptances where user_id = 'fddddddd-0000-4000-8000-000000000001'),
   0, '7.2 y su aceptación desaparece con ella');
 -- "Delete user" del panel con una cuenta que no es dueña (el member de la Org A, que aceptó en 3.6).

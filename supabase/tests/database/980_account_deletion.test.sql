@@ -205,8 +205,8 @@ select throws_ok(format('select * from private.delete_account(%L, 1, %L)', :'tar
 select throws_ok(format('select * from private.delete_account(%L, null, %L)', :'target_email', 'arco_request'), 'P0001',
   'Escribe cuántos negocios se borran, como lo dice la vista previa.', '4.2 el número es obligatorio');
 select throws_ok(format('select * from private.delete_account(%L, 2, %L)', :'target_email', 'porque si'), 'P0001',
-  'El motivo debe ser ''arco_request'' (solicitud de cancelación) o ''test_account'' (cuenta de prueba).',
-  '4.3 el motivo solo puede ser uno de los dos');
+  'El motivo debe ser ''arco_request'' (solicitud de cancelación), ''service_ended'' (terminó el servicio y pasaron los 30 días para exportar) o ''test_account'' (cuenta de prueba).',
+  '4.3 el motivo solo puede ser uno de los tres');
 select throws_ok($$ select * from private.delete_account('nadie@example.com', 0, 'arco_request') $$, 'P0002',
   'No hay ninguna cuenta con el correo nadie@example.com.', '4.4 un correo que no existe no borra nada');
 select throws_ok($$ select * from private.delete_account('   ', 0, 'arco_request') $$, 'P0002',
