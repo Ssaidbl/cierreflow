@@ -168,5 +168,31 @@ for (const size of SIZES) {
       tenant.cleanup()
       await ownerContext.close()
     }
+
+    // ── Dueña que no acepta: puede llevarse sus datos sin aceptar ──
+    const pending = createTenant({ acceptTerms: false })
+    const pendingContext = await newContext(browser, size)
+    const pendingPage = await pendingContext.newPage()
+    try {
+      localSql(
+        `update public.organizations set name = '${BUSINESS}' where id = '${pending.organizationId}';`,
+      )
+      await pendingPage.goto('/login')
+      await pendingPage.getByLabel('Correo').fill(pending.owner.email)
+      await pendingPage.getByLabel('Contraseña').fill('CierreFlow-Demo-2026')
+      await pendingPage.getByRole('button', { name: 'Iniciar sesión' }).click()
+      const link = pendingPage.getByRole('link', { name: `Descargar los datos de ${BUSINESS}` })
+      await expect(link).toBeVisible()
+      await link.scrollIntoViewIfNeeded()
+      await shot(pendingPage, size, '10-no-estoy-de-acuerdo')
+      await link.click()
+      await expect(
+        pendingPage.getByRole('button', { name: 'Descargar Excel (.xlsx)' }),
+      ).toBeVisible()
+      await shot(pendingPage, size, '11-exportar-sin-aceptar', { fullPage: true })
+    } finally {
+      pending.cleanup()
+      await pendingContext.close()
+    }
   })
 }

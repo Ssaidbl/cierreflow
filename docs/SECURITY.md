@@ -245,6 +245,7 @@ La pantalla de aceptación está en la app (`RequireTermsAccepted`): no deja usa
 - No exportan nada de la papelera. Lotes de 1 a 1,000 filas por `id`.
 - `start_data_export` (definer, §3) deja la entrada de la bitácora con **solo conteos**; pedir los lotes no escribe nada.
 - El archivo se arma en el navegador (no pasa por el Worker). CSV con la protección contra fórmulas (§7).
+- **`/exportar/:orgId` está fuera de la pantalla de aceptación de los Términos, a propósito:** los Términos (§5 y §11) prometen que el negocio puede llevarse sus datos cuando quiera, también si no acepta una versión nueva. La página solo se muestra si `useMyOrganizations()` dice que la persona es Owner o Admin de ese negocio (nunca consulta otro), y la base vuelve a exigir el rol en cada lote; **la base no exige haber aceptado los Términos para exportar**. Desde la pantalla de aceptación, "¿No estás de acuerdo?" lleva ahí. Pruebas: `tests/e2e/terms.spec.ts` (Owner sin aceptar descarga y no queda aceptación; Member sin aceptar no ve botones).
 
 ### WhatsApp con enlaces (2026-11-18)
 

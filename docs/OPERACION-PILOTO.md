@@ -252,7 +252,7 @@ Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el ab
   ```
 
   (con la fecha de hoy; puede ser cualquier día entre hoy y su "pagado hasta").
-- **Exportar sus datos:** el propietario o un administrador del negocio entra a **Configuración → Exportar datos** y presiona **Descargar Excel (.xlsx)**: sale un archivo con 4 hojas (contactos, oportunidades, tareas y actividades). También hay CSV por separado. Si no puede entrar, restablece su contraseña (sección 3). Si no sabe cómo, háganlo juntos en una videollamada compartiendo su pantalla. **Tú no puedes entrar a su negocio** (está aislado, a propósito).
+- **Exportar sus datos:** el propietario o un administrador del negocio entra a **Configuración → Exportar datos** (si no ha aceptado una versión nueva de los Términos, la pantalla de aceptación le ofrece "Descargar los datos de …" sin aceptarlos) y presiona **Descargar Excel (.xlsx)**: sale un archivo con 4 hojas (contactos, oportunidades, tareas y actividades). También hay CSV por separado. Si no puede entrar, restablece su contraseña (sección 3). Si no sabe cómo, háganlo juntos en una videollamada compartiendo su pantalla. **Tú no puedes entrar a su negocio** (está aislado, a propósito).
 - **Al día siguiente de su último día para exportar:** borra con la sección 5 y el motivo `'service_ended'`. Si la persona lo pidió como solicitud ARCO, usa `'arco_request'` y la sección 5A.
 - **Guarda** la solicitud de cancelación y tus respuestas fuera de CierreFlow, como en la sección 5A.
 

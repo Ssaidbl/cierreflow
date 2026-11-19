@@ -36,6 +36,10 @@ Funciona en la computadora y en el celular, desde el navegador. No hay que insta
 
 ## Cómo empezar
 
+**La primera vez que entras** (y cada vez que cambien), CierreFlow te pide leer y aceptar los **Términos y condiciones**. Los lees ahí mismo, marcas la casilla y presionas **Aceptar y continuar**. Si eres el dueño, los aceptas también en nombre de tu negocio. Si no estás de acuerdo, desde esa misma pantalla puedes descargar los datos de tu negocio sin aceptarlos.
+
+![Aceptar los Términos y condiciones](guia-usuario/22-aceptar-terminos.png)
+
 Si eres el dueño o administrador, en el menú verás **Cómo empezar**, con 5 pasos y cuántos llevas (por ejemplo, **2/5**). Cada paso se marca solo cuando lo haces de verdad. El botón de cada paso te lleva a donde se hace.
 
 ![Cómo empezar, con 2 de 5 pasos hechos](guia-usuario/02-como-empezar.png)
@@ -199,7 +203,17 @@ Solo para el propietario y los administradores:
   ![Mensajes de WhatsApp](guia-usuario/15-configuracion-mensajes.png)
 
 - **Preferencias**: tu zona horaria y en cuántos días se sugiere el próximo seguimiento.
-- **Plan y uso** y **Bitácora** (quién cambió qué en el equipo y la configuración).
+- **Plan y uso**: tu plan, su precio, **hasta qué día está pagado** y cuánto usas de lo que incluye (personas, contactos, oportunidades activas). Para pagar o cambiar de plan, escríbenos al correo que aparece ahí. Si la fecha de pago pasa, verás un aviso amarillo arriba de cada pantalla, pero puedes seguir trabajando normalmente.
+
+  ![Plan y uso con el Plan Fundador](guia-usuario/23-plan-y-uso.png)
+
+  ![Aviso de pago vencido](guia-usuario/25-aviso-pago-vencido.png)
+
+- **Exportar datos**: descarga una copia de tus clientes, oportunidades, tareas e historial. **Descargar Excel (.xlsx)** te da un solo archivo con cuatro hojas; también puedes bajar cada parte en CSV. No incluye lo que está en la papelera. En la bitácora solo queda cuántos registros descargaste.
+
+  ![Exportar datos](guia-usuario/24-exportar-datos.png)
+
+- **Bitácora**: quién cambió qué en el equipo, la configuración y el plan, y cuándo se exportaron datos.
 
 ## Preguntas frecuentes
 
@@ -213,4 +227,6 @@ Solo para el propietario y los administradores:
 
 **Olvidé mi contraseña.** Escríbele a quien administra CierreFlow (el contacto aparece en la pantalla de inicio de sesión). Te dará una contraseña temporal. Después cámbiala en **Mi perfil** (abajo a la izquierda, tu nombre).
 
-**Ya no quiero usar CierreFlow.** Pídele a quien administra CierreFlow que borre tu cuenta. Si eres el dueño, se borra tu negocio con todos sus datos.
+**¿Puedo llevarme mis datos?** Sí, cuando quieras: **Configuración → Exportar datos** (dueño y administradores). Son tuyos.
+
+**Ya no quiero usar CierreFlow.** Escríbenos para cancelar. Sigues usándolo hasta el último día pagado y después tienes 30 días para descargar tus datos; luego se borran tu negocio y tu cuenta (Términos y condiciones, secciones 4 y 5).

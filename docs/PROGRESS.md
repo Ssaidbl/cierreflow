@@ -1337,3 +1337,40 @@ Con la suite en verde, autorizó migración, despliegue y comprobaciones en prod
 
 **Pendiente:** la prueba de punta a punta con la cuenta real del usuario y "Taller Demo (CierreFlow)" (pasos en el reporte de la sesión y en `OPERACION-PILOTO.md` §1 y §5B).
 
+
+## Cobro a los primeros clientes: Plan Fundador, términos, exportación y respaldos diarios (2026-11-19)
+
+Objetivo del usuario: dejar CierreFlow listo para cobrar a los primeros clientes (talleres de hojalatería y pintura) con el Plan Fundador, sin servicios de pago. **Sin aplicar la migración en producción ni desplegar:** espera la aprobación del usuario.
+
+**Hecho:**
+- **Términos y condiciones** (`/terminos`, borrador pendiente de revisión legal, `src/features/legal/terms-content.tsx`): servicio, Plan Fundador ($990 de puesta en marcha, $699 al mes fijo 12 meses y después $799, más IVA, por transferencia, mensual y por adelantado), garantía de 30 días, cancelación al final del periodo pagado, datos del cliente (exportar cuando quiera; 30 días después de cancelar; luego se borran), CierreFlow como encargado con Supabase, Cloudflare y GitHub, uso aceptable, disponibilidad, soporte, límite de responsabilidad, cambios con aviso y tribunales de Monterrey.
+- **Aceptación registrada:** `terms_versions` y `terms_acceptances` (usuario, versión y fecha; cada quien ve solo lo suyo; nadie la edita ni la borra, ni el administrador; se va solo con la cuenta). Pantalla de aceptación antes de `/app` (primera vez y cada versión nueva). La del Owner cuenta como la del negocio: `admin_set_plan` no asigna un plan de pago sin ella. "¿No estás de acuerdo?" deja a Owner y Admin descargar sus datos sin aceptar (`/exportar/:orgId`).
+- **Enlaces** a /terminos y /privacidad en la portada, las pantallas de acceso, el pie de la app y la pantalla de aceptación. "Acceso por invitación" en lugar de "Piloto cerrado" (portada, login, invitación, registro y recuperación).
+- **Plan Fundador** en el catálogo con los mismos límites que `free`; suscripción con `paid_until` y `plan_started_on`. Solo el administrador la cambia con `private.admin_set_plan` / `admin_cancel_plan` (sin `EXECUTE` para ningún rol de la API) y `pnpm admin:set-plan` (CLI de Supabase con la sesión del administrador, sin llave secreta; muestra el cambio y pide escribir SI). Cada cambio deja una entrada "CierreFlow" en la bitácora. La cancelación por falta de pago termina el servicio ese día para que queden 30 días completos para exportar.
+- **Plan y uso:** plan, precio, precio fijo, puesta en marcha, "pagado hasta", uso contra límites y "Para pagos o cambios de plan escríbenos a cierreflow.contacto@gmail.com"; sin "Próximamente". Aviso de pago vencido (y de plan terminado) solo para Owner y Admin, sin bloquear.
+- **Exportar datos** (Configuración → Exportar datos, Owner y Admin): Excel con 4 hojas o CSV por parte; lotes de 500 por `id`; todo o nada; la bitácora (solo conteos) se escribe después de armar el archivo. Un Member no puede (la base responde `42501`).
+- **Respaldos diarios** (`respaldo-diario.yml`, antes `respaldo-semanal.yml`), mismo cifrado y 90 días. `/privacidad` actualizado (respaldos diarios, GitHub, exportación, registro de aceptación, 30 días tras cancelar).
+- **Borrado de cuentas:** motivo nuevo `service_ended` (terminó el servicio y pasaron los 30 días para exportar).
+- **Operación:** `OPERACION-PILOTO.md` §5C "Alta de un cliente que pagó" y §7A Términos; `GUIA-USUARIO.md` con aceptación, Plan y uso, exportar e imágenes 22–25.
+- Migración `20261119200000_terms_founder_plan_export.sql`; pgTAP `994` (45), `995` (66), `996` (41) y ajustes en `001`, `010` y `980`. 13 pruebas de mutación de los controles nuevos, todas detectadas.
+
+**Cómo se hizo:** la base y el texto legal, a mano; la interfaz, 3 agentes en paralelo (términos, plan y script, exportación) más un cuarto para exportar sin aceptar. Después, una revisión independiente: 6 revisores, cada uno con un escéptico que intentó refutar sus hallazgos, y un crítico de completitud. Confirmó 15 hallazgos (5 medios), todos corregidos:
+- `admin:set-plan --produccion` iba a fallar en todas las lecturas: la CLI lee con `supabase_read_only_user`, comprobado en producción solo con consultas que no cambian nada (`select current_user`, `select 1/0`). Se le dio `EXECUTE` sobre `admin_find_organizations` (solo lee; no es un rol de la API). El script también entiende el formato de error de producción.
+- Un texto igual a "constructor" dañaba el .xlsx (error de `write-excel-file` 4.1.1): `patches/write-excel-file@4.1.1.patch`, con una prueba que falla sin el parche.
+- Los cambios de etapa se exportaban sin descripción: ahora "De Nuevo a Perdido. Motivo: …".
+- La pantalla de aceptación impedía exportar sin aceptar, en contra de lo que prometen los Términos.
+- El relleno de `plan_started_on` habría dejado un "Cambió el plan" falso en la bitácora de cada negocio existente.
+- Pruebas reforzadas y documentación corregida (la llave secreta sí podría escribir la suscripción; cuándo borrar tras cancelar; paginación de artefactos).
+
+**Errores encontrados y resueltos:**
+- ESLint se quedaba sin memoria con las copias de trabajo de los agentes: `.claude` en sus `globalIgnores`.
+- Al unir ramas, la ruta de exportación se perdió una vez en `router.tsx`; se restauró y lo cubren las E2E.
+
+**Verificación local** (base recién reiniciada):
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` sin problemas;
+- `pnpm test` 649/649 (50 archivos); `supabase test db` 1528/1528 (31 archivos);
+- `pnpm build` 0; `pnpm check:secrets` sin secretos (184 archivos);
+- `pnpm test:e2e` 127/127 (con los escaneos de accesibilidad), "Seed intacta: 24 tablas";
+- `pnpm audit --prod` "No known vulnerabilities found"; `db advisors` "No issues found"; `db lint` "No schema errors found".
+
+**Pendiente (requiere al usuario):** aprobar el texto de /terminos y las pantallas; después, aplicar la migración en producción, desplegar y probar `pnpm admin:set-plan --produccion --buscar "a"` (solo lectura). Revisión legal de /terminos y /privacidad.
