@@ -29,6 +29,7 @@ import { isPendingLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
 import { TargetTasks } from '@/features/tasks/components/target-tasks'
+import { WhatsAppButton } from '@/features/whatsapp/components/whatsapp-button'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 
 function Detail({
@@ -134,7 +135,13 @@ export function LeadDetailPage() {
           </div>
         </div>
         {!inTrash && (
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <WhatsAppButton
+              organizationId={organization.id}
+              contactId={data.contact_id}
+              leadId={data.id}
+              phone={data.contact_phone}
+            />
             <Button variant="outline" asChild>
               <Link to={`${basePath}/${data.id}/editar`}>
                 <PencilIcon aria-hidden="true" />

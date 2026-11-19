@@ -1,4 +1,4 @@
-import type { ActivityType } from '@/features/activities/catalogs'
+import type { ActivityType, WhatsAppLinkMetadata } from '@/features/activities/catalogs'
 import type { ActivityWrite } from '@/features/activities/schemas'
 import { NotAvailableError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
@@ -17,12 +17,15 @@ export type StageChangeMetadata = {
   to_stage_type?: 'open' | 'won' | 'lost'
 }
 
+/** stage_change: etapas (trigger). whatsapp por enlace: {via: 'wa_link', template_name?}. Las demás: {}. */
+export type ActivityMetadata = StageChangeMetadata & Partial<WhatsAppLinkMetadata>
+
 export type Activity = {
   id: string
   type: ActivityType | 'stage_change'
   body: string | null
   occurred_at: string
-  metadata: StageChangeMetadata
+  metadata: ActivityMetadata
   created_by: string | null
   created_at: string
   updated_at: string
@@ -86,11 +89,11 @@ export async function createActivity(
   if (error) throw error
 }
 
-/** Solo el autor edita (la RLS filtra las demás: 0 filas). */
+/** Solo el autor edita (la RLS filtra las demás: 0 filas). La metadata no se puede cambiar. */
 export async function updateActivity(
   organizationId: string,
   activityId: string,
-  values: ActivityWrite,
+  values: Omit<ActivityWrite, 'metadata'>,
 ): Promise<void> {
   const { data, error } = await supabase
     .from('activities')

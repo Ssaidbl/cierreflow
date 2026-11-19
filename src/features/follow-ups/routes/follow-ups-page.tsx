@@ -4,6 +4,7 @@ import {
   CalendarClockIcon,
   CalendarPlusIcon,
   ListPlusIcon,
+  MessageCircleIcon,
   PartyPopperIcon,
   UserIcon,
 } from 'lucide-react'
@@ -34,6 +35,8 @@ import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
 import { TaskItem, TaskListSkeleton } from '@/features/tasks/components/task-item'
 import { useTaskSheet } from '@/features/tasks/components/use-task-sheet'
+import { useWhatsAppComposer } from '@/features/whatsapp/components/use-whatsapp-composer'
+import { isWhatsAppReady } from '@/features/whatsapp/link'
 
 const ALL = 'todos'
 const NONE = 'ninguno'
@@ -50,6 +53,7 @@ export function FollowUpsPage() {
   const team = useTeamMembers(organization.id)
   const pipeline = usePipeline(organization.id)
   const sheet = useTaskSheet(organization.id)
+  const whatsApp = useWhatsAppComposer(organization.id)
   const filterId = useId()
   const [params, setParams] = useSearchParams()
   const [now] = useState(() => new Date())
@@ -173,16 +177,33 @@ export function FollowUpsPage() {
               <CardContent className="space-y-3">
                 {tasks.data && tasks.data.tasks.length > 0 ? (
                   <ul className="divide-y" aria-label="Tareas vencidas">
-                    {tasks.data.tasks.map((task) => (
-                      <TaskItem
-                        key={task.id}
-                        task={task}
-                        now={now}
-                        team={team.data}
-                        userId={userId}
-                        onEdit={sheet.openEdit}
-                      />
-                    ))}
+                    {tasks.data.tasks.map((task) => {
+                      const contactId = task.related_contact_id
+                      return (
+                        <TaskItem
+                          key={task.id}
+                          task={task}
+                          now={now}
+                          team={team.data}
+                          userId={userId}
+                          onEdit={sheet.openEdit}
+                          actions={
+                            contactId &&
+                            isWhatsAppReady(task.contact_phone) && (
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Enviar WhatsApp a ${task.contact_name ?? task.contact_first_name ?? 'el contacto'}`}
+                                title="Enviar WhatsApp"
+                                onClick={() => whatsApp.open({ contactId, leadId: task.lead_id })}
+                              >
+                                <MessageCircleIcon aria-hidden="true" />
+                              </Button>
+                            )
+                          }
+                        />
+                      )
+                    })}
                   </ul>
                 ) : (
                   <p className="text-sm text-muted-foreground">No hay tareas vencidas.</p>
@@ -249,6 +270,19 @@ export function FollowUpsPage() {
                             </div>
                           </div>
                           <div className="flex shrink-0 flex-wrap gap-2">
+                            {isWhatsAppReady(lead.contact_phone) && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Enviar WhatsApp a ${lead.contact_name ?? lead.contact_first_name ?? 'el contacto'}`}
+                                onClick={() =>
+                                  whatsApp.open({ contactId: lead.contact_id, leadId: lead.id })
+                                }
+                              >
+                                <MessageCircleIcon aria-hidden="true" />
+                                Enviar WhatsApp
+                              </Button>
+                            )}
                             <Button
                               variant="outline"
                               size="sm"
@@ -291,6 +325,7 @@ export function FollowUpsPage() {
         </>
       )}
       {sheet.sheet}
+      {whatsApp.sheet}
     </div>
   )
 }

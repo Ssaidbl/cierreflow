@@ -35,10 +35,13 @@ export type Task = {
   contact_name: string | null
   lead_title: string | null
   assignee_ids: string[]
+  /** Teléfono (E.164) y nombre del contacto relacionado, para escribirle por WhatsApp. */
+  contact_phone: string | null
+  contact_first_name: string | null
 }
 
 const TASK_COLUMNS =
-  'id, organization_id, title, description, due_at, status, priority, completed_at, completed_by, contact_id, lead_id, created_by, created_at, updated_at, related_contact_id, contact_name, lead_title, assignee_ids'
+  'id, organization_id, title, description, due_at, status, priority, completed_at, completed_by, contact_id, lead_id, created_by, created_at, updated_at, related_contact_id, contact_name, lead_title, assignee_ids, contact_phone, contact_first_name'
 
 /** A qué está ligada una tarea. */
 export type TaskTarget = { kind: 'lead'; id: string } | { kind: 'contact'; id: string }

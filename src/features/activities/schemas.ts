@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import { ACTIVITY_TYPE_VALUES, type ActivityType } from '@/features/activities/catalogs'
+import {
+  ACTIVITY_TYPE_VALUES,
+  type ActivityType,
+  type WhatsAppLinkMetadata,
+} from '@/features/activities/catalogs'
 import { fromDateTimeInputValue, toDateTimeInputValue } from '@/lib/datetime'
 
 // Margen para relojes desfasados; la base acepta hasta 5 minutos (check_activity_occurred_at).
@@ -49,6 +53,8 @@ export type ActivityWrite = {
   body: string | null
   /** ISO 8601. Si falta, la base usa la hora actual. */
   occurred_at?: string
+  /** Solo al crear un "Mensaje de WhatsApp" (la base no deja cambiarla después). */
+  metadata?: WhatsAppLinkMetadata
 }
 
 export function toActivityWrite(values: ActivityFormValues): ActivityWrite {

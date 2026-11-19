@@ -15,6 +15,7 @@ import {
 import { NoAccessPage } from '@/features/organizations/routes/no-access-page'
 import { FollowUpNotifier } from '@/features/follow-ups/components/follow-up-notifier'
 import { useOrganizationPreferences } from '@/features/settings/hooks'
+import { PendingWhatsAppPrompt } from '@/features/whatsapp/components/pending-whatsapp-prompt'
 import { setBusinessTimeZone } from '@/lib/datetime'
 import { writeLocal } from '@/lib/storage'
 
@@ -80,6 +81,7 @@ export function OrganizationLayout() {
         </header>
         <div key={timeZone} className="flex-1 p-4 md:p-8">
           <FollowUpNotifier organizationId={organization.id} />
+          <PendingWhatsAppPrompt organizationId={organization.id} />
           <Outlet context={context} />
         </div>
       </SidebarInset>

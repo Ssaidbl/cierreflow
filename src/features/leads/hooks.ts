@@ -66,10 +66,11 @@ export function useLeadList(params: LeadListParams) {
   })
 }
 
-export function useLead(organizationId: string, leadId: string) {
+export function useLead(organizationId: string, leadId: string, enabled = true) {
   return useQuery({
     queryKey: leadKeys.detail(organizationId, leadId),
     queryFn: () => getLead(organizationId, leadId),
+    enabled,
   })
 }
 
