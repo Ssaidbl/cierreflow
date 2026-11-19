@@ -1165,3 +1165,55 @@ Lo configuró Codex en el navegador del usuario, con las instrucciones de esta s
 - No se pudo comprobar que llegue un registro: el Worker solo registra errores y, sin invocation logs, una petición normal no deja ninguno. No se provocó un error en producción.
 
 **Pendiente:** que el usuario confirme en el panel que Logs aparece encendido, Invocation logs apagado y que el aviso desapareció.
+
+## Preparación del piloto (2026-11-18)
+
+**Pedido del usuario:**
+- pantalla "Cómo empezar" para Owner y Admin;
+- guía para el dueño del negocio, con capturas;
+- plan de 4 semanas para el piloto.
+
+Solo local: **sin despliegue** (lo revisa el usuario antes).
+
+**Hecho**
+1. **"Cómo empezar"** (`src/features/onboarding/`, ruta `/app/:orgId/como-empezar`):
+   - 5 pasos: agregar contactos, crear oportunidades, mover una en el tablero, crear tareas e invitar al equipo.
+   - Cada paso se marca con los datos reales del negocio, con la RLS de quien consulta: existe al menos un contacto, una oportunidad, una actividad `stage_change`, una tarea, y otra persona en el equipo o una invitación vigente o aceptada.
+   - En el menú aparece con su avance ("2/5") para Owner y Admin; un member no lo ve y la ruta le explica que es solo para ellos.
+   - Se oculta del menú desde la pantalla y se vuelve a mostrar ahí o en Configuración → Preferencias. Ocultarlo es por persona, negocio y navegador (localStorage, sin migración).
+   - Se actualiza después de cualquier escritura: comparte la clave `['dashboard', orgId]`.
+   - La tarjeta de 3 pasos del Inicio (todos los roles) se queda igual.
+2. **`docs/GUIA-USUARIO.md`**: para el dueño de un taller o una barbería, sin términos técnicos.
+   - Contenido: rutina diaria, glosario, Inicio, Contactos, Oportunidades (tablero en computadora y celular), Seguimientos, Tareas, Equipo, Configuración y preguntas frecuentes.
+   - 11 capturas en `docs/guia-usuario/`, tomadas con `pnpm docs:screenshots` (`playwright.guide.config.ts`, `tests/guide/`). Usa un negocio de prueba propio que se crea y se borra; "Seed intacta". No corre en la suite.
+3. **`docs/PILOTO-PLAN.md`**:
+   - semana 0 (punto de partida) y semanas 1 a 4, cada una con qué observar, cómo, una señal de alerta y qué hacer;
+   - 8 preguntas para la entrevista final;
+   - 8 métricas con metas propuestas y cómo decidir;
+   - 2 consultas SQL de solo lectura (por semana y foto de hoy) que devuelven solo conteos.
+   - Las consultas se corrieron en la base local con `default_transaction_read_only = on`, copiadas del documento. La foto de hoy coincidió con el Inicio de la app para el mismo negocio (4 activas, 2 pendientes, 2 tareas vencidas).
+
+**Pruebas**
+- Unitarias `tests/unit/onboarding.test.ts` (7): pasos y orden, marca por dato, ocultar por persona y negocio, almacenamiento bloqueado.
+- Integración `tests/integration/db/onboarding.test.ts` (5), contra Supabase local:
+  - el código real coincide con SQL independiente para Taller Demo A (owner y admin) y B;
+  - una invitación vigente cuenta y una cancelada no;
+  - el owner de B ve todo en falso para A (RLS).
+- E2E `tests/e2e/getting-started.spec.ts` (2):
+  - negocio nuevo: 0 de 5; un contacto creado con el formulario real lo marca y el menú pasa a 1/5; una tarea creada fuera de la pantalla también cuenta; ocultar, recargar y volver a mostrar desde Preferencias;
+  - negocio completo: 5 de 5 para el owner y el admin; el member no lo ve ni entra.
+- Accesibilidad: la pantalla se agregó al escaneo de axe.
+
+**Verificación local:**
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0;
+- `pnpm test` 363/363 (33 archivos), `pnpm build` 0, `pnpm check:secrets` sin secretos (143 archivos);
+- `pnpm test:e2e` 86/86, "Seed intacta";
+- sin cambios de SQL: `supabase test db` no aplica (última corrida 1015/1015).
+
+**Errores encontrados y resueltos**
+- ESLint (`only-throw-error`) en `api.ts`: el error de Supabase iba tipado como `unknown`; ahora es `PostgrestError`.
+- La E2E buscaba el menú por `role="navigation"`: el menú lateral no tiene ese rol; se ubica por `data-sidebar="sidebar"`.
+
+**Pendiente**
+- Revisión del usuario antes de desplegar (no se desplegó).
+- La captura del historial muestra el selector de fecha nativo del navegador de pruebas en formato de Estados Unidos (`11/18/2026, 06:28 PM`). No es de la app: depende del navegador. En un navegador en español se ve en español.

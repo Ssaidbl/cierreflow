@@ -26,6 +26,8 @@ Guía paso a paso para quien administra CierreFlow durante el piloto. No hace fa
    - la dirección: https://cierreflow.cierreflow.workers.dev/login
    - su correo y su contraseña temporal
    - este mensaje: *"Al entrar, crea tu negocio y luego cambia tu contraseña en Mi perfil (sección 2)."*
+   - la guía para el dueño (`GUIA-USUARIO.md`, con sus imágenes de `docs/guia-usuario/`). En la app, el menú **Cómo empezar** le muestra los primeros 5 pasos.
+7. Sigue el plan de 4 semanas de `PILOTO-PLAN.md`: sesión de arranque, una llamada por semana y entrevista final.
 
 Al entrar por primera vez, la app la lleva a **"Crea tu negocio"**: escribe el nombre y queda como **propietaria**. Cada cuenta puede ser propietaria de máximo 2 negocios. Su nombre aparece como su correo hasta que lo escriba en **Mi perfil**.
 
@@ -284,5 +286,8 @@ Si quien escribe es **cliente de un negocio**, el responsable de sus datos es es
 - si todo dice **OK**, avísame qué muestra el panel.
 
 ## 9. Cuando termine el piloto
+
+Con la entrevista final y los números de `PILOTO-PLAN.md`, decide con cada negocio si sigue.
+
 
 El paso al lanzamiento abierto (dominio, correo, CAPTCHA y registro abierto) está en `ROADMAP.md`, fase "Lanzamiento abierto".

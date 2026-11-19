@@ -60,14 +60,15 @@ docs/       ARCHITECTURE, DATABASE, SECURITY, API, DEPLOYMENT, ROADMAP, PROGRESS
 
 ## Documentación
 
-| Documento                                       | Contenido                                                                                     |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `docs/ARCHITECTURE.md`                          | Arquitectura, versiones y límites de los planes gratuitos                                     |
-| `docs/DATABASE.md`                              | Modelo de datos, funciones y purgas programadas                                               |
-| `docs/SECURITY.md`                              | RLS, funciones `security definer`, pruebas de acceso cruzado, riesgos                         |
-| `docs/API.md`                                   | Rutas del Worker, tablas, vistas y RPC que puede llamar la app                                |
-| `docs/DEPLOYMENT.md`                            | Despliegue en Cloudflare y Supabase, paso a paso                                              |
-| `docs/INTEGRATIONS.md`                          | WhatsApp Cloud API, Stripe, Mercado Pago, IA y correo: requisitos, webhooks, costos y riesgos |
-| `docs/MONITORING.md`                            | Propuesta de monitoreo gratuito de errores y caídas                                           |
-| `docs/RESPALDOS.md`, `docs/OPERACION-PILOTO.md` | Respaldos cifrados y operación del piloto                                                     |
-| `docs/DESIGN.md`                                | Sistema de diseño                                                                             |
+| Documento                                       | Contenido                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `docs/ARCHITECTURE.md`                          | Arquitectura, versiones y límites de los planes gratuitos                                         |
+| `docs/DATABASE.md`                              | Modelo de datos, funciones y purgas programadas                                                   |
+| `docs/SECURITY.md`                              | RLS, funciones `security definer`, pruebas de acceso cruzado, riesgos                             |
+| `docs/API.md`                                   | Rutas del Worker, tablas, vistas y RPC que puede llamar la app                                    |
+| `docs/DEPLOYMENT.md`                            | Despliegue en Cloudflare y Supabase, paso a paso                                                  |
+| `docs/INTEGRATIONS.md`                          | WhatsApp Cloud API, Stripe, Mercado Pago, IA y correo: requisitos, webhooks, costos y riesgos     |
+| `docs/MONITORING.md`                            | Propuesta de monitoreo gratuito de errores y caídas                                               |
+| `docs/RESPALDOS.md`, `docs/OPERACION-PILOTO.md` | Respaldos cifrados y operación del piloto                                                         |
+| `docs/DESIGN.md`                                | Sistema de diseño                                                                                 |
+| `docs/GUIA-USUARIO.md`, `docs/PILOTO-PLAN.md`   | Guía para el dueño del negocio (capturas: `pnpm docs:screenshots`) y plan del piloto de 4 semanas |
