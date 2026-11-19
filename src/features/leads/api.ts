@@ -44,10 +44,13 @@ export type Lead = {
   deleted_by: string | null
   contact_name: string | null
   contact_company: string | null
+  /** Teléfono (E.164) y nombre del contacto, para escribirle por WhatsApp. */
+  contact_phone: string | null
+  contact_first_name: string | null
 }
 
 const LEAD_COLUMNS =
-  'id, organization_id, contact_id, pipeline_id, stage_id, title, value, next_follow_up_at, owner_id, status, stage_changed_at, closed_at, lost_reason, created_by, created_at, updated_at, deleted_at, deleted_by, contact_name, contact_company'
+  'id, organization_id, contact_id, pipeline_id, stage_id, title, value, next_follow_up_at, owner_id, status, stage_changed_at, closed_at, lost_reason, created_by, created_at, updated_at, deleted_at, deleted_by, contact_name, contact_company, contact_phone, contact_first_name'
 
 /** Valor para un filtro `or` de PostgREST (las fechas ISO llevan ":" y ".", que deben ir entre comillas). */
 const quoted = (value: string) => `"${value}"`

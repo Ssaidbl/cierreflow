@@ -13,6 +13,7 @@ import { useBoardLeads, usePipeline } from '@/features/leads/hooks'
 import { isActiveLead, isPendingLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useTeamMembers } from '@/features/organizations/team'
+import { useWhatsAppComposer } from '@/features/whatsapp/components/use-whatsapp-composer'
 
 export function LeadsBoardPage() {
   const { organization } = useCurrentOrganization()
@@ -20,6 +21,7 @@ export function LeadsBoardPage() {
   const leads = useBoardLeads(organization.id, pipeline.data?.id)
   const team = useTeamMembers(organization.id)
   const mover = useStageMover(organization.id)
+  const whatsApp = useWhatsAppComposer(organization.id)
   const [now] = useState(() => new Date())
 
   const active = leads.data?.filter(isActiveLead) ?? []
@@ -88,10 +90,12 @@ export function LeadsBoardPage() {
             leads={leads.data ?? []}
             team={team.data}
             onMove={mover.requestMove}
+            onWhatsApp={(lead) => whatsApp.open({ contactId: lead.contact_id, leadId: lead.id })}
           />
         </>
       )}
       {mover.dialog}
+      {whatsApp.sheet}
     </div>
   )
 }

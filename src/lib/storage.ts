@@ -33,6 +33,14 @@ export function writeSession(key: string, value: string): void {
   }
 }
 
+export function removeSession(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key)
+  } catch {
+    // Sin almacenamiento: se ignora.
+  }
+}
+
 export function removeLocal(key: string): void {
   try {
     window.localStorage.removeItem(key)

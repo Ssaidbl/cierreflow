@@ -7,6 +7,7 @@ import {
   UserIcon,
   UsersIcon,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import {
@@ -82,6 +83,7 @@ export function TaskItem({
   userId,
   showTarget = true,
   onEdit,
+  actions,
 }: {
   task: Task
   now: Date
@@ -90,6 +92,8 @@ export function TaskItem({
   /** false en la ficha de la propia oportunidad. */
   showTarget?: boolean
   onEdit: (task: Task) => void
+  /** Botones extra antes de Editar (p. ej. "Enviar WhatsApp" en Seguimientos pendientes). */
+  actions?: ReactNode
 }) {
   const toggle = useToggleTask()
   const remove = useDeleteTask()
@@ -160,6 +164,7 @@ export function TaskItem({
         </div>
       </div>
       <div className="flex shrink-0 gap-1">
+        {actions}
         <Button
           variant="ghost"
           size="icon-sm"

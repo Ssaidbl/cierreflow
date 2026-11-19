@@ -311,6 +311,8 @@ describe('actualización optimista: replaceLeadInCache', () => {
     deleted_by: null,
     contact_name: 'Ana',
     contact_company: null,
+    contact_phone: null,
+    contact_first_name: 'Ana',
   }
   const other = { ...base, id: 'l2' }
   const moved = {

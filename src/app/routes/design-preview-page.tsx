@@ -158,6 +158,9 @@ const lead = (
     deleted_by: null,
     contact_name: who.contact,
     contact_company: who.company ?? null,
+    // Sin teléfono: el catálogo no muestra el botón de WhatsApp (abriría un número inventado).
+    contact_phone: null,
+    contact_first_name: who.contact.split(' ')[0] ?? null,
   }
 }
 

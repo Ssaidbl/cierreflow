@@ -1,4 +1,9 @@
-import { ACTIVITY_TYPES, type ActivityType } from '@/features/activities/catalogs'
+import {
+  ACTIVITY_TYPES,
+  isWhatsAppLinkActivity,
+  WHATSAPP_LINK_TITLE,
+  type ActivityType,
+} from '@/features/activities/catalogs'
 import { formatDate } from '@/lib/format'
 
 const percent = new Intl.NumberFormat('es-MX', { style: 'percent', maximumFractionDigits: 0 })
@@ -28,6 +33,7 @@ export function activityTitle(type: string, metadata: Record<string, unknown>): 
     if (metadata.to_stage_type === 'lost') return `Marcó como perdida (${to})`
     return `Movió a ${to}`
   }
+  if (isWhatsAppLinkActivity(type, metadata)) return WHATSAPP_LINK_TITLE
   return Object.hasOwn(ACTIVITY_TYPES, type) ? ACTIVITY_TYPES[type as ActivityType] : 'Actividad'
 }
 

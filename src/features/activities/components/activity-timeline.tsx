@@ -31,7 +31,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Field, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -50,7 +50,12 @@ import {
   type Activity,
   type ActivityTarget,
 } from '@/features/activities/api'
-import { ACTIVITY_TYPES, type ActivityType } from '@/features/activities/catalogs'
+import {
+  ACTIVITY_TYPES,
+  isWhatsAppLinkActivity,
+  WHATSAPP_LINK_TITLE,
+  type ActivityType,
+} from '@/features/activities/catalogs'
 import { activityErrorMessage } from '@/features/activities/errors'
 import { activityKeys, useActivities } from '@/features/activities/hooks'
 import {
@@ -100,10 +105,13 @@ function ActivityFields({
   form,
   idPrefix,
   autoFocus,
+  lockType,
 }: {
   form: UseFormReturn<ActivityFormValues>
   idPrefix: string
   autoFocus?: boolean
+  /** Un "Mensaje de WhatsApp" sigue siendo de WhatsApp (la base no deja cambiar su tipo). */
+  lockType?: boolean
 }) {
   const type = form.watch('type')
   return (
@@ -115,8 +123,17 @@ function ActivityFields({
           render={({ field }) => (
             <Field>
               <FieldLabel htmlFor={`${idPrefix}-type`}>Tipo</FieldLabel>
-              <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id={`${idPrefix}-type`} onBlur={field.onBlur}>
+              <Select
+                name={field.name}
+                value={field.value}
+                onValueChange={field.onChange}
+                disabled={lockType}
+              >
+                <SelectTrigger
+                  id={`${idPrefix}-type`}
+                  onBlur={field.onBlur}
+                  aria-describedby={lockType ? `${idPrefix}-type-description` : undefined}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -127,6 +144,11 @@ function ActivityFields({
                   ))}
                 </SelectContent>
               </Select>
+              {lockType && (
+                <FieldDescription id={`${idPrefix}-type-description`}>
+                  Un mensaje de WhatsApp no cambia de tipo.
+                </FieldDescription>
+              )}
             </Field>
           )}
         />
@@ -248,7 +270,15 @@ function ActivityItem({
   const canEdit = isManual && isAuthor && subject.isActive
   const canDelete = isManual && (isAuthor || canManage)
   const Icon = ICONS[activity.type]
-  const label = activity.type === 'stage_change' ? 'Cambio de etapa' : ACTIVITY_TYPES[activity.type]
+  // Abierto con un enlace de WhatsApp desde CierreFlow: lo registró una persona, CierreFlow no lo confirma.
+  const viaLink = isWhatsAppLinkActivity(activity.type, activity.metadata)
+  const author = authorName(team, activity.created_by)
+  const label =
+    activity.type === 'stage_change'
+      ? 'Cambio de etapa'
+      : viaLink
+        ? WHATSAPP_LINK_TITLE
+        : ACTIVITY_TYPES[activity.type]
   // Todo el negocio: el registro también aparece en el historial combinado del contacto (o de la oportunidad).
   const activitiesKey = activityKeys.all(subject.organizationId)
   const fromLead = subject.target.kind === 'contact' && activity.lead_id !== null
@@ -291,10 +321,7 @@ function ActivityItem({
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="text-sm">
             <span className="font-medium">{label}</span>
-            <span className="text-muted-foreground">
-              {' '}
-              · {authorName(team, activity.created_by)}
-            </span>
+            <span className="text-muted-foreground"> · {author}</span>
           </p>
           <time className="text-xs text-muted-foreground" dateTime={activity.occurred_at}>
             {formatDateTime(activity.occurred_at)}
@@ -318,7 +345,7 @@ function ActivityItem({
             className="space-y-3 pt-2"
             onSubmit={(event) => void form.handleSubmit((values) => update.mutate(values))(event)}
           >
-            <ActivityFields form={form} idPrefix={id} autoFocus />
+            <ActivityFields form={form} idPrefix={id} autoFocus lockType={viaLink} />
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
@@ -342,6 +369,11 @@ function ActivityItem({
           activity.body && (
             <p className="text-sm whitespace-pre-wrap break-words">{activity.body}</p>
           )
+        )}
+        {!editing && viaLink && (
+          <p className="text-xs text-muted-foreground">
+            Registrado por {author}. CierreFlow no puede confirmar que se envió.
+          </p>
         )}
         {!editing && (canEdit || canDelete) && (
           <div className="flex gap-1 pt-1">

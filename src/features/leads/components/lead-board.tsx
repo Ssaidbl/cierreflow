@@ -1,4 +1,4 @@
-import { GripVerticalIcon } from 'lucide-react'
+import { GripVerticalIcon, MessageCircleIcon } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -27,6 +27,7 @@ import { BOARD_CLOSED_DAYS } from '@/features/leads/catalogs'
 import { FollowUpInfo } from '@/features/leads/components/lead-badges'
 import { compareByFollowUp } from '@/features/leads/rules'
 import { memberLabel, type TeamMember } from '@/features/organizations/team'
+import { isWhatsAppReady } from '@/features/whatsapp/link'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -57,6 +58,7 @@ function LeadCard({
   onHandleBlur,
   onFocused,
   onSelectStage,
+  onWhatsApp,
 }: {
   lead: Lead
   stages: Stage[]
@@ -73,10 +75,15 @@ function LeadCard({
   onHandleBlur: () => void
   onFocused: () => void
   onSelectStage: (stage: Stage) => void
+  /** "Enviar WhatsApp" al contacto; sin él (o sin teléfono válido) no hay botón. */
+  onWhatsApp?: () => void
 }) {
   const handleRef = useRef<HTMLButtonElement>(null)
+  // Presionar el botón de WhatsApp y mover un poco el mouse no debe arrastrar la tarjeta.
+  const pressedAction = useRef(false)
   const selectId = useId()
   const owner = memberLabel(team, lead.owner_id)
+  const contactLabel = lead.contact_name ?? lead.contact_first_name ?? 'el contacto'
 
   // Al soltar con el teclado la tarjeta cambia de columna (se vuelve a montar): el foco la sigue.
   useEffect(() => {
@@ -88,7 +95,16 @@ function LeadCard({
   return (
     <li
       draggable={!isMobile}
-      onDragStart={onDragStart}
+      onPointerDownCapture={() => {
+        pressedAction.current = false
+      }}
+      onDragStart={(event) => {
+        if (pressedAction.current) {
+          event.preventDefault()
+          return
+        }
+        onDragStart(event)
+      }}
       onDragEnd={onDragEnd}
       data-lead-id={lead.id}
       className={cn(
@@ -112,6 +128,23 @@ function LeadCard({
             {lead.contact_company && ` · ${lead.contact_company}`}
           </p>
         </div>
+        {onWhatsApp && isWhatsAppReady(lead.contact_phone) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            draggable={false}
+            className="shrink-0 text-muted-foreground"
+            aria-label={`Enviar WhatsApp a ${contactLabel}`}
+            title="Enviar WhatsApp"
+            onPointerDown={() => {
+              pressedAction.current = true
+            }}
+            onClick={onWhatsApp}
+          >
+            <MessageCircleIcon aria-hidden="true" />
+          </Button>
+        )}
         {!isMobile && (
           <Button
             ref={handleRef}
@@ -207,11 +240,14 @@ export function LeadBoard({
   leads,
   team,
   onMove,
+  onWhatsApp,
 }: {
   stages: Stage[]
   leads: Lead[]
   team: TeamMember[] | undefined
   onMove: (lead: Lead, stage: Stage) => void
+  /** Abre "Enviar WhatsApp" para el contacto de la tarjeta (solo si tiene un teléfono válido). */
+  onWhatsApp?: (lead: Lead) => void
 }) {
   const isMobile = useIsMobile()
   const instructionsId = useId()
@@ -397,6 +433,7 @@ export function LeadBoard({
                             }}
                             onFocused={clearFocusRequest}
                             onSelectStage={(next) => drop(lead, next)}
+                            onWhatsApp={onWhatsApp ? () => onWhatsApp(lead) : undefined}
                           />
                         ))}
                       </ol>
