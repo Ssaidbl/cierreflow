@@ -254,9 +254,13 @@ describe('normalización', () => {
     expect(normalizeImportPhone('5,51E+09').scientific).toBe(true)
   })
 
-  it('teléfono que no se reconoce: se manda tal cual (la base lo marca como no válido)', () => {
+  it('teléfono que no se reconoce: se manda sin "+" para que la base lo marque como no válido', () => {
     expect(normalizeImportPhone('123')).toEqual({ value: '123', scientific: false })
     expect(normalizeImportPhone('   ')).toEqual({ value: null, scientific: false })
+    // Un dígito de menos: con el "+" pasaría el formato E.164 de la base (+ y 8 a 15 dígitos).
+    const shortMx = normalizeImportPhone('+52 55 1234 567')
+    expect(shortMx.value).toBe('52 55 1234 567')
+    expect(shortMx.value?.replace(/[\s().-]/g, '')).not.toMatch(/^\+[1-9][0-9]{7,14}$/)
   })
 
   it('correo en minúsculas y sin espacios', () => {

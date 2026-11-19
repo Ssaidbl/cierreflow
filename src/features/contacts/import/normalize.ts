@@ -23,7 +23,10 @@ const MX_OLD_INTERNATIONAL = /^\+?521(\d{10})$/
 const SEPARATORS = /[\s().-]/g
 
 export type PhoneResult = {
-  /** E.164 si se reconoció; si no, el texto original (la base lo marca como no válido). null = vacío. */
+  /**
+   * E.164 si se reconoció; si no, el texto sin "+", para que la base lo marque como no válido (con el "+", un
+   * número con un dígito de menos como "+52 55 1234 567" pasaría su revisión de formato). null = vacío.
+   */
   value: string | null
   /** Excel lo cambió a notación científica. */
   scientific: boolean
@@ -37,7 +40,7 @@ export function normalizeImportPhone(input: string): PhoneResult {
   const digits = cleaned.replace(SEPARATORS, '')
   const oldMobile = MX_OLD_MOBILE.exec(digits) ?? MX_OLD_INTERNATIONAL.exec(digits)
   const candidate = oldMobile?.[1] ? `+52${oldMobile[1]}` : cleaned
-  return { value: normalizePhone(candidate) ?? text, scientific: false }
+  return { value: normalizePhone(candidate) ?? text.replaceAll('+', ''), scientific: false }
 }
 
 export function normalizeImportEmail(input: string): string | null {
