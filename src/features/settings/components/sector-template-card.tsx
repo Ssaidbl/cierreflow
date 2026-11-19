@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CircleAlertIcon, LayoutTemplateIcon } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
+import { CircleAlertIcon, LayoutTemplateIcon, PencilIcon } from 'lucide-react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
@@ -23,14 +23,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Stage } from '@/features/leads/api'
 import { messageTemplateKeys, useMessageTemplates } from '@/features/message-templates/hooks'
-import type { BusinessSector } from '@/features/sectors/api'
+import { MESSAGE_TEMPLATES_LIMIT } from '@/features/message-templates/schemas'
+import type { BusinessSector, SectorMessageTemplate } from '@/features/sectors/api'
 import { useBusinessSectors, useSectorMessageTemplates } from '@/features/sectors/hooks'
 import {
   appliedTemplateMessage,
   blockedStages,
-  missingSectorMessages,
+  clashingClosedStages,
+  closedStageClashMessage,
+  previewSectorMessages,
   previewSectorTemplate,
   stagesSummary,
+  type SectorMessagesPreview,
 } from '@/features/sectors/template-preview'
 import { applySectorTemplate } from '@/features/settings/api'
 import { applySectorTemplateKey, useBusinessDetails } from '@/features/settings/hooks'
@@ -74,17 +78,94 @@ function StageGroup({
   )
 }
 
-function messagesText(missing: { name: string }[] | null): string {
-  if (missing === null) {
-    return 'También agregamos los mensajes de WhatsApp de tu giro que te falten; no borramos ni cambiamos los tuyos.'
+type MessagesPreview = SectorMessagesPreview<SectorMessageTemplate>
+
+/** Qué pasa con los mensajes de WhatsApp del giro (mismas reglas que la base: previewSectorMessages). */
+function MessagesSummary({
+  organizationId,
+  messages,
+  nothingToDo,
+  onNavigate,
+}: {
+  organizationId: string
+  messages: MessagesPreview | null
+  nothingToDo: boolean
+  onNavigate: () => void
+}) {
+  if (messages === null) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="sector-template-messages">
+        También agregamos los mensajes de WhatsApp de tu giro que te falten; no borramos ni
+        cambiamos los tuyos.
+      </p>
+    )
   }
-  if (missing.length === 0) {
-    return 'No agregamos mensajes de WhatsApp: ya tienes uno de cada tipo de los que trae tu giro (o uno con el mismo nombre). No borramos ni cambiamos los tuyos.'
+  if (messages.missing === 0) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="sector-template-messages">
+        {nothingToDo
+          ? 'No hay nada que aplicar: tampoco hay mensajes de WhatsApp de tu giro que agregar.'
+          : 'Ya tienes los mensajes de WhatsApp de tu giro: no agregamos ninguno y no cambiamos los tuyos.'}
+      </p>
+    )
   }
-  const names = listFormat.format(missing.map((message) => message.name))
-  return missing.length === 1
-    ? `También agregamos 1 mensaje de WhatsApp de tu giro que te falta: ${names}. No borramos ni cambiamos los tuyos.`
-    : `También agregamos ${count.format(missing.length)} mensajes de WhatsApp de tu giro que te faltan: ${names}. No borramos ni cambiamos los tuyos.`
+
+  const added = messages.added.length
+  const overLimit = messages.overLimit.length
+  const nameTaken = messages.nameTaken.length
+  const renamed = messages.added.some((item) => item.renamed)
+  const settingsLink = (
+    <Link
+      to={`/app/${organizationId}/configuracion/mensajes`}
+      className="link"
+      onClick={onNavigate}
+    >
+      Configuración → Mensajes
+    </Link>
+  )
+
+  return (
+    <div className="space-y-2 text-sm text-muted-foreground" data-testid="sector-template-messages">
+      {nothingToDo && <p className="font-medium text-foreground">No hay nada que aplicar.</p>}
+      {added > 0 && (
+        <p>
+          {added === 1
+            ? 'También agregamos 1 mensaje de WhatsApp de tu giro, junto a los que ya tienes'
+            : `También agregamos ${count.format(added)} mensajes de WhatsApp de tu giro, junto a los que ya tienes`}
+          {renamed
+            ? '; si ya tienes uno con el mismo nombre, el nuevo lleva el giro entre paréntesis.'
+            : '.'}{' '}
+          No borramos ni cambiamos los tuyos.
+        </p>
+      )}
+      {added > 0 && (
+        <StageGroup
+          title="Mensajes de WhatsApp nuevos"
+          names={messages.added.map((item) => item.name)}
+          variant="sky"
+        />
+      )}
+      {overLimit > 0 && (
+        <p data-testid="sector-template-messages-over-limit">
+          {added > 0
+            ? `${count.format(overLimit)} no ${overLimit === 1 ? 'cabe' : 'caben'}`
+            : overLimit === 1
+              ? 'Falta 1 mensaje de WhatsApp de tu giro, pero no cabe'
+              : `Faltan ${count.format(overLimit)} mensajes de WhatsApp de tu giro, pero no caben`}{' '}
+          (máximo {MESSAGE_TEMPLATES_LIMIT} plantillas por negocio). Si{' '}
+          {overLimit === 1 ? 'lo quieres' : 'los quieres'}, borra alguna en {settingsLink}.
+        </p>
+      )}
+      {nameTaken > 0 && (
+        <p data-testid="sector-template-messages-name-taken">
+          {nameTaken === 1
+            ? '1 mensaje de tu giro no se agrega porque ya tienes uno con el mismo nombre: '
+            : `${count.format(nameTaken)} mensajes de tu giro no se agregan porque ya tienes otros con el mismo nombre: `}
+          {listFormat.format(messages.nameTaken.map((item) => item.name))}.
+        </p>
+      )}
+    </div>
+  )
 }
 
 function ApplyTemplateDialog({
@@ -94,6 +175,7 @@ function ApplyTemplateDialog({
   leadCounts,
   disabled,
   onApplied,
+  onRenameStage,
 }: {
   organizationId: string
   sector: BusinessSector
@@ -101,10 +183,14 @@ function ApplyTemplateDialog({
   leadCounts: Record<string, number> | undefined
   disabled: boolean
   onApplied: () => Promise<void>
+  onRenameStage: (stageId: string) => void
 }) {
   const queryClient = useQueryClient()
   const sectors = useBusinessSectors()
   const [open, setOpen] = useState(false)
+  // "Cambiarle el nombre": se abre el editor de esa etapa cuando el diálogo ya se cerró (si no, el diálogo
+  // devolvería el foco a su botón).
+  const renameAfterClose = useRef<string | null>(null)
   const orgMessages = useMessageTemplates(organizationId)
   const sectorMessages = useSectorMessageTemplates(sector.code)
 
@@ -114,12 +200,21 @@ function ApplyTemplateDialog({
   )
   const closedNames = stages.filter((stage) => stage.stage_type !== 'open').map((s) => s.name)
   const blocked = leadCounts ? blockedStages(preview.removed, leadCounts) : []
-  const missing =
-    orgMessages.data && sectorMessages.data
-      ? missingSectorMessages(sectorMessages.data, orgMessages.data)
-      : null
-  const nothingToDo = preview.unchanged && missing?.length === 0
-  const isBlocked = blocked.length > 0
+  const clashes = clashingClosedStages(stages, sector.stages)
+  const messages = useMemo(
+    () =>
+      orgMessages.data && sectorMessages.data
+        ? previewSectorMessages({
+            sectorCode: sector.code,
+            sectorName: sector.name,
+            sectorMessages: sectorMessages.data,
+            current: orgMessages.data,
+          })
+        : null,
+    [orgMessages.data, sectorMessages.data, sector.code, sector.name],
+  )
+  const nothingToDo = preview.unchanged && messages !== null && messages.added.length === 0
+  const isBlocked = blocked.length > 0 || clashes.length > 0
 
   const apply = useMutation({
     mutationKey: applySectorTemplateKey(organizationId),
@@ -134,9 +229,13 @@ function ApplyTemplateDialog({
       toast.success(appliedTemplateMessage(appliedName, result))
     },
     onError: async (error) => {
-      // P0001: alguien movió una oportunidad a una etapa que se quitaría; se recargan los conteos.
+      // P0001: alguien movió una oportunidad a una etapa que se quitaría (o renombró Ganado o Perdido); se
+      // recargan el embudo, los conteos y los mensajes.
       toast.error(toUserMessage(error))
-      await onApplied()
+      await Promise.all([
+        onApplied(),
+        queryClient.invalidateQueries({ queryKey: messageTemplateKeys.all(organizationId) }),
+      ])
     },
   })
 
@@ -167,7 +266,16 @@ function ApplyTemplateDialog({
           {apply.isPending ? 'Aplicando la plantilla…' : 'Aplicar plantilla de mi giro'}
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
+      <AlertDialogContent
+        className="max-h-[calc(100svh-2rem)] overflow-y-auto"
+        onCloseAutoFocus={(event) => {
+          const stageId = renameAfterClose.current
+          if (stageId === null) return
+          renameAfterClose.current = null
+          event.preventDefault()
+          onRenameStage(stageId)
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {isBlocked
@@ -179,7 +287,7 @@ function ApplyTemplateDialog({
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
 
-        {isBlocked && (
+        {blocked.length > 0 && (
           <Alert variant="destructive" data-testid="sector-template-blocked">
             <CircleAlertIcon aria-hidden="true" />
             <AlertDescription className="space-y-2">
@@ -209,6 +317,36 @@ function ApplyTemplateDialog({
           </Alert>
         )}
 
+        {clashes.length > 0 && (
+          <Alert variant="destructive" data-testid="sector-template-closed-clash">
+            <CircleAlertIcon aria-hidden="true" />
+            <AlertDescription className="space-y-2">
+              <p className="font-medium text-foreground">{closedStageClashMessage(clashes)}</p>
+              <p>
+                No puede haber dos etapas con el mismo nombre.{' '}
+                {clashes.length === 1 ? 'Cámbiale el nombre' : 'Cámbiales el nombre'} en la lista de
+                Etapas, arriba en esta página, y vuelve a intentarlo.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {clashes.map((stage) => (
+                  <Button
+                    key={stage.id}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      renameAfterClose.current = stage.id
+                      setOpen(false)
+                    }}
+                  >
+                    <PencilIcon aria-hidden="true" />
+                    {`Cambiar el nombre de "${stage.name}"`}
+                  </Button>
+                ))}
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
+
         {!preview.unchanged && (
           <div className="grid gap-3" data-testid="sector-template-preview">
             <StageGroup title="Se agregan" names={preview.added} variant="sky" />
@@ -226,11 +364,12 @@ function ApplyTemplateDialog({
         )}
 
         {!isBlocked && (
-          <p className="text-sm text-muted-foreground" data-testid="sector-template-messages">
-            {nothingToDo
-              ? 'No hay nada que aplicar: tampoco hay mensajes de WhatsApp de tu giro que agregar.'
-              : messagesText(missing)}
-          </p>
+          <MessagesSummary
+            organizationId={organizationId}
+            messages={messages}
+            nothingToDo={nothingToDo}
+            onNavigate={() => setOpen(false)}
+          />
         )}
 
         <AlertDialogFooter>
@@ -260,12 +399,15 @@ export function SectorTemplateCard({
   leadCounts,
   disabled,
   onApplied,
+  onRenameStage,
 }: {
   organizationId: string
   stages: Stage[]
   leadCounts: Record<string, number> | undefined
   disabled: boolean
   onApplied: () => Promise<void>
+  /** Abre el editor del nombre de una etapa en la lista de Etapas (Ganado o Perdido con el nombre de otra). */
+  onRenameStage: (stageId: string) => void
 }) {
   const details = useBusinessDetails(organizationId)
   const sectors = useBusinessSectors()
@@ -349,6 +491,7 @@ export function SectorTemplateCard({
               leadCounts={leadCounts}
               disabled={disabled}
               onApplied={onApplied}
+              onRenameStage={onRenameStage}
             />
           </>
         )}

@@ -1,5 +1,5 @@
 import { MessageSquareTextIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
@@ -27,6 +27,7 @@ import { useMessageTemplates } from '@/features/message-templates/hooks'
 import { useDeleteMessageTemplate } from '@/features/message-templates/mutations'
 import { MESSAGE_TEMPLATES_LIMIT } from '@/features/message-templates/schemas'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 
 function DeleteTemplateButton({
   template,
@@ -73,14 +74,23 @@ function TemplateList({
   busy,
   onEdit,
   onDelete,
+  listRef,
 }: {
   templates: MessageTemplate[]
   busy: boolean
-  onEdit: (template: MessageTemplate) => void
+  onEdit: (template: MessageTemplate, opener: HTMLElement) => void
   onDelete: (template: MessageTemplate) => void
+  listRef: RefObject<HTMLUListElement | null>
 }) {
   return (
-    <ul className="space-y-3" aria-label="Plantillas de mensaje" aria-busy={busy}>
+    <ul
+      ref={listRef}
+      // Enfocable solo desde el código: ahí vuelve el foco al cerrar el panel si su botón ya no está.
+      tabIndex={-1}
+      className="space-y-3 outline-none"
+      aria-label="Plantillas de mensaje"
+      aria-busy={busy}
+    >
       {templates.map((template) => (
         <li
           key={template.id}
@@ -99,7 +109,7 @@ function TemplateList({
               size="icon-sm"
               disabled={busy}
               aria-label={`Editar la plantilla ${template.name}`}
-              onClick={() => onEdit(template)}
+              onClick={(event) => onEdit(template, event.currentTarget)}
             >
               <PencilIcon aria-hidden="true" />
             </Button>
@@ -122,16 +132,22 @@ export function MessageTemplatesPage() {
   const remove = useDeleteMessageTemplate(organization.id)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [mode, setMode] = useState<MessageTemplateSheetMode>({ kind: 'create' })
+  const listRef = useRef<HTMLUListElement>(null)
+  // Al cerrar el panel, el foco vuelve al botón que lo abrió; si ya no está (la primera plantilla reemplaza el
+  // estado vacío), a la lista.
+  const returnFocus = useReturnFocus(() => listRef.current)
 
   const list = templates.data ?? []
   const atLimit = list.length >= MESSAGE_TEMPLATES_LIMIT
 
-  function openCreate() {
+  function openCreate(opener: HTMLElement) {
+    returnFocus.remember(opener)
     setMode({ kind: 'create' })
     setSheetOpen(true)
   }
 
-  function openEdit(template: MessageTemplate) {
+  function openEdit(template: MessageTemplate, opener: HTMLElement) {
+    returnFocus.remember(opener)
     setMode({ kind: 'edit', template })
     setSheetOpen(true)
   }
@@ -171,7 +187,7 @@ export function MessageTemplatesPage() {
               title="Todavía no tienes plantillas"
               description="Crea una con el mensaje que más mandas (un saludo, un recordatorio, el seguimiento de una cotización) y tu equipo lo tendrá listo cada vez que le escriba a un cliente."
               action={
-                <Button onClick={openCreate}>
+                <Button onClick={(event) => openCreate(event.currentTarget)}>
                   <PlusIcon aria-hidden="true" />
                   Nueva plantilla
                 </Button>
@@ -185,7 +201,11 @@ export function MessageTemplatesPage() {
                     ? `Tienes ${list.length} plantillas, el máximo. Elimina una para crear otra.`
                     : `${list.length} ${list.length === 1 ? 'plantilla' : 'plantillas'} de ${MESSAGE_TEMPLATES_LIMIT} posibles.`}
                 </p>
-                <Button onClick={openCreate} disabled={atLimit} className="w-fit">
+                <Button
+                  onClick={(event) => openCreate(event.currentTarget)}
+                  disabled={atLimit}
+                  className="w-fit"
+                >
                   <PlusIcon aria-hidden="true" />
                   Nueva plantilla
                 </Button>
@@ -195,6 +215,7 @@ export function MessageTemplatesPage() {
                 busy={remove.isPending}
                 onEdit={openEdit}
                 onDelete={(template) => remove.mutate(template)}
+                listRef={listRef}
               />
             </>
           )}
@@ -206,6 +227,7 @@ export function MessageTemplatesPage() {
         mode={mode}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
+        returnFocus={returnFocus}
       />
     </div>
   )

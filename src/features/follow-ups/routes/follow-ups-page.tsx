@@ -35,6 +35,7 @@ import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
 import { TaskItem, TaskListSkeleton } from '@/features/tasks/components/task-item'
 import { useTaskSheet } from '@/features/tasks/components/use-task-sheet'
+import { AddPhoneLink } from '@/features/whatsapp/components/add-phone-link'
 import { useWhatsAppComposer } from '@/features/whatsapp/components/use-whatsapp-composer'
 import { isWhatsAppReady } from '@/features/whatsapp/link'
 
@@ -189,7 +190,7 @@ export function FollowUpsPage() {
                           onEdit={sheet.openEdit}
                           actions={
                             contactId &&
-                            isWhatsAppReady(task.contact_phone) && (
+                            (isWhatsAppReady(task.contact_phone) ? (
                               <Button
                                 variant="ghost"
                                 size="icon-sm"
@@ -199,7 +200,13 @@ export function FollowUpsPage() {
                               >
                                 <MessageCircleIcon aria-hidden="true" />
                               </Button>
-                            )
+                            ) : (
+                              <AddPhoneLink
+                                organizationId={organization.id}
+                                contactId={contactId}
+                                contactName={task.contact_name ?? task.contact_first_name}
+                              />
+                            ))
                           }
                         />
                       )
@@ -243,9 +250,11 @@ export function FollowUpsPage() {
                         <li
                           key={lead.id}
                           data-lead-id={lead.id}
-                          className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
+                          // Los botones van a la derecha solo si caben junto a 18rem de texto; si no (celular,
+                          // tableta con el menú abierto), bajan debajo del texto.
+                          className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-3 first:pt-0 last:pb-0"
                         >
-                          <div className="min-w-0 space-y-1.5">
+                          <div className="min-w-0 flex-[1_1_18rem] space-y-1.5">
                             <Link
                               to={`${base}/oportunidades/${lead.id}`}
                               className="inline-flex items-center gap-1.5 text-sm font-medium break-words underline-offset-4 hover:underline"
@@ -269,8 +278,8 @@ export function FollowUpsPage() {
                               <span>{owner ?? 'Sin responsable'}</span>
                             </div>
                           </div>
-                          <div className="flex shrink-0 flex-wrap gap-2">
-                            {isWhatsAppReady(lead.contact_phone) && (
+                          <div className="flex min-w-0 flex-wrap gap-2">
+                            {isWhatsAppReady(lead.contact_phone) ? (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -282,6 +291,15 @@ export function FollowUpsPage() {
                                 <MessageCircleIcon aria-hidden="true" />
                                 Enviar WhatsApp
                               </Button>
+                            ) : (
+                              lead.deleted_at === null && (
+                                <AddPhoneLink
+                                  organizationId={organization.id}
+                                  contactId={lead.contact_id}
+                                  contactName={lead.contact_name ?? lead.contact_first_name}
+                                  variant="label"
+                                />
+                              )
                             )}
                             <Button
                               variant="outline"

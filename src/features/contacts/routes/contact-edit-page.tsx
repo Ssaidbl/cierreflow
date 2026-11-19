@@ -15,7 +15,9 @@ import { ContactNotFound } from '@/features/contacts/components/contact-not-foun
 import { contactErrorMessage } from '@/features/contacts/errors'
 import { contactKeys, useContact } from '@/features/contacts/hooks'
 import { toContactWrite, type ContactFormValues } from '@/features/contacts/schemas'
+import { leadKeys } from '@/features/leads/hooks'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { taskKeys } from '@/features/tasks/hooks'
 import { formatPhone } from '@/lib/phone'
 
 function toFormValues(contact: Contact): ContactFormValues {
@@ -46,7 +48,13 @@ export function ContactEditPage() {
       updateContact(organization.id, contactId, toContactWrite(values)),
     onSuccess: async () => {
       toast.success('Guardamos los cambios.')
-      await queryClient.invalidateQueries({ queryKey: contactKeys.all(organization.id) })
+      // lead_list y task_list traen el nombre y el teléfono del contacto (botones de WhatsApp del tablero,
+      // las listas y Seguimientos pendientes): también se refrescan.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: contactKeys.all(organization.id) }),
+        queryClient.invalidateQueries({ queryKey: leadKeys.all(organization.id) }),
+        queryClient.invalidateQueries({ queryKey: taskKeys.all(organization.id) }),
+      ])
       void navigate(detailPath, { replace: true })
     },
     onError: (error) => setFormError(contactErrorMessage(error)),

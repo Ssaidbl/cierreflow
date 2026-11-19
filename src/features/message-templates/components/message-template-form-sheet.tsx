@@ -41,6 +41,7 @@ import {
   type MessageTemplateValues,
 } from '@/features/message-templates/schemas'
 import { TEMPLATE_VARIABLES } from '@/features/message-templates/variables'
+import type { ReturnFocusHandlers } from '@/hooks/use-return-focus'
 import { useSubmitOnce } from '@/hooks/use-submit-once'
 import { cn } from '@/lib/utils'
 
@@ -54,6 +55,7 @@ export function MessageTemplateFormSheet({
   mode,
   open,
   onOpenChange,
+  returnFocus,
 }: {
   organizationId: string
   /** Las plantillas del negocio: para avisar en línea si el nombre ya existe. */
@@ -61,13 +63,19 @@ export function MessageTemplateFormSheet({
   mode: MessageTemplateSheetMode
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Sin SheetTrigger (lo abren "Nueva plantilla" y el lápiz de cada una): al cerrar, el foco vuelve a ese botón. */
+  returnFocus: ReturnFocusHandlers
 }) {
   const isEdit = mode.kind === 'edit'
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Ancho completo en el celular (la lista de variables necesita espacio); más ancho que el normal en
           escritorio. Con el mismo prefijo data-[side=right] que la base, para reemplazar sus medidas. */}
-      <SheetContent className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent
+        className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+        onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+      >
         <SheetHeader>
           <SheetTitle>{isEdit ? 'Editar plantilla' : 'Nueva plantilla'}</SheetTitle>
           <SheetDescription>

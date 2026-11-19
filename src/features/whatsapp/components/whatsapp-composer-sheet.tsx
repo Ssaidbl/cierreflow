@@ -48,6 +48,7 @@ import {
   type PendingWhatsApp,
 } from '@/features/whatsapp/pending'
 import { useIsMobile } from '@/hooks/use-mobile'
+import type { ReturnFocusHandlers } from '@/hooks/use-return-focus'
 import { toUserMessage } from '@/lib/errors'
 import { formatCount, formatCurrency } from '@/lib/format'
 import { newRequestId } from '@/lib/idempotency'
@@ -67,11 +68,14 @@ export function WhatsAppComposerSheet({
   target,
   open,
   onOpenChange,
+  returnFocus,
 }: {
   organizationId: string
   target: WhatsAppTarget
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Sin SheetTrigger: al cerrar, el foco vuelve al botón que lo abrió (useWhatsAppComposer). */
+  returnFocus: ReturnFocusHandlers
 }) {
   const isMobile = useIsMobile()
   const { user } = useAuth()
@@ -102,6 +106,8 @@ export function WhatsAppComposerSheet({
           'overflow-y-auto',
           isMobile ? 'max-h-[92svh] rounded-t-xl' : 'w-full sm:max-w-md',
         )}
+        onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
       >
         {open &&
           (record ? (

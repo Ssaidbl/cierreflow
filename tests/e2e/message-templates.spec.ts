@@ -86,6 +86,8 @@ test('el owner crea, edita y elimina una plantilla; la bitácora lo registra', a
   await sheet.getByRole('button', { name: 'Crear plantilla' }).click()
   await expect(page.getByText('Creamos la plantilla "Confirmar visita".')).toBeVisible()
   await expect(sheet).toBeHidden()
+  // El foco vuelve al botón que abrió el panel (no al inicio de la página).
+  await expect(page.getByRole('button', { name: 'Nueva plantilla' })).toBeFocused()
   await expect(names).toHaveText([...PRELOADED, 'Confirmar visita'])
   const created = page.getByTestId('message-template').filter({ hasText: 'Confirmar visita' })
   await expect(created.locator('code')).toHaveText(['{nombre}', '{responsable}', '{negocio}'])
@@ -110,6 +112,7 @@ test('el owner crea, edita y elimina una plantilla; la bitácora lo registra', a
   await expect(sheet.getByText('Ya hay una plantilla con ese nombre.')).toBeVisible()
   await sheet.getByRole('button', { name: 'Cancelar' }).click()
   await expect(sheet).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Nueva plantilla' })).toBeFocused()
   expect(
     localSql(
       `select count(*) from public.message_templates where organization_id = ${literal(tenant.organizationId)} and lower(name) = 'confirmar visita';`,
@@ -128,6 +131,9 @@ test('el owner crea, edita y elimina una plantilla; la bitácora lo registra', a
     page.getByText('Guardamos los cambios de "Confirmar cita de servicio".'),
   ).toBeVisible()
   await expect(names).toHaveText([...PRELOADED, 'Confirmar cita de servicio'])
+  await expect(
+    page.getByRole('button', { name: 'Editar la plantilla Confirmar cita de servicio' }),
+  ).toBeFocused()
 
   // Eliminar, con confirmación.
   await page

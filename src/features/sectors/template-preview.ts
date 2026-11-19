@@ -2,6 +2,8 @@
 // las reglas de public.apply_sector_template (migración 20261119100000_pilot_capture_whatsapp_sectors.sql), para
 // mostrar qué va a pasar antes de confirmar. La base vuelve a calcularlo todo al aplicar.
 
+import { MESSAGE_TEMPLATES_LIMIT } from '@/features/message-templates/schemas'
+
 export type TemplateStage = {
   id: string
   name: string
@@ -103,28 +105,119 @@ export function blockedStages(
     .filter((item) => item.leads > 0)
 }
 
-type MessageRef = { name: string; template_key: string | null }
+/**
+ * Ganado y Perdido que se llaman como una etapa del giro (sin importar mayúsculas ni espacios a los lados): la
+ * base no los toca y el nombre chocaría, así que rechaza la plantilla completa hasta que se les cambie el nombre.
+ */
+export function clashingClosedStages(
+  stages: readonly TemplateStage[],
+  sectorStages: readonly string[],
+): TemplateStage[] {
+  const targetKeys = new Set(sectorStages.map(stageKey))
+  return stages
+    .filter((stage) => stage.stage_type === 'won' || stage.stage_type === 'lost')
+    .filter((stage) => targetKeys.has(stageKey(stage.name)))
+    .sort((a, b) => a.position - b.position)
+}
+
+/** Lo que la base dice en ese caso (P0001), para mostrarlo igual antes de aplicar. */
+export function closedStageClashMessage(
+  clashes: readonly Pick<TemplateStage, 'name' | 'stage_type'>[],
+) {
+  const parts = clashes.map(
+    (stage) =>
+      `tu etapa de ventas ${stage.stage_type === 'won' ? 'ganadas' : 'perdidas'} se llama "${stage.name}"`,
+  )
+  const text = parts.join(' y ')
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}, igual que una etapa de tu giro.`
+}
+
+/** Un mensaje del giro (sector_message_templates). */
+export type SectorMessageRef = { template_key: string; name: string; sort_order: number }
+/** Un mensaje del negocio (message_templates): source_sector y template_key son null si se hizo a mano. */
+export type OrgMessageRef = {
+  name: string
+  template_key: string | null
+  source_sector: string | null
+}
+
+export type SectorMessagesPreview<T extends SectorMessageRef> = {
+  /** Se agregan, en orden, con el nombre que tendrán. `renamed`: llevan el giro entre paréntesis. */
+  added: { message: T; name: string; renamed: boolean }[]
+  /** Faltan pero no se agregan porque ya hay uno con ese nombre (también con el giro entre paréntesis). */
+  nameTaken: { message: T; name: string }[]
+  /** Faltan pero no caben en el máximo de plantillas por negocio. */
+  overLimit: T[]
+  /** Los que faltan (agregados + omitidos): la base devuelve `templates_skipped` = missing − agregados. */
+  missing: number
+}
+
+/** `left(texto, n)` de Postgres: cuenta caracteres, no unidades UTF-16. */
+function leftChars(text: string, length: number): string {
+  return Array.from(text).slice(0, length).join('')
+}
 
 /**
- * Mensajes del giro que la plantilla agregaría: los que no chocan con uno del negocio por tipo (template_key) ni
- * por nombre sin importar mayúsculas (mismas reglas que los índices únicos de message_templates y el
- * `on conflict do nothing` de apply_sector_template). Nunca se borra ni se cambia uno existente.
+ * Mensajes del giro que agregaría apply_sector_template, con sus mismas reglas:
+ * - Falta un mensaje del giro si el negocio no tiene uno de ese giro con su mismo tipo (source_sector +
+ *   template_key). Los de otro giro o los hechos a mano no cuentan.
+ * - Si ya hay uno con el mismo nombre (sin importar mayúsculas), el nuevo se llama "<nombre> (<giro>)", hasta 60
+ *   caracteres; si ese nombre también existe, no se agrega.
+ * - Por orden (sort_order), solo entran los que caben en el máximo (50 − los que ya tiene); `on conflict do
+ *   nothing` descarta uno cuyo nombre repite el de otro del mismo lote.
+ * Nunca se borra ni se cambia uno existente.
  */
-export function missingSectorMessages<T extends MessageRef>(
-  sectorMessages: readonly T[],
-  current: readonly MessageRef[],
-): T[] {
-  const keys = new Set(current.map((message) => message.template_key).filter(Boolean))
+export function previewSectorMessages<T extends SectorMessageRef>({
+  sectorCode,
+  sectorName,
+  sectorMessages,
+  current,
+  limit = MESSAGE_TEMPLATES_LIMIT,
+}: {
+  sectorCode: string
+  sectorName: string
+  sectorMessages: readonly T[]
+  current: readonly OrgMessageRef[]
+  limit?: number
+}): SectorMessagesPreview<T> {
+  const present = new Set(
+    current
+      .filter((message) => message.source_sector === sectorCode)
+      .map((message) => message.template_key),
+  )
   const names = new Set(current.map((message) => message.name.toLowerCase()))
-  const missing: T[] = []
-  for (const message of sectorMessages) {
-    const name = message.name.toLowerCase()
-    if (keys.has(message.template_key) || names.has(name)) continue
-    keys.add(message.template_key)
-    names.add(name)
-    missing.push(message)
+  const missing = [...sectorMessages]
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .filter((message) => !present.has(message.template_key))
+
+  const candidates: { message: T; name: string; renamed: boolean }[] = []
+  const nameTaken: { message: T; name: string }[] = []
+  for (const message of missing) {
+    const renamed = names.has(message.name.toLowerCase())
+    const name = renamed ? leftChars(`${message.name} (${sectorName})`, 60) : message.name
+    if (renamed && names.has(name.toLowerCase())) nameTaken.push({ message, name })
+    else candidates.push({ message, name, renamed })
   }
-  return missing
+
+  const room = Math.max(limit - current.length, 0)
+  const added: { message: T; name: string; renamed: boolean }[] = []
+  const batch = new Set<string>()
+  for (const candidate of candidates.slice(0, room)) {
+    const key = candidate.name.toLowerCase()
+    if (batch.has(key)) {
+      nameTaken.push({ message: candidate.message, name: candidate.name })
+      continue
+    }
+    batch.add(key)
+    added.push(candidate)
+  }
+
+  return {
+    added,
+    nameTaken,
+    overLimit: candidates.slice(room).map((candidate) => candidate.message),
+    missing: missing.length,
+  }
 }
 
 /** Lo que devuelve public.apply_sector_template. */
@@ -134,14 +227,22 @@ export type ApplySectorTemplateResult = {
   removed: string[]
   kept: string[]
   templates_added: number
+  /** Mensajes del giro que faltaban y no se agregaron (no cabían o ya había uno con ese nombre). */
+  templates_skipped: number
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
-/** "Aplicamos la plantilla de Barbería: 2 etapas nuevas, 3 quitadas, 5 mensajes nuevos." */
+/**
+ * "Aplicamos la plantilla de Barbería: 2 etapas nuevas, 3 quitadas, 5 mensajes nuevos." y, si faltaron mensajes
+ * del giro que la base no agregó, cuántos y por qué puede pasar (la base no dice cuál de las dos razones fue).
+ */
 export function appliedTemplateMessage(
   sectorName: string,
-  result: Pick<ApplySectorTemplateResult, 'added' | 'removed' | 'templates_added'>,
+  result: Pick<
+    ApplySectorTemplateResult,
+    'added' | 'removed' | 'templates_added' | 'templates_skipped'
+  >,
 ): string {
   const parts: string[] = []
   if (result.added.length > 0) {
@@ -157,10 +258,15 @@ export function appliedTemplateMessage(
   if (result.templates_added > 0) {
     parts.push(plural(result.templates_added, 'mensaje nuevo', 'mensajes nuevos'))
   }
-  if (parts.length === 0) {
-    return `Aplicamos la plantilla de ${sectorName}: tus etapas quedaron en el orden de tu giro.`
-  }
-  return `Aplicamos la plantilla de ${sectorName}: ${parts.join(', ')}.`
+  const summary =
+    parts.length === 0
+      ? `Aplicamos la plantilla de ${sectorName}: tus etapas quedaron en el orden de tu giro.`
+      : `Aplicamos la plantilla de ${sectorName}: ${parts.join(', ')}.`
+  const skipped = result.templates_skipped
+  if (skipped <= 0) return summary
+  return skipped === 1
+    ? `${summary} 1 mensaje de tu giro no se agregó: no cabe en el máximo de ${MESSAGE_TEMPLATES_LIMIT} plantillas o ya tienes uno con el mismo nombre.`
+    : `${summary} ${skipped} mensajes de tu giro no se agregaron: no caben en el máximo de ${MESSAGE_TEMPLATES_LIMIT} plantillas o ya tienes otros con el mismo nombre.`
 }
 
 /** "Nuevo → Cita agendada → Cita confirmada → Ganado / Perdido" (las cerradas, con el nombre que tengan). */

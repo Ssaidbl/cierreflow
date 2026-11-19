@@ -107,7 +107,8 @@ export async function deleteStage(organizationId: string, stageId: string) {
 
 /**
  * "Aplicar plantilla de mi giro": RPC apply_sector_template (invoker, Owner/Admin). Usa el giro guardado en el
- * negocio; no quita etapas con oportunidades (P0001 con la lista) ni borra o cambia mensajes.
+ * negocio; no quita etapas con oportunidades (P0001 con la lista), no aplica si Ganado o Perdido se llaman como
+ * una etapa del giro (P0001) y no borra ni cambia mensajes: agrega los del giro que falten y quepan.
  */
 export async function applySectorTemplate(
   organizationId: string,
@@ -123,6 +124,7 @@ export async function applySectorTemplate(
     removed: Array.isArray(result?.removed) ? result.removed : [],
     kept: Array.isArray(result?.kept) ? result.kept : [],
     templates_added: typeof result?.templates_added === 'number' ? result.templates_added : 0,
+    templates_skipped: typeof result?.templates_skipped === 'number' ? result.templates_skipped : 0,
   }
 }
 

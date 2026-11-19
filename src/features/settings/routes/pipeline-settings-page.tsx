@@ -501,6 +501,7 @@ function PipelineEditor({
         leadCounts={counts.data}
         disabled={busy}
         onApplied={refresh}
+        onRenameStage={setEditingId}
       />
     </div>
   )

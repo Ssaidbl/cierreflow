@@ -117,8 +117,10 @@ export function ContactDetailPage() {
         </Alert>
       )}
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
+      {/* Las acciones van a la derecha del título solo si caben (con el menú abierto en una tableta, no): el
+          título conserva al menos 20rem y las acciones bajan a otra línea en vez de desbordar la página. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 flex-[1_1_20rem] space-y-1">
           <PageTitle titleClassName="break-words">{data.display_name}</PageTitle>
           {(data.job_title || data.company_name) && (
             <p className="text-muted-foreground">
@@ -127,7 +129,7 @@ export function ContactDetailPage() {
           )}
         </div>
         {!inTrash && (
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2">
             <WhatsAppButton
               organizationId={organization.id}
               contactId={data.id}
@@ -151,7 +153,9 @@ export function ContactDetailPage() {
         )}
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-3">
+      {/* grid-cols-1 (minmax(0, 1fr)): con una columna automática, el texto recortado de una tarea la ensanchaba y
+          en una tableta la página se desbordaba. */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
         <div className="space-y-6">
           <Card>
             <CardHeader>

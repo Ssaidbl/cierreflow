@@ -10,11 +10,14 @@ export type MessageTemplate = {
   name: string
   body: string
   template_key: string | null
+  /** Giro del que vino (con template_key); null si se creó a mano. */
+  source_sector: string | null
   sort_order: number
   updated_at: string
 }
 
-export const MESSAGE_TEMPLATE_COLUMNS = 'id, name, body, template_key, sort_order, updated_at'
+export const MESSAGE_TEMPLATE_COLUMNS =
+  'id, name, body, template_key, source_sector, sort_order, updated_at'
 
 /** Las plantillas del negocio, en el orden en que se muestran para elegir. */
 export async function listMessageTemplates(organizationId: string): Promise<MessageTemplate[]> {

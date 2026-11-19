@@ -24,6 +24,22 @@ function contactIdOf(tenant: Tenant, email: string): string {
   )
 }
 
+/**
+ * La oportunidad de la refaccionaria (contacto sin teléfono) queda pendiente (sin próximo seguimiento) y se
+ * agrega una tarea vencida de ese contacto: así aparecen en Seguimientos pendientes.
+ */
+function makePendingWithoutPhone(tenant: Tenant) {
+  const org = tenant.organizationId
+  localSql(`
+    update public.leads set next_follow_up_at = null
+    where organization_id = '${org}' and title = 'Convenio de refacciones (demo)';
+    insert into public.tasks (organization_id, title, due_at, priority, contact_id, created_by)
+    select '${org}', 'Mandar cotización a la refaccionaria (demo)', now() - interval '2 hours', 'normal',
+           c.id, '${tenant.owner.id}'
+    from public.contacts c
+    where c.organization_id = '${org}' and c.email = 'compras.refaccionaria@example.com';`)
+}
+
 /** Nada sale hacia WhatsApp: cualquier https://wa.me/… responde "ok" sin red. */
 async function blockWhatsApp(context: BrowserContext) {
   await context.route('https://wa.me/**', (route) =>
@@ -217,6 +233,8 @@ test('al recargar antes de responder la pregunta vuelve; "No, no lo envié" no r
   await prompt.getByRole('button', { name: 'No, no lo envié' }).click()
   await expect(page.getByText('No registramos nada.')).toBeVisible()
   await expect(prompt).toBeHidden()
+  // Apareció sola (nada tenía el foco): al cerrarse, el foco va al título de la pantalla y no a <body>.
+  await expect(page.getByRole('heading', { level: 1, name: 'José Demo Martínez' })).toBeFocused()
   expect(await pendingKeys(page)).toBe(0)
   expect(
     localSql(
@@ -294,7 +312,7 @@ test('a un contacto sin oportunidades activas: se registra en su historial y el 
   ).toBe(`true|true|${tenant.admin.id}`)
 })
 
-test('botón en el tablero y en Seguimientos pendientes; sin teléfono, "Agregar teléfono para WhatsApp"', async ({
+test('botón en el tablero y en Seguimientos pendientes; sin teléfono, el enlace para agregarlo', async ({
   page,
   context,
   tenant,
@@ -302,6 +320,10 @@ test('botón en el tablero y en Seguimientos pendientes; sin teléfono, "Agregar
   await blockWhatsApp(context)
   const org = tenant.organizationId
   const refaccionaria = contactIdOf(tenant, 'compras.refaccionaria@example.com')
+  const editRefaccionaria = `/app/${org}/contactos/${refaccionaria}/editar`
+  const addRefaccionariaPhone = 'Agregar el teléfono de Refaccionaria Demo para WhatsApp'
+  // La oportunidad de la refaccionaria (sin teléfono) queda pendiente y tiene una tarea vencida.
+  makePendingWithoutPhone(tenant)
   await signIn(page, tenant.admin.email)
 
   // Contacto sin teléfono: en lugar del botón, el enlace para agregarlo.
@@ -313,12 +335,31 @@ test('botón en el tablero y en Seguimientos pendientes; sin teléfono, "Agregar
   )
   await expect(page.getByRole('button', { name: 'Enviar WhatsApp', exact: true })).toHaveCount(0)
 
-  // Tablero: solo en las tarjetas cuyo contacto tiene teléfono; no arrastra ni "toma" la tarjeta.
+  // Tablero: el botón solo en las tarjetas cuyo contacto tiene teléfono; en las demás, el enlace para
+  // agregarlo. Ninguno arrastra ni "toma" la tarjeta.
   await page.goto(`/app/${org}/oportunidades`)
   await expect(page.getByRole('region', { name: 'Tablero de oportunidades' })).toBeVisible()
   const card = (title: string) => page.locator('li[data-lead-id]').filter({ hasText: title })
+  const moveHandle = (title: string) =>
+    page.getByRole('button', { name: new RegExp(`^Mover "${escapeRegExp(title)}"`) })
   await expect(
     card('Convenio de refacciones (demo)').getByRole('button', { name: /^Enviar WhatsApp/ }),
+  ).toHaveCount(0)
+  const boardAddPhone = card('Convenio de refacciones (demo)').getByRole('link', {
+    name: addRefaccionariaPhone,
+  })
+  await expect(boardAddPhone).toHaveAttribute('href', editRefaccionaria)
+  await expect(boardAddPhone).toHaveAttribute('draggable', 'false')
+  // Con el teclado: el aviso dice qué hace y Espacio no toma la tarjeta.
+  await boardAddPhone.focus()
+  await expect(page.getByRole('tooltip')).toHaveText('Agregar teléfono para WhatsApp')
+  await page.keyboard.press('Space')
+  await expect(moveHandle('Convenio de refacciones (demo)')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+  await expect(
+    card('Mantenimiento de flotilla (demo)').getByRole('link', { name: /^Agregar el teléfono/ }),
   ).toHaveCount(0)
   const boardButton = card('Mantenimiento de flotilla (demo)').getByRole('button', {
     name: 'Enviar WhatsApp a Lucía Demo Hernández',
@@ -329,9 +370,12 @@ test('botón en el tablero y en Seguimientos pendientes; sin teléfono, "Agregar
   await expect(fromBoard).toContainText('Mantenimiento de flotilla (demo)')
   await page.keyboard.press('Escape')
   await expect(fromBoard).toBeHidden()
-  await expect(
-    page.getByRole('button', { name: /^Mover "Mantenimiento de flotilla \(demo\)"/ }),
-  ).toHaveAttribute('aria-pressed', 'false')
+  // El foco vuelve al botón que abrió el panel.
+  await expect(boardButton).toBeFocused()
+  await expect(moveHandle('Mantenimiento de flotilla (demo)')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
   // Cerrar sin abrir WhatsApp no deja ninguna pregunta pendiente.
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await pendingKeys(page)).toBe(0)
@@ -341,26 +385,136 @@ test('botón en el tablero y en Seguimientos pendientes; sin teléfono, "Agregar
   await expect(
     page.getByRole('heading', { level: 1, name: 'Seguimientos pendientes' }),
   ).toBeVisible()
+  const pendingLeads = page.getByRole('list', { name: 'Oportunidades pendientes' })
   await expect(
-    page
-      .getByRole('list', { name: 'Oportunidades pendientes' })
+    pendingLeads
       .getByRole('listitem')
       .filter({ hasText: 'Mantenimiento de flotilla (demo)' })
       .getByRole('button', { name: 'Enviar WhatsApp a Lucía Demo Hernández' }),
   ).toBeVisible()
+  // Sin teléfono: el enlace para agregarlo, con texto visible.
+  const rowAddPhone = pendingLeads
+    .getByRole('listitem')
+    .filter({ hasText: 'Convenio de refacciones (demo)' })
+    .getByRole('link', { name: addRefaccionariaPhone })
+  await expect(rowAddPhone).toHaveText('Agregar el teléfono')
+  await expect(rowAddPhone).toHaveAttribute('href', editRefaccionaria)
   const overdue = page.getByRole('list', { name: 'Tareas vencidas' }).getByRole('listitem')
+  const noContact = overdue.filter({ hasText: 'Llamar a cliente demo para confirmar cita' })
+  await expect(noContact.getByRole('button', { name: /^Enviar WhatsApp/ })).toHaveCount(0)
+  await expect(noContact.getByRole('link', { name: /^Agregar el teléfono/ })).toHaveCount(0)
   await expect(
     overdue
-      .filter({ hasText: 'Llamar a cliente demo para confirmar cita' })
-      .getByRole('button', { name: /^Enviar WhatsApp/ }),
-  ).toHaveCount(0)
-  await overdue
+      .filter({ hasText: 'Mandar cotización a la refaccionaria (demo)' })
+      .getByRole('link', { name: addRefaccionariaPhone }),
+  ).toHaveAttribute('href', editRefaccionaria)
+  const taskButton = overdue
     .filter({ hasText: 'Llamar para dar seguimiento a la cotización (demo)' })
     .getByRole('button', { name: 'Enviar WhatsApp a Lucía Demo Hernández' })
-    .click()
+  await taskButton.click()
   const fromTask = page.getByRole('dialog', { name: 'Enviar WhatsApp a Lucía' })
   // La tarea es de una oportunidad: el mensaje es sobre ella.
   await expect(fromTask).toContainText('Mantenimiento de flotilla (demo)')
   await page.keyboard.press('Escape')
   await expect(fromTask).toBeHidden()
+  await expect(taskButton).toBeFocused()
+
+  // Agregar el teléfono desde el tablero: al volver (sin recargar la página), la tarjeta ya tiene el botón.
+  const sidebar = page.locator('[data-slot="sidebar"]')
+  await sidebar.getByRole('link', { name: 'Oportunidades', exact: true }).click()
+  await card('Convenio de refacciones (demo)')
+    .getByRole('link', { name: addRefaccionariaPhone })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`${editRefaccionaria}$`))
+  await page.getByLabel('Teléfono (opcional)').fill('55 1111 0009')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText('Guardamos los cambios.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Refaccionaria Demo' })).toBeVisible()
+  await sidebar.getByRole('link', { name: 'Oportunidades', exact: true }).click()
+  await expect(
+    card('Convenio de refacciones (demo)').getByRole('button', {
+      name: 'Enviar WhatsApp a Refaccionaria Demo',
+    }),
+  ).toBeVisible()
+  await expect(
+    card('Convenio de refacciones (demo)').getByRole('link', { name: addRefaccionariaPhone }),
+  ).toHaveCount(0)
+  await sidebar.getByRole('link', { name: /^Seguimientos/ }).click()
+  await expect(
+    page
+      .getByRole('list', { name: 'Oportunidades pendientes' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Convenio de refacciones (demo)' })
+      .getByRole('button', { name: 'Enviar WhatsApp a Refaccionaria Demo' }),
+  ).toBeVisible()
+})
+
+test('tableta con el menú abierto (768 y 1024 px): fichas y Seguimientos sin desbordes', async ({
+  page,
+  tenant,
+}) => {
+  const org = tenant.organizationId
+  makePendingWithoutPhone(tenant)
+  const overflow = () =>
+    page.evaluate<number>(
+      'document.documentElement.scrollWidth - document.documentElement.clientWidth',
+    )
+  const screens = [
+    {
+      path: `contactos/${contactIdOf(tenant, 'lucia.demo@example.com')}`,
+      title: 'Lucía Demo Hernández',
+      label: 'contacto con teléfono',
+    },
+    {
+      path: `contactos/${contactIdOf(tenant, 'compras.refaccionaria@example.com')}`,
+      title: 'Refaccionaria Demo',
+      label: 'contacto sin teléfono',
+    },
+    {
+      path: `oportunidades/${leadIdOf(tenant, 'Mantenimiento de flotilla (demo)')}`,
+      title: 'Mantenimiento de flotilla (demo)',
+      label: 'oportunidad',
+    },
+    { path: 'seguimientos', title: 'Seguimientos pendientes', label: 'Seguimientos pendientes' },
+  ]
+  await signIn(page, tenant.owner.email)
+
+  for (const [width, height] of [
+    [768, 1024],
+    [1024, 768],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    for (const screen of screens) {
+      const where = `${screen.label} a ${width} px`
+      await page.goto(`/app/${org}/${screen.path}`)
+      const heading = page.getByRole('heading', { level: 1, name: screen.title })
+      await expect(heading).toBeVisible()
+      // El menú lateral está abierto (no es el panel del celular).
+      await expect(page.locator('[data-slot="sidebar"][data-state="expanded"]')).toBeVisible()
+      await expect.poll(overflow, { message: `Sin scroll horizontal: ${where}` }).toBe(0)
+      const box = await heading.boundingBox()
+      expect(box?.width ?? 0, `Ancho del título: ${where}`).toBeGreaterThanOrEqual(200)
+    }
+
+    // Seguimientos: en cada fila el texto conserva su ancho y los botones no se salen de la tarjeta.
+    const rows = page.locator('li[data-lead-id]')
+    await expect(rows).not.toHaveCount(0)
+    for (const row of await rows.all()) {
+      const rowBox = await row.boundingBox()
+      const textBox = await row.locator(':scope > div').first().boundingBox()
+      expect(textBox?.width ?? 0, `Texto de la fila a ${width} px`).toBeGreaterThanOrEqual(200)
+      for (const action of await row.locator(':scope > div').last().locator('a, button').all()) {
+        const actionBox = await action.boundingBox()
+        expect(
+          (actionBox?.x ?? 0) + (actionBox?.width ?? 0),
+          `Botón dentro de la fila a ${width} px`,
+        ).toBeLessThanOrEqual((rowBox?.x ?? 0) + (rowBox?.width ?? 0) + 0.5)
+      }
+    }
+    const tasks = page.getByRole('list', { name: 'Tareas vencidas' }).locator('li[data-task-id]')
+    for (const task of await tasks.all()) {
+      const titleBox = await task.locator('p').first().boundingBox()
+      expect(titleBox?.width ?? 0, `Título de la tarea a ${width} px`).toBeGreaterThanOrEqual(150)
+    }
+  }
 })

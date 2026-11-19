@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   appliedTemplateMessage,
   blockedStages,
-  missingSectorMessages,
+  clashingClosedStages,
+  closedStageClashMessage,
+  previewSectorMessages,
   previewSectorTemplate,
   stageKey,
   stagesSummary,
+  type OrgMessageRef,
   type TemplateStage,
 } from '@/features/sectors/template-preview'
 
@@ -151,50 +154,214 @@ describe('blockedStages', () => {
   })
 })
 
-describe('missingSectorMessages', () => {
-  const sector = [
-    { template_key: 'first_contact', name: 'Primer contacto' },
-    { template_key: 'quote_follow_up', name: 'Seguimiento de cotización' },
-    { template_key: 'thanks', name: 'Agradecimiento' },
+describe('clashingClosedStages', () => {
+  it('Ganado que se llama como una etapa del giro bloquea la plantilla, con el mensaje de la base', () => {
+    const stages = pipeline(['Nuevo', 'Contactado'], ['Cita agendada', 'Perdido'])
+    const clashes = clashingClosedStages(stages, BARBERSHOP)
+    expect(clashes.map((stage) => stage.id)).toEqual(['won'])
+    expect(closedStageClashMessage(clashes)).toBe(
+      'Tu etapa de ventas ganadas se llama "Cita agendada", igual que una etapa de tu giro.',
+    )
+  })
+
+  it('Ganado y Perdido a la vez, sin importar mayúsculas ni espacios, unidos con "y"', () => {
+    const clashes = clashingClosedStages(
+      pipeline(['Nuevo'], ['  cita CONFIRMADA ', 'Cita agendada']),
+      BARBERSHOP,
+    )
+    expect(clashes.map((stage) => stage.stage_type)).toEqual(['won', 'lost'])
+    expect(closedStageClashMessage(clashes)).toBe(
+      'Tu etapa de ventas ganadas se llama "  cita CONFIRMADA " y tu etapa de ventas perdidas se llama "Cita agendada", igual que una etapa de tu giro.',
+    )
+  })
+
+  it('con otros nombres (o una etapa abierta con el nombre del giro) no hay choque', () => {
+    expect(clashingClosedStages(pipeline(['Cita agendada']), BARBERSHOP)).toEqual([])
+    expect(clashingClosedStages(pipeline(['Nuevo'], ['\tNuevo', 'Perdido']), BARBERSHOP)).toEqual(
+      [],
+    )
+  })
+})
+
+describe('previewSectorMessages', () => {
+  // Como sector_message_templates (sort_order 1..5).
+  const message = (template_key: string, name: string, sort_order: number) => ({
+    template_key,
+    name,
+    sort_order,
+  })
+  const BARBERSHOP_MESSAGES = [
+    message('first_contact', 'Primer contacto', 1),
+    message('quote_follow_up', 'Seguimiento de cotización', 2),
+    message('appointment_reminder', 'Recordatorio de cita', 3),
+    message('reactivation', 'Reactivar cliente', 4),
+    message('thanks', 'Agradecimiento', 5),
   ]
+  const AUTO_REPAIR_MESSAGES: OrgMessageRef[] = [
+    { template_key: 'first_contact', name: 'Primer contacto', source_sector: 'auto_repair' },
+    {
+      template_key: 'quote_follow_up',
+      name: 'Seguimiento de cotización',
+      source_sector: 'auto_repair',
+    },
+    {
+      template_key: 'appointment_reminder',
+      name: 'Recordatorio de servicio',
+      source_sector: 'auto_repair',
+    },
+    { template_key: 'reactivation', name: 'Reactivar cliente', source_sector: 'auto_repair' },
+    { template_key: 'thanks', name: 'Agradecimiento', source_sector: 'auto_repair' },
+  ]
+  const handMade = (count: number): OrgMessageRef[] =>
+    Array.from({ length: count }, (_, index) => ({
+      template_key: null,
+      name: `Mensaje ${index + 1}`,
+      source_sector: null,
+    }))
+  const barbershop = (current: OrgMessageRef[], sectorMessages = BARBERSHOP_MESSAGES) =>
+    previewSectorMessages({
+      sectorCode: 'barbershop',
+      sectorName: 'Barbería',
+      sectorMessages,
+      current,
+    })
 
-  it('negocio sin mensajes: faltan todos', () => {
-    expect(missingSectorMessages(sector, [])).toEqual(sector)
+  it('negocio sin mensajes: se agregan todos con su nombre, en orden', () => {
+    const preview = barbershop([])
+    expect(preview.added.map((item) => item.name)).toEqual(BARBERSHOP_MESSAGES.map((m) => m.name))
+    expect(preview.added.every((item) => !item.renamed)).toBe(true)
+    expect(preview.overLimit).toEqual([])
+    expect(preview.nameTaken).toEqual([])
+    expect(preview.missing).toBe(5)
   })
 
-  it('se omite el que choca por tipo o por nombre (sin importar mayúsculas)', () => {
-    const missing = missingSectorMessages(sector, [
-      // Mismo tipo con otro nombre (p. ej. el de otro giro).
-      { template_key: 'first_contact', name: 'Hola' },
-      // Hecho a mano con el mismo nombre.
-      { template_key: null, name: 'AGRADECIMIENTO' },
+  it('después de cambiar de giro (Taller → Barbería): se agregan los 5; si el nombre existe, con el giro', () => {
+    const preview = barbershop(AUTO_REPAIR_MESSAGES)
+    expect(preview.added.map((item) => [item.name, item.renamed])).toEqual([
+      ['Primer contacto (Barbería)', true],
+      ['Seguimiento de cotización (Barbería)', true],
+      ['Recordatorio de cita', false],
+      ['Reactivar cliente (Barbería)', true],
+      ['Agradecimiento (Barbería)', true],
     ])
-    expect(missing.map((message) => message.template_key)).toEqual(['quote_follow_up'])
+    expect(preview.missing).toBe(5)
+    expect(preview.overLimit).toEqual([])
   })
 
-  it('con los cinco tipos de otro giro, no falta ninguno', () => {
-    const other = sector.map((message) => ({ ...message, name: `${message.name} (taller)` }))
-    expect(missingSectorMessages(sector, other)).toEqual([])
+  it('el nombre se compara sin importar mayúsculas y se corta en 60 caracteres', () => {
+    const long = 'Mensaje con un nombre muy largo para la barbería del barrio'
+    expect(Array.from(long).length).toBeLessThanOrEqual(60)
+    const preview = barbershop(
+      [{ template_key: null, name: long.toUpperCase(), source_sector: null }],
+      [message('thanks', long, 1)],
+    )
+    const expected = Array.from(`${long} (Barbería)`).slice(0, 60).join('')
+    expect(preview.added.map((item) => item.name)).toEqual([expected])
+  })
+
+  it('si el nombre con el giro también existe, no se agrega (cuenta como omitido)', () => {
+    const preview = barbershop([
+      { template_key: null, name: 'Primer contacto', source_sector: null },
+      { template_key: null, name: 'primer contacto (barbería)', source_sector: null },
+    ])
+    expect(preview.nameTaken.map((item) => item.name)).toEqual(['Primer contacto (Barbería)'])
+    expect(preview.added.map((item) => item.name)).toEqual([
+      'Seguimiento de cotización',
+      'Recordatorio de cita',
+      'Reactivar cliente',
+      'Agradecimiento',
+    ])
+    expect(preview.missing - preview.added.length).toBe(1)
+  })
+
+  it('solo entran los que caben en el máximo de 50, por orden; el resto se omite', () => {
+    // Desordenados a propósito: cuenta sort_order.
+    const shuffled = [...BARBERSHOP_MESSAGES].reverse()
+    const preview = barbershop(handMade(48), shuffled)
+    expect(preview.added.map((item) => item.message.template_key)).toEqual([
+      'first_contact',
+      'quote_follow_up',
+    ])
+    expect(preview.overLimit.map((item) => item.template_key)).toEqual([
+      'appointment_reminder',
+      'reactivation',
+      'thanks',
+    ])
+    expect(preview.missing).toBe(5)
+
+    const full = barbershop(handMade(50))
+    expect(full.added).toEqual([])
+    expect(full.overLimit).toHaveLength(5)
+    // Con más de 50 (no debería pasar) tampoco se agrega ninguno.
+    expect(barbershop(handMade(52)).added).toEqual([])
+  })
+
+  it('los omitidos por nombre no ocupan lugar en el máximo', () => {
+    const preview = barbershop([
+      ...handMade(47),
+      { template_key: null, name: 'Primer contacto', source_sector: null },
+      { template_key: null, name: 'Primer contacto (Barbería)', source_sector: null },
+    ])
+    expect(preview.nameTaken).toHaveLength(1)
+    expect(preview.added.map((item) => item.name)).toEqual(['Seguimiento de cotización'])
+    expect(preview.overLimit).toHaveLength(3)
+  })
+
+  it('ya aplicada: tiene los 5 de Barbería (aunque les haya cambiado el nombre), no falta ninguno', () => {
+    const applied: OrgMessageRef[] = BARBERSHOP_MESSAGES.map((item, index) => ({
+      template_key: item.template_key,
+      name: index === 0 ? 'Saludo de la barbería' : item.name,
+      source_sector: 'barbershop',
+    }))
+    const preview = barbershop([...AUTO_REPAIR_MESSAGES, ...applied])
+    expect(preview.missing).toBe(0)
+    expect(preview.added).toEqual([])
+    expect(preview.overLimit).toEqual([])
+    expect(preview.nameTaken).toEqual([])
+  })
+
+  it('un mensaje hecho a mano o de otro giro no cuenta como el del giro', () => {
+    const preview = barbershop([
+      { template_key: null, name: 'Mi saludo', source_sector: null },
+      { template_key: 'thanks', name: 'Gracias', source_sector: 'gym' },
+    ])
+    expect(preview.missing).toBe(5)
+    expect(preview.added).toHaveLength(5)
   })
 })
 
 describe('appliedTemplateMessage', () => {
+  const result = (added: string[], removed: string[], templatesAdded: number, skipped = 0) => ({
+    added,
+    removed,
+    templates_added: templatesAdded,
+    templates_skipped: skipped,
+  })
+
   it('resume lo que hizo la base', () => {
     expect(
-      appliedTemplateMessage('Barbería', {
-        added: ['Cita agendada', 'Cita confirmada'],
-        removed: ['A', 'B', 'C'],
-        templates_added: 5,
-      }),
+      appliedTemplateMessage(
+        'Barbería',
+        result(['Cita agendada', 'Cita confirmada'], ['A', 'B', 'C'], 5),
+      ),
     ).toBe('Aplicamos la plantilla de Barbería: 2 etapas nuevas, 3 quitadas, 5 mensajes nuevos.')
-    expect(
-      appliedTemplateMessage('Gimnasio', { added: ['X'], removed: [], templates_added: 1 }),
-    ).toBe('Aplicamos la plantilla de Gimnasio: 1 etapa nueva, 1 mensaje nuevo.')
-    expect(
-      appliedTemplateMessage('Agencia', { added: [], removed: ['X'], templates_added: 0 }),
-    ).toBe('Aplicamos la plantilla de Agencia: 1 etapa quitada.')
-    expect(appliedTemplateMessage('Agencia', { added: [], removed: [], templates_added: 0 })).toBe(
+    expect(appliedTemplateMessage('Gimnasio', result(['X'], [], 1))).toBe(
+      'Aplicamos la plantilla de Gimnasio: 1 etapa nueva, 1 mensaje nuevo.',
+    )
+    expect(appliedTemplateMessage('Agencia', result([], ['X'], 0))).toBe(
+      'Aplicamos la plantilla de Agencia: 1 etapa quitada.',
+    )
+    expect(appliedTemplateMessage('Agencia', result([], [], 0))).toBe(
       'Aplicamos la plantilla de Agencia: tus etapas quedaron en el orden de tu giro.',
+    )
+  })
+
+  it('dice cuántos mensajes del giro no se agregaron y por qué puede ser', () => {
+    expect(appliedTemplateMessage('Barbería', result(['Cita agendada'], [], 2, 3))).toBe(
+      'Aplicamos la plantilla de Barbería: 1 etapa nueva, 2 mensajes nuevos. 3 mensajes de tu giro no se agregaron: no caben en el máximo de 50 plantillas o ya tienes otros con el mismo nombre.',
+    )
+    expect(appliedTemplateMessage('Barbería', result([], ['X'], 0, 1))).toBe(
+      'Aplicamos la plantilla de Barbería: 1 etapa quitada. 1 mensaje de tu giro no se agregó: no cabe en el máximo de 50 plantillas o ya tienes uno con el mismo nombre.',
     )
   })
 })

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 
+import { useReturnFocus } from '@/hooks/use-return-focus'
+
 import {
   WhatsAppComposerSheet,
   type WhatsAppTarget,
@@ -9,9 +11,12 @@ import {
 export function useWhatsAppComposer(organizationId: string) {
   const [open, setOpen] = useState(false)
   const [target, setTarget] = useState<WhatsAppTarget>({ contactId: '', leadId: null })
+  // Sin SheetTrigger (lo abren varios botones): al cerrar, el foco vuelve al que lo abrió.
+  const returnFocus = useReturnFocus()
 
   return {
     open: (next: WhatsAppTarget) => {
+      returnFocus.remember()
       setTarget(next)
       setOpen(true)
     },
@@ -21,6 +26,7 @@ export function useWhatsAppComposer(organizationId: string) {
         target={target}
         open={open}
         onOpenChange={setOpen}
+        returnFocus={returnFocus}
       />
     ),
   }

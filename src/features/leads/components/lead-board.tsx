@@ -27,6 +27,7 @@ import { BOARD_CLOSED_DAYS } from '@/features/leads/catalogs'
 import { FollowUpInfo } from '@/features/leads/components/lead-badges'
 import { compareByFollowUp } from '@/features/leads/rules'
 import { memberLabel, type TeamMember } from '@/features/organizations/team'
+import { AddPhoneLink } from '@/features/whatsapp/components/add-phone-link'
 import { isWhatsAppReady } from '@/features/whatsapp/link'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { formatCurrency } from '@/lib/format'
@@ -75,7 +76,7 @@ function LeadCard({
   onHandleBlur: () => void
   onFocused: () => void
   onSelectStage: (stage: Stage) => void
-  /** "Enviar WhatsApp" al contacto; sin él (o sin teléfono válido) no hay botón. */
+  /** "Enviar WhatsApp" al contacto; sin teléfono válido, en su lugar el enlace para agregarlo. Sin él, nada. */
   onWhatsApp?: () => void
 }) {
   const handleRef = useRef<HTMLButtonElement>(null)
@@ -128,7 +129,17 @@ function LeadCard({
             {lead.contact_company && ` · ${lead.contact_company}`}
           </p>
         </div>
-        {onWhatsApp && isWhatsAppReady(lead.contact_phone) && (
+        {onWhatsApp && lead.deleted_at === null && !isWhatsAppReady(lead.contact_phone) && (
+          <AddPhoneLink
+            organizationId={lead.organization_id}
+            contactId={lead.contact_id}
+            contactName={lead.contact_name ?? lead.contact_first_name}
+            onPointerDown={() => {
+              pressedAction.current = true
+            }}
+          />
+        )}
+        {onWhatsApp && lead.deleted_at === null && isWhatsAppReady(lead.contact_phone) && (
           <Button
             type="button"
             variant="ghost"
@@ -246,7 +257,8 @@ export function LeadBoard({
   leads: Lead[]
   team: TeamMember[] | undefined
   onMove: (lead: Lead, stage: Stage) => void
-  /** Abre "Enviar WhatsApp" para el contacto de la tarjeta (solo si tiene un teléfono válido). */
+  /** Abre "Enviar WhatsApp" para el contacto de la tarjeta (si no tiene un teléfono válido, hay un enlace para
+   * agregarlo). */
   onWhatsApp?: (lead: Lead) => void
 }) {
   const isMobile = useIsMobile()

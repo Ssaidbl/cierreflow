@@ -9,6 +9,7 @@ import {
   type PendingWhatsApp,
 } from '@/features/whatsapp/pending'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useReturnFocus } from '@/hooks/use-return-focus'
 import { cn } from '@/lib/utils'
 
 /**
@@ -20,6 +21,8 @@ export function PendingWhatsAppPrompt({ organizationId }: { organizationId: stri
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const isMobile = useIsMobile()
+  // Aparece sola: al cerrarla, el foco vuelve a donde estaba (o al título de la pantalla), no a <body>.
+  const returnFocus = useReturnFocus()
   const pending = usePendingWhatsApp(userId, organizationId)
   // Al registrar el mensaje se borra el pendiente: este se conserva para el paso del próximo seguimiento.
   const [pinned, setPinned] = useState<PendingWhatsApp | null>(null)
@@ -45,6 +48,8 @@ export function PendingWhatsAppPrompt({ organizationId }: { organizationId: stri
           'overflow-y-auto',
           isMobile ? 'max-h-[92svh] rounded-t-xl' : 'w-full sm:max-w-md',
         )}
+        onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
       >
         {shown && (
           <WhatsAppFollowThrough

@@ -10,6 +10,7 @@ import { createConfirmedUser, deleteUser, localSql } from './support/local-db'
 // aplicada por apply_sector_template).
 
 const PASSWORD = 'Prueba1234'
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const RUN = `${Date.now()}${Math.floor(Math.random() * 1e6)}`
 const createdUsers: string[] = []
 
@@ -140,25 +141,131 @@ test('negocio nuevo de un giro: sus etapas y mensajes; cambiar el giro y aplicar
   await expect(dialog.getByRole('list', { name: 'Se conservan' }).getByRole('listitem')).toHaveText(
     ['Nuevo'],
   )
-  // Ya tiene un mensaje de cada tipo (los del taller): no se agrega ninguno ni se cambian los suyos.
+  // Los mensajes de la barbería se agregan junto a los del taller; si el nombre ya existe, con el giro.
+  const barbershopMessages = [
+    'Primer contacto (Barbería)',
+    'Seguimiento de cotización (Barbería)',
+    'Recordatorio de cita',
+    'Reactivar cliente (Barbería)',
+    'Agradecimiento (Barbería)',
+  ]
   await expect(dialog.getByTestId('sector-template-messages')).toContainText(
-    'No agregamos mensajes de WhatsApp',
+    'También agregamos 5 mensajes de WhatsApp de tu giro, junto a los que ya tienes; si ya tienes uno con el mismo nombre, el nuevo lleva el giro entre paréntesis.',
   )
+  await expect(
+    dialog.getByRole('list', { name: 'Mensajes de WhatsApp nuevos' }).getByRole('listitem'),
+  ).toHaveText(barbershopMessages)
   await expectAccessible(page, 'Diálogo "Aplicar plantilla de mi giro"')
 
   // Aplicar.
   await dialog.getByRole('button', { name: 'Aplicar plantilla', exact: true }).click()
   await expect(
-    page.getByText('Aplicamos la plantilla de Barbería: 2 etapas nuevas, 4 quitadas.'),
+    page.getByText(
+      'Aplicamos la plantilla de Barbería: 2 etapas nuevas, 4 quitadas, 5 mensajes nuevos.',
+    ),
   ).toBeVisible()
   const barbershop = ['Nuevo', 'Cita agendada', 'Cita confirmada', 'Ganado', 'Perdido']
   await expect(stageNames(page)).toHaveText(barbershop)
   await page.reload()
   await expect(stageNames(page)).toHaveText(barbershop)
-  // Los mensajes no se borraron ni se duplicaron.
+  // Los del taller no se borraron ni se cambiaron: ahora hay 10, cada uno con su giro.
   expect(
-    localSql(`select count(*) from public.message_templates where organization_id = '${org}';`),
-  ).toBe('5')
+    localSql(
+      `select string_agg(source_sector || ':' || template_key || ':' || name, ' | ' order by source_sector, sort_order)
+       from public.message_templates where organization_id = '${org}';`,
+    ),
+  ).toBe(
+    [
+      'auto_repair:first_contact:Primer contacto',
+      'auto_repair:quote_follow_up:Seguimiento de cotización',
+      'auto_repair:appointment_reminder:Recordatorio de servicio',
+      'auto_repair:reactivation:Reactivar cliente',
+      'auto_repair:thanks:Agradecimiento',
+      'barbershop:first_contact:Primer contacto (Barbería)',
+      'barbershop:quote_follow_up:Seguimiento de cotización (Barbería)',
+      'barbershop:appointment_reminder:Recordatorio de cita',
+      'barbershop:reactivation:Reactivar cliente (Barbería)',
+      'barbershop:thanks:Agradecimiento (Barbería)',
+    ].join(' | '),
+  )
+
+  // Ya aplicada: no queda nada que aplicar, tampoco mensajes.
+  await openApplyDialog(page)
+  dialog = page.getByRole('alertdialog', { name: 'Ya tienes la plantilla de Barbería' })
+  await expect(dialog.getByTestId('sector-template-messages')).toHaveText(
+    'No hay nada que aplicar: tampoco hay mensajes de WhatsApp de tu giro que agregar.',
+  )
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await expect(dialog).toBeHidden()
+
+  // Configuración → Mensajes: los de la barbería, junto a los del taller.
+  await page.goto(`/app/${org}/configuracion/mensajes`)
+  const messageNames = page.getByTestId('message-template-name')
+  await expect(messageNames).toHaveCount(10)
+  for (const name of [...barbershopMessages, 'Primer contacto', 'Recordatorio de servicio']) {
+    await expect(
+      messageNames.filter({ hasText: new RegExp(`^${escapeRegExp(name)}$`) }),
+    ).toHaveCount(1)
+  }
+  await expect(page.getByTestId('message-templates-count')).toHaveText(
+    '10 plantillas de 50 posibles.',
+  )
+})
+
+test('Ganado se llama como una etapa del giro: no se puede aplicar, se explica y se renombra ahí mismo', async ({
+  page,
+  tenant,
+}) => {
+  const org = tenant.organizationId
+  // Barbería tiene "Cita agendada"; la etapa de ventas ganadas del negocio de prueba se llama igual.
+  localSql(`
+    update public.organizations set sector = 'barbershop' where id = '${org}';
+    update public.pipeline_stages set name = 'Cita agendada'
+    where organization_id = '${org}' and stage_type = 'won';`)
+
+  await signIn(page, tenant.owner.email)
+  await page.goto(`/app/${org}/configuracion/embudo`)
+  await expect(stageNames(page)).toHaveText([
+    'Nuevo',
+    'Contactado',
+    'Cotización enviada',
+    'Negociación',
+    'Cita agendada',
+    'Perdido',
+  ])
+  await openApplyDialog(page)
+  const dialog = page.getByRole('alertdialog', {
+    name: 'Todavía no se puede aplicar la plantilla de Barbería',
+  })
+  const clash = dialog.getByTestId('sector-template-closed-clash')
+  await expect(clash).toContainText(
+    'Tu etapa de ventas ganadas se llama "Cita agendada", igual que una etapa de tu giro.',
+  )
+  await expect(clash).toContainText(
+    'Cámbiale el nombre en la lista de Etapas, arriba en esta página, y vuelve a intentarlo.',
+  )
+  await expect(
+    dialog.getByRole('button', { name: 'Aplicar plantilla', exact: true }),
+  ).toBeDisabled()
+  await expectAccessible(
+    page,
+    'Diálogo de la plantilla: Ganado con el nombre de una etapa del giro',
+  )
+
+  // "Cambiar el nombre" cierra el diálogo y abre el editor de esa etapa, con el foco en el campo.
+  await clash.getByRole('button', { name: 'Cambiar el nombre de "Cita agendada"' }).click()
+  await expect(dialog).toBeHidden()
+  const rename = page.getByLabel('Nuevo nombre para Cita agendada')
+  await expect(rename).toBeFocused()
+  await rename.fill('Ganado')
+  await rename.press('Enter')
+  await expect(page.getByText('La etapa ahora se llama "Ganado".')).toBeVisible()
+
+  // Ya no choca (sigue bloqueada solo por las etapas con oportunidades del negocio de prueba).
+  await openApplyDialog(page)
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByTestId('sector-template-closed-clash')).toHaveCount(0)
+  await expect(dialog.getByTestId('sector-template-blocked')).toBeVisible()
 })
 
 test('una etapa que se quitaría tiene oportunidades: no se puede aplicar y se explica cuáles', async ({
