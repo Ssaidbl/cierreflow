@@ -141,6 +141,30 @@ describe('bitácora en palabras', () => {
     expect(actorText({ actor_id: null, actor_label: null })).toBe('El sistema')
   })
 
+  it('exportar datos: formato y conteos (la base no guarda datos), en "Todo" y en "Datos del negocio"', () => {
+    // start_data_export guarda números y el formato, no pares [anterior, nuevo].
+    const exported = (changes: Record<string, unknown>) =>
+      describeAuditEntry(
+        entry({
+          action: 'data_export',
+          table_name: 'organizations',
+          changes: changes as AuditEntry['changes'],
+        }),
+      )
+    expect(exported({ contacts: 120, leads: 45, tasks: 30, activities: 200, format: 'xlsx' })).toBe(
+      'Exportó datos a Excel: 120 contactos, 45 oportunidades, 30 tareas y 200 actividades',
+    )
+    expect(exported({ contacts: 120, format: 'csv' })).toBe('Exportó a CSV: 120 contactos')
+    expect(exported({ leads: 1, format: 'csv' })).toBe('Exportó a CSV: 1 oportunidad')
+    expect(exported({ activities: 1, tasks: 0, contacts: 1, leads: 2, format: 'xlsx' })).toBe(
+      'Exportó datos a Excel: 1 contacto, 2 oportunidades, 0 tareas y 1 actividad',
+    )
+    expect(exported({ tasks: 1_250, format: 'csv' })).toBe('Exportó a CSV: 1,250 tareas')
+    // La bitácora las encuentra por su tabla (organizations), sin filtrar por acción.
+    expect(AUDIT_CATEGORY_TABLES.todo).toContain('organizations')
+    expect(AUDIT_CATEGORY_TABLES.negocio).toContain('organizations')
+  })
+
   it('reordenar varias etapas a la vez se muestra como un solo renglón', () => {
     const at = '2026-11-17T19:00:00Z'
     const moves = [1, 2, 3].map((n) =>

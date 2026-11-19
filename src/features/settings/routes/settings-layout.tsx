@@ -1,5 +1,6 @@
 import {
   BuildingIcon,
+  DownloadIcon,
   GaugeIcon,
   HistoryIcon,
   KanbanIcon,
@@ -26,6 +27,7 @@ const SECTIONS: { path: string; label: string; icon: LucideIcon }[] = [
   { path: 'mensajes', label: 'Mensajes', icon: MessageSquareTextIcon },
   { path: 'preferencias', label: 'Preferencias', icon: SlidersHorizontalIcon },
   { path: 'plan', label: 'Plan y uso', icon: GaugeIcon },
+  { path: 'exportar', label: 'Exportar datos', icon: DownloadIcon },
   { path: 'bitacora', label: 'Bitácora', icon: HistoryIcon },
   { path: 'integraciones', label: 'Integraciones', icon: PlugIcon },
 ]
