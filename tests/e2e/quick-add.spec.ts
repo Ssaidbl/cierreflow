@@ -140,48 +140,113 @@ test('en el celular, un member agrega contacto y oportunidad en un paso; el dobl
   await expect(again.getByLabel('Teléfono', { exact: true })).toHaveValue('')
 })
 
-test('con el teléfono de un contacto que ya existe, la oportunidad se agrega a ese contacto', async ({
+test('con el teléfono de un contacto que ya existe, pregunta si es el mismo cliente y no agrega nada sin respuesta', async ({
   page,
   tenant,
 }) => {
-  const title = unique('Cambio de aceite')
   const org = sqlText(tenant.organizationId)
-  const contactsBefore = localSql(
-    `select count(*) from public.contacts where organization_id = ${org};`,
-  )
+  const lucia = 'Lucía Demo Hernández'
+  const otherName = `Lucy ${unique('Otra persona')}`
+  const otherTitle = unique('Revisión de frenos')
+  const otherPhone = uniquePhone()
+  const title = unique('Cambio de aceite')
+  const countContacts = () =>
+    Number(localSql(`select count(*) from public.contacts where organization_id = ${org};`))
+  const countLeads = () =>
+    Number(localSql(`select count(*) from public.leads where organization_id = ${org};`))
+  const contactsBefore = countContacts()
+  const leadsBefore = countLeads()
+  let posts = 0
+  await page.route('**/rest/v1/rpc/quick_add_lead', async (route) => {
+    if (route.request().method() === 'POST') posts += 1
+    await route.fallback()
+  })
 
   await page.setViewportSize(MOBILE)
   await signInToTenant(page, tenant)
   const sheet = await openQuickAdd(page)
-  await sheet.getByLabel('Nombre', { exact: true }).fill('Lucy')
+  const phoneField = sheet.getByLabel('Teléfono', { exact: true })
+  await sheet.getByLabel('Nombre', { exact: true }).fill(otherName)
   // Lucía Demo Hernández tiene el +525511110001.
-  await sheet.getByLabel('Teléfono', { exact: true }).fill('55 1111 0001')
+  await phoneField.fill('55 1111 0001')
+  await sheet.getByLabel('¿Qué le interesa?').fill(otherTitle)
 
-  const alert = sheet.getByTestId('quick-add-phone-duplicate')
-  await expect(alert).toContainText('Ya tienes a Lucía Demo Hernández con ese teléfono.')
-  const addToLucia = sheet.getByRole('button', {
-    name: 'Agregar la oportunidad a Lucía Demo Hernández',
-  })
-  await expect(addToLucia).toBeVisible()
-  // No hay forma de crear otro contacto con ese teléfono.
-  await expect(sheet.getByRole('button', { name: 'Agregar', exact: true })).toHaveCount(0)
+  // (1) Se ve el cliente que ya tiene ese teléfono y la pregunta, con sus dos respuestas.
+  const question = sheet.getByRole('group', { name: '¿Agregar la oportunidad a este cliente?' })
+  await expect(question).toBeVisible()
+  await expect(question).toContainText(lucia)
+  await expect(question).toContainText('+52 55 1111 0001')
+  await expect(question).toContainText('lucia.demo@example.com')
+  await expect(question.getByRole('button', { name: 'Sí, es el mismo' })).toBeVisible()
+  await expect(question.getByRole('button', { name: 'No, es otra persona' })).toBeVisible()
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
   await expectAccessible(page, 'Agregar rápido con teléfono repetido (celular)')
 
-  // Sin "¿Qué le interesa?" no se envía.
-  await addToLucia.click()
-  await expect(sheet.getByText('Escribe qué le interesa.')).toBeVisible()
-  await expect(sheet.getByLabel('¿Qué le interesa?')).toBeFocused()
+  // Sin responder, el botón principal (o Enter) no crea nada: dice qué falta y lleva el foco a la pregunta.
+  const add = sheet.getByRole('button', { name: 'Agregar', exact: true })
+  await add.click()
+  await expect(question).toBeFocused()
+  await expect(question).toContainText('Primero dinos si es el mismo cliente.')
+  await sheet.getByLabel('¿Qué le interesa?').press('Enter')
+  await expect(question).toBeFocused()
+  await expectAccessible(page, 'Agregar rápido: falta responder si es el mismo cliente (celular)')
+  expect(posts).toBe(0)
+  expect(countContacts()).toBe(contactsBefore)
+  expect(countLeads()).toBe(leadsBefore)
 
-  await sheet.getByLabel('¿Qué le interesa?').fill(title)
-  await addToLucia.click()
-  await expect(page.getByText('Agregamos la oportunidad a Lucía Demo Hernández.')).toBeVisible()
-  await expect(sheet).toBeHidden()
-
-  // Ningún contacto nuevo; una oportunidad nueva, de Lucía.
-  expect(localSql(`select count(*) from public.contacts where organization_id = ${org};`)).toBe(
-    contactsBefore,
+  // (2) "No, es otra persona": el teléfono se borra y queda con el foco, con una ayuda debajo. Con otro número,
+  // "Agregar" crea un contacto nuevo y su oportunidad.
+  await question.getByRole('button', { name: 'No, es otra persona' }).click()
+  await expect(question).toHaveCount(0)
+  await expect(phoneField).toHaveValue('')
+  await expect(phoneField).toBeFocused()
+  await expect(phoneField).toHaveAccessibleDescription(
+    `Escribe el teléfono de la otra persona. Ese número ya es de ${lucia}.`,
   )
+  // El mismo número otra vez: vuelve la pregunta (no puede ser de un contacto nuevo).
+  await phoneField.fill('55 1111 0001')
+  await expect(question).toBeVisible()
+  await expect(question).not.toContainText('Primero dinos si es el mismo cliente.')
+  await phoneField.fill(otherPhone.typed)
+  await expect(question).toHaveCount(0)
+  await add.click()
+  await expect(page.getByText(`Agregamos a ${otherName} con su oportunidad.`)).toBeVisible()
+  await expect(sheet).toBeHidden()
+  expect(posts).toBe(1)
+  expect(countContacts()).toBe(contactsBefore + 1)
+  expect(
+    localSql(`
+      select c.display_name || '|' || c.phone
+      from public.leads l join public.contacts c on c.id = l.contact_id
+      where l.organization_id = ${org} and l.title = ${sqlText(otherTitle)};`),
+  ).toBe(`${otherName}|${otherPhone.e164}`)
+
+  // (3) "Sí, es el mismo" sin "¿Qué le interesa?": no se envía, se pide el dato y la respuesta se recuerda (el
+  // botón principal ya dice a quién se agrega).
+  const again = await openQuickAdd(page)
+  await again.getByLabel('Teléfono', { exact: true }).fill('55 1111 0001')
+  const questionAgain = again.getByRole('group', {
+    name: '¿Agregar la oportunidad a este cliente?',
+  })
+  await expect(questionAgain).toContainText(lucia)
+  await questionAgain.getByRole('button', { name: 'Sí, es el mismo' }).click()
+  await expect(again.getByText('Escribe qué le interesa.')).toBeVisible()
+  await expect(again.getByLabel('¿Qué le interesa?')).toBeFocused()
+  const addToLucia = again.getByRole('button', { name: `Agregar la oportunidad a ${lucia}` })
+  await expect(addToLucia).toBeVisible()
+  await expect(again.getByRole('button', { name: 'Agregar', exact: true })).toHaveCount(0)
+  expect(posts).toBe(1)
+
+  await again.getByLabel('¿Qué le interesa?').fill(title)
+  await addToLucia.click()
+  await expect(page.getByText(`Agregamos la oportunidad a ${lucia}.`)).toBeVisible()
+  await expect(again).toBeHidden()
+  expect(posts).toBe(2)
+
+  // Un solo contacto nuevo en toda la prueba (el de la otra persona); Lucía sigue siendo una y la oportunidad
+  // nueva es suya.
+  expect(countContacts()).toBe(contactsBefore + 1)
+  expect(countLeads()).toBe(leadsBefore + 2)
   expect(
     localSql(
       `select count(*) from public.contacts where organization_id = ${org} and phone = '+525511110001';`,
@@ -194,7 +259,7 @@ test('con el teléfono de un contacto que ya existe, la oportunidad se agrega a 
       join public.contacts c on c.id = l.contact_id
       join public.pipeline_stages s on s.id = l.stage_id
       where l.organization_id = ${org} and l.title = ${sqlText(title)};`),
-  ).toBe('1|Lucía Demo Hernández|Nuevo')
+  ).toBe(`1|${lucia}|Nuevo`)
 })
 
 test('en escritorio: panel a la derecha, validación en línea, accesible; cerrar conserva lo escrito y Cancelar lo borra', async ({

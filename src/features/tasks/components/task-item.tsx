@@ -91,7 +91,8 @@ export function TaskItem({
   userId: string | null
   /** false en la ficha de la propia oportunidad. */
   showTarget?: boolean
-  onEdit: (task: Task) => void
+  /** `opener`: el botón Editar, para devolverle el foco al cerrar el panel. */
+  onEdit: (task: Task, opener: HTMLElement) => void
   /** Botones extra antes de Editar (p. ej. "Enviar WhatsApp" en Seguimientos pendientes). */
   actions?: ReactNode
 }) {
@@ -170,7 +171,7 @@ export function TaskItem({
           size="icon-sm"
           aria-label={`Editar "${task.title}"`}
           title="Editar"
-          onClick={() => onEdit(task)}
+          onClick={(event) => onEdit(task, event.currentTarget)}
         >
           <PencilIcon aria-hidden="true" />
         </Button>

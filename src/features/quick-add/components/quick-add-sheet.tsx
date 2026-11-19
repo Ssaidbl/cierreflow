@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { PlusIcon, TriangleAlertIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CheckIcon, PlusIcon, UserRoundIcon } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useForm, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -9,7 +10,6 @@ import { toast } from 'sonner'
 import { FormAlert } from '@/components/shared/form-alert'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import {
@@ -37,7 +37,8 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useSubmitOnce } from '@/hooks/use-submit-once'
 import { formatCountOf } from '@/lib/format'
-import { normalizePhone } from '@/lib/phone'
+import { formatPhone, normalizePhone } from '@/lib/phone'
+import { cn } from '@/lib/utils'
 
 type QuickAddInput = { values: QuickAddValues; existing: DuplicateMatch | null; requestId: string }
 
@@ -102,7 +103,7 @@ export function QuickAddButton({
     onError: (error) => {
       setFormError(contactErrorMessage(error))
       // Alguien más pudo guardar ese teléfono o mandar el contacto a la papelera mientras tanto: se vuelve a
-      // revisar para que el aviso de duplicado diga lo que hay ahora.
+      // revisar para que la pregunta del teléfono repetido diga lo que hay ahora.
       void queryClient.invalidateQueries({
         queryKey: [...contactKeys.all(organizationId), 'duplicates'],
       })
@@ -154,6 +155,11 @@ export function QuickAddButton({
   )
 }
 
+/**
+ * Si el teléfono ya es de un contacto, no se agrega nada solo: se muestra ese contacto y se pregunta "¿Agregar la
+ * oportunidad a este cliente?". "Sí, es el mismo" la agrega a ese contacto; "No, es otra persona" borra el
+ * teléfono para escribir el de la otra persona (el mismo número no puede ser de dos contactos).
+ */
 function QuickAddForm({
   organizationId,
   form,
@@ -178,6 +184,30 @@ function QuickAddForm({
   // Contacto con el mismo teléfono encontrado justo antes de guardar (la revisión mientras se escribe pudo no
   // haber terminado). Se guarda con el teléfono revisado: si la persona lo cambia, deja de aplicar.
   const [found, setFound] = useState<{ phone: string; match: DuplicateMatch } | null>(null)
+  // Respuesta a "¿Agregar la oportunidad a este cliente?": el id del contacto si dijo "Sí, es el mismo".
+  const [sameAs, setSameAs] = useState<string | null>(null)
+  // Intentó agregar sin responder la pregunta: se le pide que responda primero.
+  const [mustAnswer, setMustAnswer] = useState(false)
+  // Dijo "No, es otra persona": de quién es el número que se borró (ayuda bajo el teléfono).
+  const [otherThan, setOtherThan] = useState<string | null>(null)
+  // Cada intento de agregar sin responder lleva el foco a la pregunta (0: ninguno desde el último teléfono).
+  const [focusRequest, setFocusRequest] = useState(0)
+
+  // Cambiar el teléfono borra la respuesta: si el número nuevo también es de alguien, se vuelve a preguntar.
+  useEffect(() => {
+    let previous = form.getValues('phone')
+    return form.subscribe({
+      name: 'phone',
+      formState: { values: true },
+      callback: ({ values }) => {
+        if (values.phone === previous) return
+        previous = values.phone
+        setSameAs(null)
+        setMustAnswer(false)
+        setFocusRequest(0)
+      },
+    })
+  }, [form])
 
   // Revisión de duplicados mientras se escribe, con una pausa. Teléfono y nombre por separado: escribir el
   // nombre no vuelve a consultar (ni hace parpadear) el aviso del teléfono.
@@ -196,9 +226,17 @@ function QuickAddForm({
     : found?.phone === phoneKey
       ? found.match
       : undefined
+  const confirmed = phoneMatch !== undefined && sameAs === phoneMatch.id
   const nameMatches = (nameCheck.data ?? []).filter(
     (match) => match.reason === 'name' && match.id !== phoneMatch?.id,
   )
+
+  /** Nada se agrega sin respuesta: se pide responder y el foco va a la pregunta (en cuanto aparezca). */
+  function askFirst(next?: { phone: string; match: DuplicateMatch }) {
+    if (next) setFound(next)
+    setMustAnswer(true)
+    setFocusRequest((count) => count + 1)
+  }
 
   function handleValid(values: QuickAddValues) {
     return run(async () => {
@@ -215,8 +253,8 @@ function QuickAddForm({
           })
           const match = matches.find((item) => item.reason === 'phone')
           if (match) {
-            // No se guarda: aparece el aviso y el botón cambia a "Agregar la oportunidad a …".
-            setFound({ phone: e164, match })
+            // No se guarda: aparece la pregunta "¿Agregar la oportunidad a este cliente?".
+            askFirst({ phone: e164, match })
             return
           }
         } catch {
@@ -248,6 +286,24 @@ function QuickAddForm({
     await run(() => create(form.getValues(), match))
   }
 
+  /** "Sí, es el mismo": se agrega ya si lo demás está bien; si no, la respuesta se recuerda. */
+  function confirmSame(match: DuplicateMatch) {
+    setSameAs(match.id)
+    setMustAnswer(false)
+    void addToExisting(match)
+  }
+
+  /** "No, es otra persona": ese número no sirve para un contacto nuevo; se borra para escribir el correcto. */
+  function rejectSame(match: DuplicateMatch) {
+    // flushSync: la ayuda bajo el teléfono ya está cuando el campo recibe el foco (el lector de pantalla la lee).
+    flushSync(() => {
+      setOtherThan(match.display_name)
+      // Vacío, sin error ni "tocado": el aviso de teléfono inválido no sale mientras escribe el nuevo.
+      form.resetField('phone')
+    })
+    form.setFocus('phone')
+  }
+
   const days = followUpDays.data
   const busy = isSubmitting || checking
 
@@ -257,9 +313,10 @@ function QuickAddForm({
       className="px-4 pb-4"
       onSubmit={(event) => {
         if (phoneMatch) {
-          // El teléfono ya es de un contacto: la oportunidad se agrega a ese contacto.
+          // El teléfono ya es de un contacto: primero la respuesta; con "Sí", la oportunidad va a ese contacto.
           event.preventDefault()
-          void addToExisting(phoneMatch)
+          if (confirmed) void addToExisting(phoneMatch)
+          else askFirst()
           return
         }
         void form.handleSubmit(handleValid)(event)
@@ -288,22 +345,27 @@ function QuickAddForm({
           inputMode="tel"
           autoComplete="tel"
           placeholder="55 1234 5678"
-          description="Si es de otro país, agrega la lada, por ejemplo +1 415 555 0100."
+          description={
+            otherThan && !phoneMatch
+              ? `Escribe el teléfono de la otra persona. Ese número ya es de ${otherThan}.`
+              : 'Si es de otro país, agrega la lada, por ejemplo +1 415 555 0100.'
+          }
         />
+        {/* Siempre presente (y fuera del flujo): anuncia la pregunta cuando aparece mientras se escribe. */}
+        <p className="sr-only" aria-live="polite">
+          {phoneMatch
+            ? `Ya tienes a ${phoneMatch.display_name} con ese teléfono. ¿Agregar la oportunidad a este cliente?`
+            : ''}
+        </p>
         {phoneMatch && (
-          <Alert
-            variant="destructive"
-            role="status"
-            aria-live="polite"
-            data-testid="quick-add-phone-duplicate"
-          >
-            <TriangleAlertIcon aria-hidden="true" />
-            <AlertTitle>{`Ya tienes a ${phoneMatch.display_name} con ese teléfono.`}</AlertTitle>
-            <AlertDescription>
-              No se crea otro contacto: la oportunidad se agrega a {phoneMatch.display_name}. Si es
-              otra persona, revisa el teléfono.
-            </AlertDescription>
-          </Alert>
+          <ExistingContactQuestion
+            focusRequest={focusRequest}
+            match={phoneMatch}
+            confirmed={confirmed}
+            mustAnswer={mustAnswer}
+            onSame={() => confirmSame(phoneMatch)}
+            onOther={() => rejectSame(phoneMatch)}
+          />
         )}
         <TextField
           control={form.control}
@@ -336,10 +398,96 @@ function QuickAddForm({
             // Un nombre largo baja de renglón en lugar de salirse del panel.
             className="h-auto min-h-9 shrink py-2 whitespace-normal"
           >
-            {phoneMatch ? `Agregar la oportunidad a ${phoneMatch.display_name}` : 'Agregar'}
+            {phoneMatch && confirmed
+              ? `Agregar la oportunidad a ${phoneMatch.display_name}`
+              : 'Agregar'}
           </SubmitButton>
         </div>
       </FieldGroup>
     </form>
+  )
+}
+
+/**
+ * El teléfono escrito ya es de un contacto: se muestra quién es y se pregunta si la oportunidad es para él.
+ * Enfocable desde el código (tabIndex -1): ahí va el foco si se intenta agregar sin responder.
+ */
+function ExistingContactQuestion({
+  match,
+  confirmed,
+  mustAnswer,
+  focusRequest,
+  onSame,
+  onOther,
+}: {
+  match: DuplicateMatch
+  confirmed: boolean
+  mustAnswer: boolean
+  /** Cambia (y es mayor que 0) cuando el foco debe venir aquí, también si la pregunta aparece por eso. */
+  focusRequest: number
+  onSame: () => void
+  onOther: () => void
+}) {
+  const id = useId()
+  const questionId = `${id}-question`
+  const hintId = `${id}-hint`
+  const showHint = mustAnswer && !confirmed
+  const node = useRef<HTMLDivElement>(null)
+
+  // Antes de pintar: el mensaje "Primero dinos…" ya está cuando el lector de pantalla anuncia la pregunta.
+  useLayoutEffect(() => {
+    if (focusRequest > 0) node.current?.focus()
+  }, [focusRequest])
+
+  return (
+    <div
+      ref={node}
+      role="group"
+      aria-labelledby={questionId}
+      aria-describedby={showHint ? hintId : undefined}
+      tabIndex={-1}
+      data-testid="quick-add-existing-contact"
+      className={cn(
+        'space-y-3 rounded-xl border bg-card p-4 text-sm shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+        showHint && 'border-destructive',
+      )}
+    >
+      <p className="text-muted-foreground">Ese teléfono ya es de un cliente:</p>
+      <div className="flex items-start gap-3">
+        <UserRoundIcon
+          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <div className="min-w-0 space-y-0.5">
+          <p className="font-medium break-words">{match.display_name}</p>
+          {match.phone && (
+            <p className="numeric text-muted-foreground">{formatPhone(match.phone)}</p>
+          )}
+          {match.email && <p className="break-all text-muted-foreground">{match.email}</p>}
+        </div>
+      </div>
+      <p id={questionId} className="font-medium">
+        ¿Agregar la oportunidad a este cliente?
+      </p>
+      {showHint && (
+        <p id={hintId} className="text-destructive">
+          Primero dinos si es el mismo cliente.
+        </p>
+      )}
+      {confirmed && (
+        <p className="text-muted-foreground">
+          {`Respondiste que sí: la oportunidad se agregará a ${match.display_name}.`}
+        </p>
+      )}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="button" variant={confirmed ? 'secondary' : 'outline'} onClick={onSame}>
+          {confirmed && <CheckIcon aria-hidden="true" />}
+          Sí, es el mismo
+        </Button>
+        <Button type="button" variant="outline" onClick={onOther}>
+          No, es otra persona
+        </Button>
+      </div>
+    </div>
   )
 }
