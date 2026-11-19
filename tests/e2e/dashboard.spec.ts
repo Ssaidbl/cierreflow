@@ -29,15 +29,18 @@ const value = (page: Page, testId: string) => page.getByTestId(`${testId}-value`
 
 /**
  * Elige una opción de un Select de Radix. Con la página ocupada (toda la suite en paralelo), el primer clic
- * puede llegar mientras la ficha se vuelve a pintar y el menú no se abre: se reintenta hasta ver la opción.
+ * puede llegar mientras la ficha se vuelve a pintar y el menú no se abre, o la opción se vuelve a dibujar entre
+ * encontrarla y hacer clic ("element was detached", visto en CI el 2026-11-19): se reintenta todo hasta que el
+ * campo muestre la opción elegida.
  */
 async function choose(page: Page, combobox: string, option: string) {
+  const field = page.getByRole('combobox', { name: combobox })
   const target = page.getByRole('option', { name: option })
   await expect(async () => {
-    if (!(await target.isVisible())) await page.getByRole('combobox', { name: combobox }).click()
-    await expect(target).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
-  await target.click()
+    if (!(await target.isVisible())) await field.click()
+    await target.click({ timeout: 2_000 })
+    await expect(field).toContainText(option, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
 }
 
 test('negocio nuevo: el Inicio muestra los pasos para empezar, sin números vacíos', async ({
