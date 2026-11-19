@@ -8,7 +8,8 @@ select plan(32);
 select tables_are('public', array[
   'profiles', 'plans', 'organizations', 'organization_members', 'organization_invitations',
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
-  'tasks', 'task_assignments', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads'
+  'tasks', 'task_assignments', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads',
+  'account_deletions'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.

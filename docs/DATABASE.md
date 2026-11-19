@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio.
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio. **Borrado de cuentas, 2026-11-18** (`20261119000000_account_deletion.sql`): `account_deletions` (§3.17) y `private.delete_account` (§4.6).
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -424,8 +424,24 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
   - `pipelines`/`pipeline_stages`: `insert`, `update` y `delete` (renombrar, reordenar, agregar, eliminar). Reordenar registra solo las etapas que cambiaron de lugar.
 - Pantalla "Bitácora" (Owner y Admin, sesión 7): equipo, invitaciones, embudo, datos del negocio y plan. Los registros de contactos y oportunidades siguen guardándose, pero no se muestran en esa pantalla.
 - Datos personales (sesión 9, S9-3): la bitácora guarda quién (`actor_id`, `actor_label`), cuándo (`created_at`) y qué campos cambiaron, nunca los valores personales. Las tablas sin datos personales (equipo: ids y rol; embudo; configuración; plan) conservan `[old, new]` para que la pantalla diga "de Miembro a Administrador" o "Renombró la etapa A a B". `actor_label` y `subject_label` (nombre y correo de un miembro, correo invitado) se conservan por la decisión de la sesión 7; en contactos y oportunidades `subject_label` siempre es null.
+- Al borrar una cuenta con `private.delete_account` (§4.6), en los negocios que se quedan su nombre y correo pasan a "Cuenta eliminada" (`actor_label`, `subject_label`), su id sale de `record_id` (`cuenta-eliminada`) y de `changes` (`null`), y se borran las entradas que el propio borrado genera (los `set null` y las invitaciones a su correo). Solo se agrega `member_remove` sin actor.
 - Índice `(organization_id, created_at desc)`.
 - Retención: se conservan **12 meses** y después se purgan (decisión del usuario, 2026-11-17), para cuidar los 500 MB del plan gratuito. Mecanismo: `private.purge_audit_logs()` con `pg_cron`, a diario (sesión 9B, §4.4).
+
+### 3.17 `account_deletions` (registro de cuentas borradas, sin datos personales)
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | bigint | PK, `generated always as identity`. Es el **folio** que se le da a la persona. |
+| `deleted_at` | timestamptz | NN, default now() |
+| `reason` | text | NN, `check (reason in ('arco_request','test_account'))` |
+| `organizations_deleted` | integer | NN, `>= 0`. Negocios donde era la dueña, borrados con sus datos. |
+| `memberships_removed` | integer | NN, `>= 0`. Negocios de los que salió (se quedan). |
+
+- Sin `organization_id`: no es dato de un negocio, y los negocios borrados ya no existen.
+- Sin correo, nombre ni id de la cuenta, a propósito (cancelación ARCO). La constancia de quién lo pidió la guarda el administrador fuera de la base (`OPERACION-PILOTO.md` §5A).
+- RLS activada, sin políticas y sin privilegios para `anon` ni `authenticated`: nadie la lee ni la escribe por la API. Solo la escribe `private.delete_account`. Está en `public` (y no en `private`) para que entre en el respaldo semanal, que copia `auth` y `public`.
+- Se conserva indefinidamente: no tiene datos personales.
 
 ## 4. Funciones
 
@@ -500,6 +516,17 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 ### 4.5 Envíos repetidos (`request_id`)
 
 `organizations`, `contacts`, `leads` y `tasks` tienen `request_id uuid` (migración `20261118200000`): el UUID que la SPA genera una vez por formulario de creación. Índices únicos: `(created_by, request_id)` en negocios y `(organization_id, request_id)` en los demás (NULL no choca). Sin privilegio de `UPDATE` para nadie y fuera de la bitácora. Detalle de cómo lo usa cada creación: `API.md` §4.4.
+
+### 4.6 Borrado de cuentas (esquema `private`, sesión del 2026-11-18)
+
+`security invoker`, sin `EXECUTE` para `anon` ni `authenticated`. Las ejecuta el administrador en el Editor de SQL del panel (rol `postgres`). Paso a paso: `OPERACION-PILOTO.md` §5.
+
+| Función | Qué hace | Prueba |
+| --- | --- | --- |
+| `account_deletion_preview(email)` → `(item, name, detail)` | Sin cambiar nada, lista la cuenta, los negocios donde es la dueña (con conteos y cuántas personas más pierden acceso), los negocios de los que solo sale (con su rol) y "Negocios que se borran: N". Correo sin importar mayúsculas ni espacios; si no existe, `P0002`. | `980` |
+| `delete_account(email, organizations_to_delete, reason)` → `(folio, organizations_deleted, memberships_removed)` | En una transacción y de una en una (`pg_advisory_xact_lock`): verifica que `organizations_to_delete` coincida con la vista previa; borra los negocios donde es la dueña (cascada); borra las invitaciones a su correo en los demás; la quita de los demás negocios; limpia sus datos personales de `audit_logs` y `usage_events` de esos negocios; borra sus entradas de `auth.audit_log_entries`, `auth.flow_state` y `auth.refresh_tokens` y la cuenta (`auth.users`, que en cascada borra perfil, identidades y sesiones); escribe `account_deletions`. `reason`: `arco_request` o `test_account`. | `980` |
+
+**Por qué "Delete user" del panel falla con una cuenta propietaria:** hace `delete from auth.users`; la cascada borra la membresía `owner` y `ensure_owner_remains` rechaza la sentencia porque el negocio sigue existiendo sin dueño (`P0001`, "El negocio debe tener un propietario…"). GoTrue lo reporta como `500 unexpected_failure` y el panel como "Database error deleting user". El trigger no se cambió: un negocio nunca queda sin dueño. `delete_account` borra primero el negocio y después la cuenta.
 
 ## 5. Diagrama ER
 

@@ -23,6 +23,31 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_deletions: {
+        Row: {
+          deleted_at: string
+          id: number
+          memberships_removed: number
+          organizations_deleted: number
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          deleted_at?: string
+          id?: never
+          memberships_removed: number
+          organizations_deleted: number
+          reason: string
+        }
+        Update: {
+          deleted_at?: string
+          id?: never
+          memberships_removed?: number
+          organizations_deleted?: number
+          reason?: string
+        }
+        Relationships: []
+      }
       activities: {
         Row: {
           body: string | null
