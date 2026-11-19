@@ -1,13 +1,29 @@
-import { DownloadIcon, InfoIcon, UploadIcon, UsersIcon } from 'lucide-react'
+import {
+  CircleAlertIcon,
+  DownloadIcon,
+  InfoIcon,
+  RotateCwIcon,
+  UploadIcon,
+  UsersIcon,
+} from 'lucide-react'
 import type { Ref } from 'react'
 import { Link } from 'react-router'
 
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { SubmitButton } from '@/components/shared/submit-button'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ImportCounts, ImportRowsTable } from '@/features/contacts/import/components/import-parts'
+import {
+  failedRangeText,
+  replayedRangeText,
+  type ImportSummary,
+} from '@/features/contacts/import/batches'
+import {
+  ImportCounts,
+  ImportRowsTable,
+  ProgressAnnouncer,
+} from '@/features/contacts/import/components/import-parts'
 import type { ImportRowHint } from '@/features/contacts/import/normalize'
-import type { ImportResult } from '@/features/contacts/import/result'
 
 export function ResultStep({
   headingRef,
@@ -16,15 +32,24 @@ export function ResultStep({
   hints,
   onDownloadErrors,
   onRestart,
+  onRetry,
+  isRetrying,
+  progressText,
 }: {
   headingRef: Ref<HTMLHeadingElement>
   organizationId: string
-  result: ImportResult
+  result: ImportSummary
   hints: readonly ImportRowHint[]
   onDownloadErrors: () => void
   onRestart: () => void
+  /** Vuelve a mandar las partes que fallaron o no se mandaron. */
+  onRetry: () => void
+  isRetrying: boolean
+  /** "Importando…" o "Importando… lote 1 de 2" mientras se reintenta. */
+  progressText: string | null
 }) {
-  const skipped = result.duplicates + result.invalid
+  const skipped = result.duplicates + result.invalid + result.notImported
+  const missing = result.failed.length > 0
   return (
     <Card>
       <CardHeader>
@@ -34,13 +59,44 @@ export function ResultStep({
           </h2>
         </CardTitle>
         <CardDescription>
-          {skipped > 0
-            ? 'Las filas duplicadas o con error no se importaron. Descárgalas para corregirlas y súbelas de nuevo.'
-            : 'Se importaron todas las filas del archivo.'}
+          {missing
+            ? 'Una parte del archivo no se importó. Abajo te decimos qué filas faltan y puedes reintentarlas.'
+            : skipped > 0
+              ? 'Las filas duplicadas o con error no se importaron. Descárgalas para corregirlas y súbelas de nuevo.'
+              : 'Se importaron todas las filas del archivo.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {result.replayed && (
+        {missing && (
+          <div className="space-y-3">
+            <Alert variant="destructive" data-testid="import-failed">
+              <CircleAlertIcon aria-hidden="true" />
+              <AlertTitle>Faltan filas por importar</AlertTitle>
+              <AlertDescription>
+                <ul className="space-y-1">
+                  {result.failed.map((range) => (
+                    <li key={range.firstRow}>{failedRangeText(range)}</li>
+                  ))}
+                </ul>
+                {result.anyDone && <p className="mt-2">Las demás filas sí se procesaron.</p>}
+              </AlertDescription>
+            </Alert>
+            <div className="flex">
+              <SubmitButton
+                type="button"
+                onClick={onRetry}
+                isLoading={isRetrying}
+                loadingText={progressText ?? 'Importando…'}
+                className="w-full sm:w-auto"
+              >
+                <RotateCwIcon aria-hidden="true" />
+                Reintentar las filas que faltan
+              </SubmitButton>
+              <ProgressAnnouncer text={isRetrying ? progressText : null} />
+            </div>
+          </div>
+        )}
+        {result.allReplayed ? (
           <Alert>
             <InfoIcon aria-hidden="true" />
             <AlertDescription>
@@ -48,6 +104,19 @@ export function ResultStep({
               vez.
             </AlertDescription>
           </Alert>
+        ) : (
+          result.replayed.length > 0 && (
+            <Alert data-testid="import-replayed">
+              <InfoIcon aria-hidden="true" />
+              <AlertDescription>
+                <ul className="space-y-1">
+                  {result.replayed.map((range) => (
+                    <li key={range.firstRow}>{replayedRangeText(range)}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )
         )}
         <ImportCounts
           items={[
@@ -74,12 +143,12 @@ export function ResultStep({
         {skipped > 0 && <ImportRowsTable result={result} hints={hints} />}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
           {skipped > 0 && (
-            <Button variant="outline" onClick={onDownloadErrors}>
+            <Button variant="outline" onClick={onDownloadErrors} disabled={isRetrying}>
               <DownloadIcon aria-hidden="true" />
               Descargar filas con error
             </Button>
           )}
-          <Button variant="outline" onClick={onRestart}>
+          <Button variant="outline" onClick={onRestart} disabled={isRetrying}>
             <UploadIcon aria-hidden="true" />
             Importar otro archivo
           </Button>

@@ -1,13 +1,22 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeftIcon, ShieldXIcon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { PageTitle } from '@/components/shared/page-title'
 import { Button } from '@/components/ui/button'
 import { useCanManageContacts, contactKeys } from '@/features/contacts/hooks'
-import { importContacts, importErrorMessage } from '@/features/contacts/import/api'
+import { importErrorMessage, importInBatches, reviewImport } from '@/features/contacts/import/api'
+import {
+  batchProgressText,
+  mergeOutcomes,
+  splitIntoBatches,
+  type BatchedImport,
+  type BatchOutcome,
+  type BatchProgress,
+  type ImportReview,
+} from '@/features/contacts/import/batches'
 import {
   autoMapColumns,
   EMPTY_MAPPING,
@@ -20,7 +29,6 @@ import { ResultStep } from '@/features/contacts/import/components/result-step'
 import { ReviewStep } from '@/features/contacts/import/components/review-step'
 import { UploadStep, type LoadedFile } from '@/features/contacts/import/components/upload-step'
 import { prepareImport, type PreparedImport } from '@/features/contacts/import/normalize'
-import type { ImportResult } from '@/features/contacts/import/result'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useSubmitOnce } from '@/hooks/use-submit-once'
 import { downloadBlob } from '@/lib/download'
@@ -28,7 +36,9 @@ import { formatCountOf } from '@/lib/format'
 
 /**
  * Importar contactos desde Excel (.xlsx) o CSV: subir, relacionar columnas, revisar (la base revisa sin guardar)
- * e importar. Solo Owner y Admin; la base lo vuelve a verificar (public.import_contacts).
+ * e importar. Solo Owner y Admin; la base lo vuelve a verificar (public.import_contacts). El archivo se manda en
+ * partes de 200 filas (batches.ts); si una parte falla, el resultado dice qué filas faltan y se pueden reintentar
+ * sin duplicar nada.
  */
 export function ContactImportPage() {
   const { organization } = useCurrentOrganization()
@@ -56,7 +66,7 @@ export function ContactImportPage() {
   return <ImportWizard organizationId={organization.id} organizationName={organization.name} />
 }
 
-type ImportVariables = { rows: PreparedImport['payload']; requestId?: string; dryRun: boolean }
+type ImportVariables = { parts: BatchedImport; previous?: BatchOutcome[] }
 
 function ImportWizard({
   organizationId,
@@ -71,11 +81,17 @@ function ImportWizard({
   const [file, setFile] = useState<LoadedFile | null>(null)
   const [mapping, setMapping] = useState<ColumnMapping>(EMPTY_MAPPING)
   const [prepared, setPrepared] = useState<PreparedImport | null>(null)
-  const [review, setReview] = useState<ImportResult | null>(null)
-  const [result, setResult] = useState<ImportResult | null>(null)
+  const [parts, setParts] = useState<BatchedImport | null>(null)
+  const [review, setReview] = useState<ImportReview | null>(null)
+  const [outcomes, setOutcomes] = useState<BatchOutcome[] | null>(null)
+  const [progress, setProgress] = useState<BatchProgress | null>(null)
   const [reviewError, setReviewError] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const listPath = `/app/${organizationId}/contactos`
+  const result = useMemo(
+    () => (parts && outcomes ? mergeOutcomes(parts, outcomes) : null),
+    [parts, outcomes],
+  )
 
   // Al cambiar de paso, el foco va al título del paso (teclado y lectores de pantalla).
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -86,38 +102,54 @@ function ImportWizard({
     headingRef.current?.focus()
   }, [step])
 
-  const run = ({ rows, requestId, dryRun }: ImportVariables) =>
-    importContacts({ organizationId, rows, requestId, dryRun })
-
   const reviewMutation = useMutation({
-    mutationFn: run,
-    onSuccess: (data, variables) => {
-      if (data.rows.length !== variables.rows.length) {
-        setReviewError('Ocurrió un error inesperado. Intenta de nuevo.')
-        return
-      }
+    // La revisión no guarda nada: se manda todo el archivo, parte por parte.
+    mutationFn: (next: BatchedImport) =>
+      reviewImport({ organizationId, parts: next, onProgress: setProgress }),
+    onSuccess: (data) => {
       setReview(data)
-      // Cada revisión nueva es una importación distinta: un identificador nuevo para el botón "Importar".
-      once.renewRequestId()
+      setOutcomes(null)
       setImportError(null)
       setStep('review')
     },
     onError: (error) => setReviewError(importErrorMessage(error)),
+    onSettled: () => setProgress(null),
   })
 
   const importMutation = useMutation({
-    mutationFn: run,
-    onSuccess: async (data) => {
-      setResult(data)
-      setStep('result')
-      if (data.replayed) toast.info('Esta importación ya se había hecho.')
-      else toast.success(`Importamos ${formatCountOf(data.imported, 'contacto', 'contactos')}.`)
+    // `previous`: en un reintento, el resultado de cada parte; solo se mandan las que faltan.
+    mutationFn: ({ parts: batches, previous }: ImportVariables) =>
+      importInBatches({ organizationId, parts: batches, previous, onProgress: setProgress }),
+    onSuccess: async (data, { parts: batches, previous }) => {
+      const summary = mergeOutcomes(batches, data)
+      if (!previous && !summary.anyDone) {
+        // No entró ninguna parte: se queda en la revisión, con el motivo, para volver a intentar.
+        setImportError(
+          summary.failed[0]?.reason ?? 'Ocurrió un error inesperado. Intenta de nuevo.',
+        )
+        return
+      }
+      setOutcomes(data)
+      if (previous) {
+        // Reintento: el bloque de filas que faltan (y su botón) puede desaparecer; el foco va al título.
+        headingRef.current?.focus()
+        if (summary.failed.length > 0) toast.error('Todavía faltan filas por importar.')
+        else toast.success('Se importaron las filas que faltaban.')
+      } else {
+        setStep('result')
+        const imported = formatCountOf(summary.imported, 'contacto', 'contactos')
+        if (summary.failed.length > 0) {
+          toast.warning(`Importamos ${imported}. Faltan algunas filas: revisa el resultado.`)
+        } else if (summary.allReplayed) toast.info('Esta importación ya se había hecho.')
+        else toast.success(`Importamos ${imported}.`)
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: contactKeys.all(organizationId) }),
         queryClient.invalidateQueries({ queryKey: ['audit', organizationId] }),
       ])
     },
     onError: (error) => setImportError(importErrorMessage(error)),
+    onSettled: () => setProgress(null),
   })
 
   function handleLoaded(loaded: LoadedFile) {
@@ -130,21 +162,24 @@ function ImportWizard({
   function startReview() {
     if (!file) return
     const next = prepareImport(file.table, mapping)
+    const nextParts = splitIntoBatches(next.payload)
     setPrepared(next)
+    setParts(nextParts)
     setReviewError(null)
-    reviewMutation.mutate({ rows: next.payload, dryRun: true })
+    reviewMutation.mutate(nextParts)
   }
 
   function startImport() {
-    if (!prepared) return
+    if (!parts) return
     void once.run(() => {
       setImportError(null)
-      return importMutation.mutateAsync({
-        rows: prepared.payload,
-        requestId: once.requestId,
-        dryRun: false,
-      })
+      return importMutation.mutateAsync({ parts })
     })
+  }
+
+  function retryImport() {
+    if (!parts || !outcomes) return
+    void once.run(() => importMutation.mutateAsync({ parts, previous: outcomes }))
   }
 
   function downloadErrors() {
@@ -157,11 +192,11 @@ function ImportWizard({
     setFile(null)
     setMapping(EMPTY_MAPPING)
     setPrepared(null)
+    setParts(null)
     setReview(null)
-    setResult(null)
+    setOutcomes(null)
     setReviewError(null)
     setImportError(null)
-    once.renewRequestId()
     setStep('upload')
   }
 
@@ -193,6 +228,7 @@ function ImportWizard({
           onBack={restart}
           onReview={startReview}
           isReviewing={reviewMutation.isPending}
+          progressText={batchProgressText('Revisando', progress)}
           reviewError={reviewError}
         />
       )}
@@ -205,6 +241,7 @@ function ImportWizard({
           onBack={() => setStep('mapping')}
           onImport={startImport}
           isImporting={importMutation.isPending}
+          progressText={batchProgressText('Importando', progress)}
           importError={importError}
         />
       )}
@@ -216,6 +253,9 @@ function ImportWizard({
           hints={prepared.hints}
           onDownloadErrors={downloadErrors}
           onRestart={restart}
+          onRetry={retryImport}
+          isRetrying={importMutation.isPending}
+          progressText={batchProgressText('Importando', progress)}
         />
       )}
     </div>

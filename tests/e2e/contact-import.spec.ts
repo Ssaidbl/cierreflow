@@ -340,3 +340,177 @@ test('un member no ve el botón ni puede abrir la pantalla', async ({ page, tena
   ).toBeVisible()
   await expect(page.getByLabel('Archivo de Excel (.xlsx) o CSV')).toHaveCount(0)
 })
+
+// ── Por partes (200 filas por llamada a import_contacts; src/features/contacts/import/batches.ts) ──
+
+/** Sube el plan del negocio a uno de prueba con 2,000 contactos. Devuelve cómo dejarlo como estaba. */
+function raisePlan(organizationId: string): () => void {
+  const code = `e2e_big_${RUN}`
+  const original = localSql(
+    `select plan_id from public.organization_subscriptions where organization_id = '${organizationId}';`,
+  )
+  localSql(`
+    insert into public.plans (code, name, max_members, max_contacts, max_active_leads, max_pipelines, is_active)
+    values ('${code}', 'Plan de prueba (e2e)', 3, 2000, 200, 1, false);
+    update public.organization_subscriptions set plan_id = (select id from public.plans where code = '${code}')
+    where organization_id = '${organizationId}';
+  `)
+  return () => {
+    localSql(`
+      update public.organization_subscriptions set plan_id = '${original}' where organization_id = '${organizationId}';
+      delete from public.plans where code = '${code}';
+    `)
+  }
+}
+
+/** Cuenta las llamadas a import_contacts que manda el navegador (revisión e importación). */
+function countImportCalls(page: Page): () => number {
+  let calls = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().includes('/rest/v1/rpc/import_contacts')) {
+      calls += 1
+    }
+  })
+  return () => calls
+}
+
+test('1,000 filas con notas largas: se revisan e importan en 5 partes', async ({
+  page,
+  tenant,
+}) => {
+  test.setTimeout(180_000)
+  const note = 'Nota larga de prueba para revisar la importación por partes. '.repeat(66).trim()
+  expect(note.length).toBeGreaterThan(3900)
+  const csv = [
+    'Nombre,Correo,Notas',
+    ...Array.from(
+      { length: 1000 },
+      (_, index) => `Mil ${index} ${RUN},${mail(`mil.${index}`)},${note}`,
+    ),
+  ].join('\r\n')
+  // Debajo del límite de 5 MB del archivo.
+  expect(Buffer.byteLength(csv, 'utf8')).toBeLessThan(5 * 1024 * 1024)
+
+  const restorePlan = raisePlan(tenant.organizationId)
+  try {
+    const calls = countImportCalls(page)
+    await signIn(page, tenant.admin.email)
+    await openImport(page, tenant.organizationId)
+    await page.getByLabel('Archivo de Excel (.xlsx) o CSV').setInputFiles({
+      name: 'mil.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(csv, 'utf8'),
+    })
+    await expect(page.getByTestId('import-file-summary')).toContainText('1,000 filas con datos', {
+      timeout: 20_000,
+    })
+
+    await page.getByRole('button', { name: 'Revisar filas' }).click()
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Revisa antes de importar' }),
+    ).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByTestId('import-ready-value')).toHaveText('1,000')
+    await expect(page.getByTestId('import-plan')).toHaveText(
+      'Tu plan permite hasta 2,000 contactos. Tienes 5 y este archivo agregaría 1,000.',
+    )
+    const reviewCalls = calls()
+    expect(reviewCalls).toBe(5)
+
+    await page.getByRole('button', { name: 'Importar 1,000 contactos' }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'Resultado' })).toBeVisible({
+      timeout: 90_000,
+    })
+    await expect(page.getByTestId('import-imported-value')).toHaveText('1,000')
+    await expect(page.getByTestId('import-failed')).toHaveCount(0)
+    await expect(page.getByText('Importamos 1,000 contactos.')).toBeVisible()
+    expect(calls() - reviewCalls).toBe(5)
+
+    const org = `organization_id = '${tenant.organizationId}'`
+    expect(count(`select count(*) from public.contacts where ${org};`)).toBe(1005)
+    expect(count(`select count(*) from public.contact_imports where ${org};`)).toBe(5)
+    expect(
+      count(
+        `select count(*) from public.contacts where ${org} and char_length(notes) = ${note.length};`,
+      ),
+    ).toBe(1000)
+  } finally {
+    restorePlan()
+  }
+})
+
+test('un lote falla: el resultado dice qué filas faltan y el reintento las importa una sola vez', async ({
+  page,
+  tenant,
+}) => {
+  test.setTimeout(120_000)
+  const csv = [
+    'Nombre,Correo',
+    ...Array.from({ length: 450 }, (_, index) => `Lote ${index} ${RUN},${mail(`lote.${index}`)}`),
+  ].join('\r\n')
+  const org = `organization_id = '${tenant.organizationId}'`
+  const lotEmails = `email like 'e2e.import.lote.%.${RUN}@example.com'`
+
+  await signIn(page, tenant.admin.email)
+  await openImport(page, tenant.organizationId)
+  await page.getByLabel('Archivo de Excel (.xlsx) o CSV').setInputFiles({
+    name: 'lotes.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv, 'utf8'),
+  })
+  await page.getByRole('button', { name: 'Revisar filas' }).click()
+  await expect(page.getByTestId('import-ready-value')).toHaveText('450')
+
+  // Desde aquí solo hay importaciones reales. La segunda parte (filas 202 a 401) se corta una vez, como si se
+  // fuera la conexión.
+  let realImports = 0
+  await page.route('**/rest/v1/rpc/import_contacts', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    realImports += 1
+    if (realImports === 2) return route.abort('internetdisconnected')
+    return route.fallback()
+  })
+  await page.getByRole('button', { name: 'Importar 450 contactos' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Resultado' })).toBeVisible({
+    timeout: 60_000,
+  })
+  const failed = page.getByTestId('import-failed')
+  await expect(failed).toContainText(
+    'No se importaron las filas 202 a 401: no pudimos conectar con el servidor.',
+  )
+  await expect(failed).toContainText('Las demás filas sí se procesaron.')
+  await expect(page.getByTestId('import-imported-value')).toHaveText('250')
+  expect(realImports).toBe(3)
+  expect(count(`select count(*) from public.contacts where ${org} and ${lotEmails};`)).toBe(250)
+  expect(count(`select count(*) from public.contact_imports where ${org};`)).toBe(2)
+
+  // Las filas que faltan también están en la tabla y en la descarga, con el motivo.
+  await expect(page.getByTestId('import-row').filter({ hasText: `Lote 200 ${RUN}` })).toContainText(
+    'No se importó: no pudimos conectar con el servidor.',
+  )
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Descargar filas con error' }).click(),
+  ])
+  const missing = readFileSync(await download.path(), 'utf8')
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .split('\r\n')
+  expect(missing).toHaveLength(201)
+  expect(missing[1]).toContain(`Lote 200 ${RUN},${mail('lote.200')},No se importó:`)
+  await scanBoth(page, 'Importar contactos: resultado con filas que faltan')
+
+  // Reintentar: solo se manda la parte que faltó, con el mismo identificador. Nada se duplica.
+  await page.getByRole('button', { name: 'Reintentar las filas que faltan' }).click()
+  await expect(page.getByText('Se importaron las filas que faltaban.')).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(failed).toHaveCount(0)
+  await expect(page.getByTestId('import-imported-value')).toHaveText('450')
+  await expect(page.getByRole('heading', { level: 2, name: 'Resultado' })).toBeFocused()
+  expect(realImports).toBe(4)
+  expect(count(`select count(*) from public.contacts where ${org} and ${lotEmails};`)).toBe(450)
+  expect(
+    count(`select count(distinct email) from public.contacts where ${org} and ${lotEmails};`),
+  ).toBe(450)
+  expect(count(`select count(*) from public.contact_imports where ${org};`)).toBe(3)
+})

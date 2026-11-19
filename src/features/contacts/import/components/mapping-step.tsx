@@ -20,6 +20,7 @@ import {
   type ColumnMapping,
   type ImportField,
 } from '@/features/contacts/import/columns'
+import { ProgressAnnouncer } from '@/features/contacts/import/components/import-parts'
 import type { LoadedFile } from '@/features/contacts/import/components/upload-step'
 import { cellText, type ImportTable } from '@/features/contacts/import/table'
 import { formatCountOf } from '@/lib/format'
@@ -99,6 +100,7 @@ export function MappingStep({
   onBack,
   onReview,
   isReviewing,
+  progressText,
   reviewError,
 }: {
   headingRef: Ref<HTMLHeadingElement>
@@ -108,6 +110,8 @@ export function MappingStep({
   onBack: () => void
   onReview: () => void
   isReviewing: boolean
+  /** "Revisando…" o "Revisando… lote 2 de 5" mientras se revisa. */
+  progressText: string | null
   reviewError: string | null
 }) {
   const [submitted, setSubmitted] = useState(false)
@@ -168,9 +172,10 @@ export function MappingStep({
             <Button type="button" variant="outline" onClick={onBack} disabled={isReviewing}>
               Elegir otro archivo
             </Button>
-            <SubmitButton isLoading={isReviewing} loadingText="Revisando…">
+            <SubmitButton isLoading={isReviewing} loadingText={progressText ?? 'Revisando…'}>
               Revisar filas
             </SubmitButton>
+            <ProgressAnnouncer text={isReviewing ? progressText : null} />
           </div>
         </form>
       </CardContent>
