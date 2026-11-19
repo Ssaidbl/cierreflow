@@ -72,212 +72,229 @@ export const router = createBrowserRouter([
                 .ResetPasswordPage,
             }),
           },
+          // Antes de entrar a la app hay que aceptar la versión vigente de los Términos y condiciones
+          // (no en /restablecer ni en /invitacion).
           {
-            path: '/app',
             lazy: async () => ({
-              Component: (await import('@/features/organizations/routes/app-index-page'))
-                .AppIndexPage,
-            }),
-          },
-          {
-            path: '/app/nuevo',
-            lazy: async () => ({
-              Component: (await import('@/features/organizations/routes/create-organization-page'))
-                .CreateOrganizationPage,
-            }),
-          },
-          {
-            path: '/app/:orgId',
-            lazy: async () => ({
-              Component: (await import('@/features/organizations/routes/organization-layout'))
-                .OrganizationLayout,
+              Component: (await import('@/features/legal/components/require-terms-accepted'))
+                .RequireTermsAccepted,
             }),
             children: [
               {
-                index: true,
+                path: '/app',
                 lazy: async () => ({
-                  Component: (await import('@/features/dashboard/routes/dashboard-page'))
-                    .DashboardPage,
+                  Component: (await import('@/features/organizations/routes/app-index-page'))
+                    .AppIndexPage,
                 }),
               },
               {
-                path: 'como-empezar',
+                path: '/app/nuevo',
                 lazy: async () => ({
-                  Component: (await import('@/features/onboarding/routes/getting-started-page'))
-                    .GettingStartedPage,
+                  Component: (
+                    await import('@/features/organizations/routes/create-organization-page')
+                  ).CreateOrganizationPage,
                 }),
               },
               {
-                path: 'contactos',
+                path: '/app/:orgId',
                 lazy: async () => ({
-                  Component: (await import('@/features/contacts/routes/contacts-page'))
-                    .ContactsPage,
-                }),
-              },
-              {
-                path: 'contactos/nuevo',
-                lazy: async () => ({
-                  Component: (await import('@/features/contacts/routes/contact-new-page'))
-                    .ContactNewPage,
-                }),
-              },
-              {
-                path: 'contactos/papelera',
-                lazy: async () => ({
-                  Component: (await import('@/features/contacts/routes/contacts-trash-page'))
-                    .ContactsTrashPage,
-                }),
-              },
-              {
-                path: 'contactos/importar',
-                lazy: async () => ({
-                  Component: (await import('@/features/contacts/routes/contact-import-page'))
-                    .ContactImportPage,
-                }),
-              },
-              {
-                path: 'contactos/:contactId',
-                lazy: async () => ({
-                  Component: (await import('@/features/contacts/routes/contact-detail-page'))
-                    .ContactDetailPage,
-                }),
-              },
-              {
-                path: 'contactos/:contactId/editar',
-                lazy: async () => ({
-                  Component: (await import('@/features/contacts/routes/contact-edit-page'))
-                    .ContactEditPage,
-                }),
-              },
-              {
-                path: 'oportunidades',
-                lazy: async () => ({
-                  Component: (await import('@/features/leads/routes/leads-board-page'))
-                    .LeadsBoardPage,
-                }),
-              },
-              {
-                path: 'oportunidades/lista',
-                lazy: async () => ({
-                  Component: (await import('@/features/leads/routes/leads-list-page'))
-                    .LeadsListPage,
-                }),
-              },
-              {
-                path: 'oportunidades/nueva',
-                lazy: async () => ({
-                  Component: (await import('@/features/leads/routes/lead-new-page')).LeadNewPage,
-                }),
-              },
-              {
-                path: 'oportunidades/papelera',
-                lazy: async () => ({
-                  Component: (await import('@/features/leads/routes/leads-trash-page'))
-                    .LeadsTrashPage,
-                }),
-              },
-              {
-                path: 'oportunidades/:leadId',
-                lazy: async () => ({
-                  Component: (await import('@/features/leads/routes/lead-detail-page'))
-                    .LeadDetailPage,
-                }),
-              },
-              {
-                path: 'oportunidades/:leadId/editar',
-                lazy: async () => ({
-                  Component: (await import('@/features/leads/routes/lead-edit-page')).LeadEditPage,
-                }),
-              },
-              {
-                path: 'tareas',
-                lazy: async () => ({
-                  Component: (await import('@/features/tasks/routes/tasks-page')).TasksPage,
-                }),
-              },
-              {
-                path: 'seguimientos',
-                lazy: async () => ({
-                  Component: (await import('@/features/follow-ups/routes/follow-ups-page'))
-                    .FollowUpsPage,
-                }),
-              },
-              {
-                path: 'equipo',
-                lazy: async () => ({
-                  Component: (await import('@/features/team/routes/team-page')).TeamPage,
-                }),
-              },
-              {
-                path: 'configuracion',
-                lazy: async () => ({
-                  Component: (await import('@/features/settings/routes/settings-layout'))
-                    .SettingsLayout,
+                  Component: (await import('@/features/organizations/routes/organization-layout'))
+                    .OrganizationLayout,
                 }),
                 children: [
                   {
                     index: true,
                     lazy: async () => ({
+                      Component: (await import('@/features/dashboard/routes/dashboard-page'))
+                        .DashboardPage,
+                    }),
+                  },
+                  {
+                    path: 'como-empezar',
+                    lazy: async () => ({
+                      Component: (await import('@/features/onboarding/routes/getting-started-page'))
+                        .GettingStartedPage,
+                    }),
+                  },
+                  {
+                    path: 'contactos',
+                    lazy: async () => ({
+                      Component: (await import('@/features/contacts/routes/contacts-page'))
+                        .ContactsPage,
+                    }),
+                  },
+                  {
+                    path: 'contactos/nuevo',
+                    lazy: async () => ({
+                      Component: (await import('@/features/contacts/routes/contact-new-page'))
+                        .ContactNewPage,
+                    }),
+                  },
+                  {
+                    path: 'contactos/papelera',
+                    lazy: async () => ({
+                      Component: (await import('@/features/contacts/routes/contacts-trash-page'))
+                        .ContactsTrashPage,
+                    }),
+                  },
+                  {
+                    path: 'contactos/importar',
+                    lazy: async () => ({
+                      Component: (await import('@/features/contacts/routes/contact-import-page'))
+                        .ContactImportPage,
+                    }),
+                  },
+                  {
+                    path: 'contactos/:contactId',
+                    lazy: async () => ({
+                      Component: (await import('@/features/contacts/routes/contact-detail-page'))
+                        .ContactDetailPage,
+                    }),
+                  },
+                  {
+                    path: 'contactos/:contactId/editar',
+                    lazy: async () => ({
+                      Component: (await import('@/features/contacts/routes/contact-edit-page'))
+                        .ContactEditPage,
+                    }),
+                  },
+                  {
+                    path: 'oportunidades',
+                    lazy: async () => ({
+                      Component: (await import('@/features/leads/routes/leads-board-page'))
+                        .LeadsBoardPage,
+                    }),
+                  },
+                  {
+                    path: 'oportunidades/lista',
+                    lazy: async () => ({
+                      Component: (await import('@/features/leads/routes/leads-list-page'))
+                        .LeadsListPage,
+                    }),
+                  },
+                  {
+                    path: 'oportunidades/nueva',
+                    lazy: async () => ({
+                      Component: (await import('@/features/leads/routes/lead-new-page'))
+                        .LeadNewPage,
+                    }),
+                  },
+                  {
+                    path: 'oportunidades/papelera',
+                    lazy: async () => ({
+                      Component: (await import('@/features/leads/routes/leads-trash-page'))
+                        .LeadsTrashPage,
+                    }),
+                  },
+                  {
+                    path: 'oportunidades/:leadId',
+                    lazy: async () => ({
+                      Component: (await import('@/features/leads/routes/lead-detail-page'))
+                        .LeadDetailPage,
+                    }),
+                  },
+                  {
+                    path: 'oportunidades/:leadId/editar',
+                    lazy: async () => ({
+                      Component: (await import('@/features/leads/routes/lead-edit-page'))
+                        .LeadEditPage,
+                    }),
+                  },
+                  {
+                    path: 'tareas',
+                    lazy: async () => ({
+                      Component: (await import('@/features/tasks/routes/tasks-page')).TasksPage,
+                    }),
+                  },
+                  {
+                    path: 'seguimientos',
+                    lazy: async () => ({
+                      Component: (await import('@/features/follow-ups/routes/follow-ups-page'))
+                        .FollowUpsPage,
+                    }),
+                  },
+                  {
+                    path: 'equipo',
+                    lazy: async () => ({
+                      Component: (await import('@/features/team/routes/team-page')).TeamPage,
+                    }),
+                  },
+                  {
+                    path: 'configuracion',
+                    lazy: async () => ({
                       Component: (await import('@/features/settings/routes/settings-layout'))
-                        .SettingsIndexRedirect,
+                        .SettingsLayout,
                     }),
+                    children: [
+                      {
+                        index: true,
+                        lazy: async () => ({
+                          Component: (await import('@/features/settings/routes/settings-layout'))
+                            .SettingsIndexRedirect,
+                        }),
+                      },
+                      {
+                        path: 'negocio',
+                        lazy: async () => ({
+                          Component: (
+                            await import('@/features/settings/routes/business-settings-page')
+                          ).BusinessSettingsPage,
+                        }),
+                      },
+                      {
+                        path: 'embudo',
+                        lazy: async () => ({
+                          Component: (
+                            await import('@/features/settings/routes/pipeline-settings-page')
+                          ).PipelineSettingsPage,
+                        }),
+                      },
+                      {
+                        path: 'mensajes',
+                        lazy: async () => ({
+                          Component: (
+                            await import('@/features/message-templates/routes/message-templates-page')
+                          ).MessageTemplatesPage,
+                        }),
+                      },
+                      {
+                        path: 'preferencias',
+                        lazy: async () => ({
+                          Component: (await import('@/features/settings/routes/preferences-page'))
+                            .PreferencesPage,
+                        }),
+                      },
+                      {
+                        path: 'plan',
+                        lazy: async () => ({
+                          Component: (await import('@/features/settings/routes/plan-page'))
+                            .PlanPage,
+                        }),
+                      },
+                      {
+                        path: 'bitacora',
+                        lazy: async () => ({
+                          Component: (await import('@/features/settings/routes/audit-log-page'))
+                            .AuditLogPage,
+                        }),
+                      },
+                      {
+                        path: 'integraciones',
+                        lazy: async () => ({
+                          Component: (await import('@/features/settings/routes/integrations-page'))
+                            .IntegrationsPage,
+                        }),
+                      },
+                    ],
                   },
                   {
-                    path: 'negocio',
+                    path: 'perfil',
                     lazy: async () => ({
-                      Component: (await import('@/features/settings/routes/business-settings-page'))
-                        .BusinessSettingsPage,
-                    }),
-                  },
-                  {
-                    path: 'embudo',
-                    lazy: async () => ({
-                      Component: (await import('@/features/settings/routes/pipeline-settings-page'))
-                        .PipelineSettingsPage,
-                    }),
-                  },
-                  {
-                    path: 'mensajes',
-                    lazy: async () => ({
-                      Component: (
-                        await import('@/features/message-templates/routes/message-templates-page')
-                      ).MessageTemplatesPage,
-                    }),
-                  },
-                  {
-                    path: 'preferencias',
-                    lazy: async () => ({
-                      Component: (await import('@/features/settings/routes/preferences-page'))
-                        .PreferencesPage,
-                    }),
-                  },
-                  {
-                    path: 'plan',
-                    lazy: async () => ({
-                      Component: (await import('@/features/settings/routes/plan-page')).PlanPage,
-                    }),
-                  },
-                  {
-                    path: 'bitacora',
-                    lazy: async () => ({
-                      Component: (await import('@/features/settings/routes/audit-log-page'))
-                        .AuditLogPage,
-                    }),
-                  },
-                  {
-                    path: 'integraciones',
-                    lazy: async () => ({
-                      Component: (await import('@/features/settings/routes/integrations-page'))
-                        .IntegrationsPage,
+                      Component: (await import('@/features/profile/routes/profile-page'))
+                        .ProfilePage,
                     }),
                   },
                 ],
-              },
-              {
-                path: 'perfil',
-                lazy: async () => ({
-                  Component: (await import('@/features/profile/routes/profile-page')).ProfilePage,
-                }),
               },
             ],
           },

@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 const MAILPIT_URL = 'http://127.0.0.1:54324'
 
@@ -51,6 +51,34 @@ export async function signUp(
   await page.getByLabel('Confirma tu contraseña').fill(password)
   await page.getByRole('button', { name: 'Crear cuenta' }).click()
   await expect(page.getByRole('heading', { name: 'Revisa tu correo' })).toBeVisible()
+}
+
+/**
+ * Pantalla de aceptación de los Términos y condiciones (cuentas nuevas creadas por la interfaz): marca la casilla,
+ * acepta y espera a que se muestre la app.
+ */
+export async function acceptTerms(page: Page) {
+  const gate = page.getByRole('button', { name: 'Aceptar y continuar' })
+  await expect(gate).toBeVisible()
+  await page.getByRole('checkbox', { name: /Leí y acepto los Términos y condiciones/ }).check()
+  await gate.click()
+  await expect(gate).toHaveCount(0)
+}
+
+/** Presiona Tab (solo el teclado) hasta que `target` tenga el foco; falla si no llega en `max` pulsaciones. */
+export async function tabUntilFocused(page: Page, target: Locator, max = 40) {
+  const isFocused = () =>
+    expect(target)
+      .toBeFocused({ timeout: 100 })
+      .then(
+        () => true,
+        () => false,
+      )
+  for (let presses = 0; presses < max; presses += 1) {
+    if (await isFocused()) return
+    await page.keyboard.press('Tab')
+  }
+  await expect(target).toBeFocused({ timeout: 100 })
 }
 
 /** Inicio de sesión por la interfaz; espera a llegar a un negocio o a "Crear tu negocio". */

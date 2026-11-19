@@ -1,6 +1,5 @@
 import { ChevronsUpDownIcon, LogOutIcon, UserIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
-import { toast } from 'sonner'
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
@@ -18,29 +17,18 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { useAuth } from '@/features/auth/use-auth'
+import { useSignOut } from '@/features/auth/use-sign-out'
 import { initialsOf, useProfile } from '@/features/profile/hooks'
-import { toUserMessage } from '@/lib/errors'
-import { supabase } from '@/lib/supabase'
 
 export function UserMenu({ organizationId }: { organizationId: string }) {
   const navigate = useNavigate()
   const { user } = useAuth()
   const profile = useProfile()
   const { isMobile, setOpenMobile } = useSidebar()
+  const signOut = useSignOut()
 
   const email = profile.data?.email ?? user?.email ?? ''
   const name = profile.data?.fullName ?? email
-
-  async function signOut() {
-    // scope "local": cierra la sesión de este navegador, no la de los demás dispositivos.
-    const { error } = await supabase.auth.signOut({ scope: 'local' })
-    if (error) {
-      toast.error(toUserMessage(error))
-      return
-    }
-    // Sin `replace`: si después presiona "atrás", la ruta protegida lo regresa a /login.
-    void navigate('/login')
-  }
 
   return (
     <SidebarMenu>

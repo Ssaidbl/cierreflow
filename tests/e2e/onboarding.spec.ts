@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-import { organizationIdFrom, uniqueEmail, waitForEmailLink } from './support/helpers'
+import {
+  organizationIdFrom,
+  tabUntilFocused,
+  uniqueEmail,
+  waitForEmailLink,
+} from './support/helpers'
 import { deleteUserByEmail, localSql } from './support/local-db'
 
 // Las cuentas que se registran por la interfaz se borran al terminar cada prueba (con su negocio).
@@ -9,8 +14,9 @@ test.afterEach(() => {
   for (const email of signedUp.splice(0)) deleteUserByEmail(email)
 })
 
-// ROADMAP sesión 3, criterios 1, 3 y 6: registro → confirmación (Mailpit) → crear negocio → panel →
-// cerrar sesión → volver atrás → volver a entrar y ver el mismo negocio. Todo con el teclado.
+// ROADMAP sesión 3, criterios 1, 3 y 6: registro → confirmación (Mailpit) → aceptar los Términos y condiciones →
+// crear negocio → panel → cerrar sesión → volver atrás → volver a entrar y ver el mismo negocio. Todo con el
+// teclado.
 test('flujo completo de alta, solo con el teclado', async ({ page, request }) => {
   const email = uniqueEmail('alta')
   signedUp.push(email)
@@ -37,6 +43,19 @@ test('flujo completo de alta, solo con el teclado', async ({ page, request }) =>
   // Paso 2: confirmar desde el correo (leído en Mailpit).
   const link = await waitForEmailLink(request, email, 'Confirma tu correo')
   await page.goto(link)
+
+  // Cuenta nueva: antes de entrar acepta los Términos y condiciones (casilla con Espacio, botón con Enter).
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Términos y condiciones' }),
+  ).toBeVisible()
+  const acceptBox = page.getByRole('checkbox', { name: /Leí y acepto los Términos/ })
+  await tabUntilFocused(page, acceptBox)
+  await page.keyboard.press('Space')
+  await expect(acceptBox).toBeChecked()
+  await page.keyboard.press('Tab') // enlace al aviso de privacidad, dentro de la etiqueta
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Aceptar y continuar' })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/app\/nuevo$/)
   await expect(page.getByRole('heading', { name: 'Crea tu negocio' })).toBeVisible()
 
