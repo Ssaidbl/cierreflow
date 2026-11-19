@@ -169,15 +169,16 @@ Está en **Configuración → Embudo**, en la tarjeta **Plantilla de tu giro**. 
 - **Quita** las demás etapas abiertas, solo si no tienen oportunidades.
 - **Agrega** las etapas del giro que falten.
 - **Ordena** las etapas como las del giro; Ganado y Perdido quedan al final.
-- **Agrega los mensajes del giro que te falten**: los de un tipo que todavía no tienes y con un nombre que no usas.
+- **Agrega los mensajes del giro que te falten**, junto a los que ya tienes: cada mensaje recuerda de qué giro vino, así que un negocio que nació como "Servicios en general" y cambia a barbería recibe también los 5 de barbería. Si ya tienes un mensaje con el mismo nombre (sin importar mayúsculas), el nuevo lleva el giro entre paréntesis, por ejemplo "Primer contacto (Barbería)".
+- **Respeta el máximo de 50 mensajes por negocio**: agrega solo los que caben y avisa cuántos no cupieron; las etapas se aplican igual.
 - Al terminar dice qué hizo, por ejemplo: "Aplicamos la plantilla de Barbería: 2 etapas nuevas, 4 quitadas." Los cambios de etapas quedan en la bitácora (Configuración → Bitácora → Embudo).
 
 **Lo que no hace:**
 
 - **No quita una etapa con oportunidades**, aunque estén en la papelera. Si alguna etapa que se quitaría tiene oportunidades, no cambia nada: el diálogo dice cuáles y cuántas, con un enlace a la lista de oportunidades de esa etapa, y el botón "Aplicar plantilla" queda desactivado. Hay que mover esas oportunidades a otra etapa y volver a intentarlo; las de la papelera hay que restaurarlas y moverlas, o esperar a que se borren solas a los 30 días.
 - **No mueve ni borra oportunidades.**
-- **No toca Ganado ni Perdido** (ni su nombre ni su tipo).
-- **No borra ni cambia tus mensajes.** Si ya tienes un mensaje de un tipo, aunque sea el de otro giro, no se agrega el del giro nuevo. Por ejemplo, un negocio que nació como taller y cambia a barbería conserva sus cinco mensajes del taller; para usar los de barbería hay que editarlos en Configuración → Mensajes (este documento tiene los textos).
+- **No toca Ganado ni Perdido** (ni su nombre ni su tipo). Si una de las dos se llama igual que una etapa del giro (por ejemplo, Ganado renombrada como "Autorizado" en un taller), no cambia nada y pide cambiarle el nombre primero: dos etapas del mismo embudo no pueden llamarse igual.
+- **No borra ni cambia tus mensajes**, aunque sean de otro giro. Puedes borrar los que ya no uses en Configuración → Mensajes.
 - **No cambia el giro.** Eso se hace en Configuración → Negocio, y cambiar el giro no cambia el embudo hasta aplicar la plantilla.
 - **No hace nada la segunda vez.** Si el embudo ya tiene las etapas del giro y no falta ningún mensaje, el diálogo dice "Tu embudo ya tiene las etapas de tu giro." y no ofrece aplicar.
 - Solo la ven el propietario y los administradores (la base también lo exige).

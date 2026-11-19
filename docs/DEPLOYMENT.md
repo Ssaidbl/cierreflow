@@ -107,6 +107,7 @@ Las cuentas se crean en el panel con "Auto Confirm User" (`OPERACION-PILOTO.md` 
 
 Comprobado con `curl -sI https://cierreflow.cierreflow.workers.dev/` (sesión 9A):
 - `content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dpqcnkhzsamtifyxiaux.supabase.co wss://dpqcnkhzsamtifyxiaux.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`
+- Desde la preparación del piloto (2026-11-18, todavía sin desplegar) la CSP agrega `worker-src 'self' blob:`: la lectura de archivos de Excel grandes en la importación de contactos usa Web Workers `blob:` (`SECURITY.md` §7).
 - `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`, `cross-origin-opener-policy: same-origin`.
 - `/app/<id>` devuelve `index.html` (200). `/api/v1/health` → `{"status":"ok"}` con `nosniff`. `/api/x` → 404 con `nosniff`.
 

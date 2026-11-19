@@ -149,7 +149,7 @@ Comportamientos que hay que conocer:
 | --- | --- | --- | --- |
 | select | Todas | Todos | |
 | insert | — | — | RPC `create_organization`. |
-| update | `name`, `legal_name`, `tax_id`, `business_email`, `business_phone`, `address_line`, `city`, `state`, `postal_code`, `industry` | O, A | Checks: nombre de 2 a 120 sin espacios sobrantes, RFC, CP de 5 dígitos, teléfono E.164, correo. |
+| update | `name`, `legal_name`, `tax_id`, `business_email`, `business_phone`, `address_line`, `city`, `state`, `postal_code`, `industry`, `sector` | O, A | Checks: nombre de 2 a 120 sin espacios sobrantes, RFC, CP de 5 dígitos, teléfono E.164, correo. |
 | delete | — | — | No existe en el MVP. |
 
 #### `organization_members`
@@ -268,7 +268,7 @@ Calculadas (solo lectura): `display_name`, `email_normalized`, `search_text`. Du
 | Op. | Columnas | Quién | Notas |
 | --- | --- | --- | --- |
 | select | Todas | Todos | |
-| insert | `organization_id`, `name`, `body`, `sort_order`, `template_key` | O, A | `23505` en `message_templates_org_name_key` si el nombre ya existe (sin importar mayúsculas). `P0001` `Puedes tener hasta 50 plantillas de mensaje.` `23514` con nombre o texto vacíos o largos. |
+| insert | `organization_id`, `name`, `body`, `sort_order`, `template_key`, `source_sector` | O, A | `23505` en `message_templates_org_name_key` si el nombre ya existe (sin importar mayúsculas). `P0001` `Puedes tener hasta 50 plantillas de mensaje.` `23514` con nombre o texto vacíos o largos. |
 | update | `name`, `body`, `sort_order` | O, A | |
 | delete | Fila completa | O, A | |
 
@@ -483,10 +483,10 @@ Funciones en `private`, `security invoker`, sin `EXECUTE` para `anon` ni `authen
 - Los de los triggers (`P0001` del límite de contactos u oportunidades activas): no queda nada creado.
 
 **`apply_sector_template(p_organization_id uuid) → jsonb`**
-Responde `{sector, added: [nombres], removed: [nombres], kept: [nombres], templates_added: n}`.
+Responde `{sector, added: [nombres], removed: [nombres], kept: [nombres], templates_added: n, templates_skipped: n}` (`templates_skipped`: mensajes del giro que no cupieron en el máximo de 50).
 - `42501` `No tienes permiso para editar este embudo.` (también negocio ajeno o inexistente)
 - `P0001` `No se puede aplicar la plantilla: estas etapas tienen oportunidades: Etapa (n), …. Muévelas a otra etapa primero.` (no cambia nada)
-- `P0001` `Puedes tener hasta 50 plantillas de mensaje.`
+- `P0001` `No se puede aplicar la plantilla: tu etapa de ventas ganadas se llama "X", igual que una etapa de tu giro. Cámbiale el nombre y vuelve a intentarlo.` (o perdidas; no cambia nada)
 
 ## 5. Errores y cómo los muestra la SPA
 
