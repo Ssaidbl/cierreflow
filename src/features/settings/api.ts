@@ -1,5 +1,6 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 
+import type { ApplySectorTemplateResult } from '@/features/sectors/template-preview'
 import type { AuditCategory } from '@/features/settings/audit'
 import { AUDIT_CATEGORY_TABLES, AUDIT_PAGE_SIZE, type AuditEntry } from '@/features/settings/audit'
 import type { BusinessUpdate } from '@/features/settings/schemas'
@@ -15,7 +16,8 @@ import { supabase } from '@/lib/supabase'
 
 export type BusinessDetails = {
   name: string
-  industry: string | null
+  /** Giro (business_sectors.code). Cambiarlo no cambia el embudo: eso lo hace applySectorTemplate. */
+  sector: string
   city: string | null
   state: string | null
   business_phone: string | null
@@ -27,7 +29,7 @@ export type BusinessDetails = {
 export async function getBusinessDetails(organizationId: string): Promise<BusinessDetails> {
   const { data, error } = await supabase
     .from('organizations')
-    .select('name, industry, city, state, business_phone, tax_id, address_line, postal_code')
+    .select('name, sector, city, state, business_phone, tax_id, address_line, postal_code')
     .eq('id', organizationId)
     .single()
   if (error) throw error
@@ -96,6 +98,27 @@ export async function deleteStage(organizationId: string, stageId: string) {
     .eq('id', stageId)
   if (error) throw error
   if (!count) throw new NotAvailableError('Esta etapa ya no existe. Recarga la página.')
+}
+
+/**
+ * "Aplicar plantilla de mi giro": RPC apply_sector_template (invoker, Owner/Admin). Usa el giro guardado en el
+ * negocio; no quita etapas con oportunidades (P0001 con la lista) ni borra o cambia mensajes.
+ */
+export async function applySectorTemplate(
+  organizationId: string,
+): Promise<ApplySectorTemplateResult> {
+  const { data, error } = await supabase.rpc('apply_sector_template', {
+    p_organization_id: organizationId,
+  })
+  if (error) throw error
+  const result = data as Partial<ApplySectorTemplateResult> | null
+  return {
+    sector: typeof result?.sector === 'string' ? result.sector : '',
+    added: Array.isArray(result?.added) ? result.added : [],
+    removed: Array.isArray(result?.removed) ? result.removed : [],
+    kept: Array.isArray(result?.kept) ? result.kept : [],
+    templates_added: typeof result?.templates_added === 'number' ? result.templates_added : 0,
+  }
 }
 
 /** Oportunidades por etapa, incluidas las de la papelera (también impiden borrar la etapa). */

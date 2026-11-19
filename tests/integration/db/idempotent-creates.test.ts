@@ -161,7 +161,7 @@ describe('el mismo envío dos veces crea un solo registro', () => {
     const requestId = randomUUID()
     const values = {
       name: `${PREFIX} Negocio`,
-      industry: '' as const,
+      sector: 'general',
       city: '',
       state: '' as const,
       phone: '',
@@ -179,6 +179,12 @@ describe('el mismo envío dos veces crea un solo registro', () => {
         `select count(*) from public.pipelines where organization_id = '${first.organizationId}';`,
       ),
     ).toBe(1)
+    // Los mensajes del giro se precargan una sola vez.
+    expect(
+      count(
+        `select count(*) from public.message_templates where organization_id = '${first.organizationId}';`,
+      ),
+    ).toBe(5)
   })
 
   it('invitación: dos envíos al mismo correo dejan una sola, con un mensaje claro al repetir', async () => {

@@ -7,7 +7,7 @@
 | Sección del prompt | Requisito | Estado | Evidencia |
 | --- | --- | --- | --- |
 | §1 Rol | Subagentes cuando aporten, sin tocar los mismos archivos; integrar y verificar | Cumplido | Esta sesión: dos subagentes escribieron `API.md` e `INTEGRATIONS.md`/`MONITORING.md` (solo `docs/`); revisados y corregidos antes del commit |
-| §2 Visión | Varios sectores sin código distinto | Cumplido | Catálogo `INDUSTRIES` (`src/features/organizations/catalogs.ts`); el mismo código para todos |
+| §2 Visión | Varios sectores sin código distinto | Cumplido | Catálogo de giros en la base (`business_sectors` y `sector_message_templates`, docs/PLANTILLAS-GIRO.md): cada giro trae sus etapas y mensajes como datos; el mismo código para todos |
 | §3.1–3 | $0 fijo, sin suscripciones de pago, sin cargos | Cumplido | Supabase Free, Workers Free, GitHub Free (`DEPLOYMENT.md` §5); ningún recurso de pago creado |
 | §3.4 | Sin WhatsApp no oficial | Cumplido | No hay integración; diseño solo con Cloud API oficial (`INTEGRATIONS.md` §3) |
 | §3.5 | Sin llaves privadas en frontend ni Git | Cumplido | `pnpm check:secrets` "Sin secretos en dist/client (137 archivos)"; `git diff origin/main..main` sin `sb_secret_`/JWT antes del push |

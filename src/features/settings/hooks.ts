@@ -1,6 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { getOrganizationPreferences } from '@/features/settings/api'
+import { getBusinessDetails, getOrganizationPreferences } from '@/features/settings/api'
+
+/** Datos del negocio (Configuración → Negocio); el giro también lo usa Configuración → Embudo. */
+export const businessKey = (organizationId: string) => ['business', organizationId] as const
+
+/** "Aplicar plantilla de mi giro": el editor del embudo desactiva sus botones mientras está en curso. */
+export const applySectorTemplateKey = (organizationId: string) =>
+  ['apply-sector-template', organizationId] as const
+
+export function useBusinessDetails(organizationId: string) {
+  return useQuery({
+    queryKey: businessKey(organizationId),
+    queryFn: () => getBusinessDetails(organizationId),
+  })
+}
 
 /** Raíz de las consultas de organization_settings (también la usan los días de seguimiento de leads). */
 export const organizationSettingsKey = (organizationId: string) =>

@@ -109,6 +109,12 @@ describe('bitácora en palabras', () => {
     ).toBe('Actualizó los datos del negocio: nombre, ciudad y teléfono')
   })
 
+  it('el giro se llama "giro" en la bitácora', () => {
+    expect(describeAuditEntry(entry({ changes: { sector: true } }))).toBe(
+      'Actualizó los datos del negocio: giro',
+    )
+  })
+
   it('sin valores personales (S9-3): la bitácora sigue diciendo qué cambió', () => {
     // Datos del negocio: la base guarda solo los nombres de los campos.
     expect(
@@ -170,7 +176,7 @@ describe('datos del negocio', () => {
   it('normaliza el teléfono a E.164 y guarda null en lo vacío', () => {
     const values = businessSchema.parse({
       name: '  Taller Demo ',
-      industry: '',
+      sector: 'auto_repair',
       city: ' Puebla ',
       state: 'Puebla',
       phone: '222 123 4567',
@@ -180,7 +186,7 @@ describe('datos del negocio', () => {
     })
     expect(toBusinessUpdate(values)).toEqual({
       name: 'Taller Demo',
-      industry: null,
+      sector: 'auto_repair',
       city: 'Puebla',
       state: 'Puebla',
       business_phone: '+522221234567',
@@ -193,7 +199,7 @@ describe('datos del negocio', () => {
   it('rechaza un nombre corto y un teléfono inválido', () => {
     const result = businessSchema.safeParse({
       name: 'A',
-      industry: '',
+      sector: 'general',
       city: '',
       state: '',
       phone: '123',
@@ -205,11 +211,11 @@ describe('datos del negocio', () => {
     expect(result.error?.issues.map((issue) => issue.path[0]).sort()).toEqual(['name', 'phone'])
   })
 
-  it('acepta un sector anterior que no está en la lista', () => {
+  it('acepta un estado anterior que no está en la lista', () => {
     expect(
       businessSchema.safeParse({
         name: 'Taller',
-        industry: 'Taller mecánico (demo)',
+        sector: 'general',
         city: '',
         state: 'CDMX',
         phone: '',
@@ -218,6 +224,23 @@ describe('datos del negocio', () => {
         postalCode: '',
       }).success,
     ).toBe(true)
+  })
+
+  it('el giro es obligatorio y es una clave del catálogo (no el sector de texto libre de antes)', () => {
+    const values = {
+      name: 'Taller',
+      city: '',
+      state: '',
+      phone: '',
+      taxId: '',
+      addressLine: '',
+      postalCode: '',
+    }
+    expect(businessSchema.safeParse({ ...values, sector: 'barbershop' }).success).toBe(true)
+    for (const sector of ['', 'Taller mecánico (demo)']) {
+      const result = businessSchema.safeParse({ ...values, sector })
+      expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(['sector'])
+    }
   })
 })
 
@@ -242,7 +265,7 @@ describe('nombres de etapas', () => {
 })
 
 describe('RFC y dirección (mismas reglas que los checks de la base)', () => {
-  const base = { name: 'Taller', industry: '', city: '', state: '', phone: '' }
+  const base = { name: 'Taller', sector: 'general', city: '', state: '', phone: '' }
 
   it('normaliza el RFC: sin espacios ni guiones y en mayúsculas', () => {
     expect(normalizeTaxId(' abc-010203 xy9 ')).toBe('ABC010203XY9')

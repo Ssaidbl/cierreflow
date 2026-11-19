@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { MailIcon } from 'lucide-react'
+import { CircleAlertIcon, MailIcon } from 'lucide-react'
 import { useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 
@@ -13,7 +13,7 @@ import { TextField } from '@/components/shared/text-field'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import {
   Select,
   SelectContent,
@@ -21,14 +21,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/features/auth/use-auth'
 import { createOrganization } from '@/features/organizations/api'
-import { INDUSTRIES, MEXICAN_STATES } from '@/features/organizations/catalogs'
+import { MEXICAN_STATES } from '@/features/organizations/catalogs'
 import { myOrganizationsQueryKey, useMyOrganizations } from '@/features/organizations/hooks'
 import {
   createOrganizationSchema,
   type CreateOrganizationValues,
 } from '@/features/organizations/schemas'
+import { DEFAULT_SECTOR } from '@/features/sectors/api'
+import { useBusinessSectors } from '@/features/sectors/hooks'
+import { stagesSummary } from '@/features/sectors/template-preview'
 import { INVITATION_PATH, readPendingInvitation } from '@/features/team/invitation-link'
 import { toUserMessage } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
@@ -45,9 +49,12 @@ export function CreateOrganizationPage() {
 
   const form = useForm<CreateOrganizationValues>({
     resolver: zodResolver(createOrganizationSchema),
-    defaultValues: { name: '', industry: '', city: '', state: '', phone: '' },
+    defaultValues: { name: '', sector: DEFAULT_SECTOR, city: '', state: '', phone: '' },
     mode: 'onTouched',
   })
+  const sectors = useBusinessSectors()
+  const selectedSector = useWatch({ control: form.control, name: 'sector' })
+  const sector = sectors.data?.find((item) => item.code === selectedSector)
 
   const once = useSubmitOnce()
   const mutation = useMutation({
@@ -57,7 +64,7 @@ export function CreateOrganizationPage() {
       if (detailsSaved) toast.success('¡Listo! Tu negocio está creado.')
       else
         toast.warning(
-          'Tu negocio está creado, pero no pudimos guardar el sector o la ubicación. Podrás editarlos más adelante.',
+          'Tu negocio está creado, pero no pudimos guardar la ubicación o el teléfono. Podrás editarlos más adelante.',
         )
       void navigate(`/app/${organizationId}`, { replace: true })
     },
@@ -95,8 +102,8 @@ export function CreateOrganizationPage() {
             <h1 className="text-2xl font-semibold tracking-tight">Crea tu negocio</h1>
           </CardTitle>
           <CardDescription>
-            Con esto preparamos tu espacio: un embudo de ventas listo para usar y tu equipo. Solo el
-            nombre es obligatorio.
+            Con esto preparamos tu espacio: un embudo de ventas y mensajes de WhatsApp listos para
+            usar según tu giro. Solo el nombre y el giro son obligatorios.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -125,26 +132,71 @@ export function CreateOrganizationPage() {
               />
               <Controller
                 control={form.control}
-                name="industry"
+                name="sector"
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="organization-industry">Sector (opcional)</FieldLabel>
-                    <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger
-                        id="organization-industry"
-                        aria-invalid={fieldState.invalid}
-                        onBlur={field.onBlur}
+                    <FieldLabel htmlFor="organization-sector">Giro del negocio</FieldLabel>
+                    {sectors.isPending ? (
+                      <Skeleton
+                        className="h-9"
+                        aria-busy="true"
+                        aria-label="Cargando la lista de giros"
+                      />
+                    ) : sectors.isError ? (
+                      // Sin la lista no se puede elegir, pero el negocio se puede crear con el giro por defecto.
+                      <Alert variant="destructive">
+                        <CircleAlertIcon aria-hidden="true" />
+                        <AlertDescription className="space-y-3">
+                          <p>
+                            No pudimos cargar la lista de giros. Si continúas, tu negocio queda como
+                            «Servicios en general» y podrás cambiar el giro después en
+                            Configuración.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void sectors.refetch()}
+                          >
+                            Intentar de nuevo
+                          </Button>
+                        </AlertDescription>
+                      </Alert>
+                    ) : (
+                      <Select name={field.name} value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger
+                          id="organization-sector"
+                          aria-invalid={fieldState.invalid}
+                          aria-describedby={
+                            sector
+                              ? 'organization-sector-description organization-sector-stages'
+                              : 'organization-sector-description'
+                          }
+                          onBlur={field.onBlur}
+                        >
+                          <SelectValue placeholder="Elige a qué se dedica" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {sectors.data.map((item) => (
+                            <SelectItem key={item.code} value={item.code}>
+                              {item.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                    <FieldDescription id="organization-sector-description">
+                      Preparamos tu embudo y tus mensajes de WhatsApp según tu giro. Podrás
+                      cambiarlos después.
+                    </FieldDescription>
+                    {sector && (
+                      <FieldDescription
+                        id="organization-sector-stages"
+                        data-testid="sector-stages-preview"
                       >
-                        <SelectValue placeholder="Elige a qué se dedica" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {INDUSTRIES.map((industry) => (
-                          <SelectItem key={industry} value={industry}>
-                            {industry}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                        Etapas: {stagesSummary(sector.stages)}
+                      </FieldDescription>
+                    )}
                     {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                   </Field>
                 )}
