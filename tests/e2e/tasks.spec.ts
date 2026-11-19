@@ -276,6 +276,9 @@ test('un member solo puede eliminar las tareas que creó; desde el contacto tamb
   await page.keyboard.type(ofMember)
   await page.keyboard.press('Enter')
   await expect(page.getByText(`Creamos la tarea "${ofMember}".`)).toBeVisible()
+  // Al cerrarse el panel, el foco vuelve al botón que lo abrió.
+  await expect(sheet).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Nueva tarea' })).toBeFocused()
 
   const adminRow = taskRow(page, 'Tareas', ofAdmin)
   const memberRow = taskRow(page, 'Tareas', ofMember)
@@ -288,6 +291,83 @@ test('un member solo puede eliminar las tareas que creó; desde el contacto tamb
   await expect(page.getByText(`Eliminamos la tarea "${ofMember}".`)).toBeVisible()
   await expect(memberRow).toHaveCount(0)
   expect(localSql(`select count(*) from public.tasks where title = ${sqlText(ofAdmin)};`)).toBe('1')
+})
+
+test('al cerrar el panel de tareas, el foco vuelve al botón que lo abrió (crear, editar y desde Seguimientos)', async ({
+  page,
+  tenant,
+}) => {
+  const taskTitle = unique('Confirmar refacciones')
+  const edited = `${taskTitle} (editada)`
+  const leadTitle = unique('Sin seguimiento al día')
+  const fromFollowUps = unique('Llamar para dar seguimiento')
+  createLead(tenant, leadTitle, `now() - interval '2 days'`)
+  await signIn(page, tenant.member.email)
+  const organizationId = organizationIdFrom(page)
+
+  // Tareas → "Nueva tarea": al cerrar con Escape, el foco vuelve al botón (no al inicio de la página).
+  await page.goto(`/app/${organizationId}/tareas`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Tareas' })).toBeVisible()
+  const newTask = page.getByRole('button', { name: 'Nueva tarea' })
+  await newTask.click()
+  const sheet = page.getByRole('dialog', { name: 'Nueva tarea' })
+  await expect(sheet.getByLabel('¿Qué hay que hacer?')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(newTask).toBeFocused()
+
+  // Solo con el teclado: abrirlo (Enter), crear la tarea (Enter) y el foco sigue en "Nueva tarea".
+  await page.keyboard.press('Enter')
+  await expect(sheet.getByLabel('¿Qué hay que hacer?')).toBeFocused()
+  await page.keyboard.type(taskTitle)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(`Creamos la tarea "${taskTitle}".`)).toBeVisible()
+  await expect(sheet).toBeHidden()
+  await expect(newTask).toBeFocused()
+
+  // Editar y guardar: el foco vuelve al botón Editar de esa tarea.
+  await taskRow(page, 'Mis tareas', taskTitle)
+    .getByRole('button', { name: `Editar "${taskTitle}"` })
+    .click()
+  const editSheet = page.getByRole('dialog', { name: 'Editar tarea' })
+  await editSheet.getByLabel('¿Qué hay que hacer?').fill(edited)
+  await editSheet.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(page.getByText(`Guardamos los cambios de "${edited}".`)).toBeVisible()
+  await expect(editSheet).toBeHidden()
+  await expect(
+    taskRow(page, 'Mis tareas', edited).getByRole('button', { name: `Editar "${edited}"` }),
+  ).toBeFocused()
+
+  // Seguimientos pendientes → "Crear tarea" de una oportunidad: con Escape y después de crearla, el foco vuelve a
+  // ese botón.
+  await page.getByRole('link', { name: /^Seguimientos/ }).click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Seguimientos pendientes' }),
+  ).toBeVisible()
+  const createFromLead = page
+    .getByRole('list', { name: 'Oportunidades pendientes' })
+    .getByRole('listitem')
+    .filter({ hasText: leadTitle })
+    .getByRole('button', { name: 'Crear tarea' })
+  await createFromLead.click()
+  const leadSheet = page.getByRole('dialog', { name: 'Nueva tarea' })
+  await expect(leadSheet.getByText(`Para: Oportunidad: ${leadTitle}`)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(leadSheet).toBeHidden()
+  await expect(createFromLead).toBeFocused()
+
+  await createFromLead.click()
+  await leadSheet.getByLabel('¿Qué hay que hacer?').fill(fromFollowUps)
+  await leadSheet.getByRole('button', { name: 'Crear tarea' }).click()
+  await expect(page.getByText(`Creamos la tarea "${fromFollowUps}".`)).toBeVisible()
+  await expect(leadSheet).toBeHidden()
+  await expect(createFromLead).toBeFocused()
+  expect(
+    localSql(
+      `select count(*) from public.tasks t join public.leads l on l.id = t.lead_id
+       where t.title = ${sqlText(fromFollowUps)} and l.title = ${sqlText(leadTitle)};`,
+    ),
+  ).toBe('1')
 })
 
 test('en el celular las tareas y los seguimientos no se desbordan', async ({ page }) => {

@@ -8,7 +8,7 @@ import {
   XIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { formatCountOf } from '@/lib/format'
@@ -118,7 +118,9 @@ export function TasksPage() {
   const { user } = useAuth()
   const userId = user?.id ?? ''
   const team = useTeamMembers(organization.id)
-  const sheet = useTaskSheet(organization.id)
+  const listRef = useRef<HTMLUListElement>(null)
+  // Si el botón que abrió el panel ya no está (p. ej. "Crear una tarea" del estado vacío), el foco va a la lista.
+  const sheet = useTaskSheet(organization.id, () => listRef.current)
   const [params, setParams] = useSearchParams()
   // "Ahora" fijo mientras se ve la página: vencidas y próximas no cambian la consulta en cada render.
   const [now] = useState(() => new Date())
@@ -191,7 +193,7 @@ export function TasksPage() {
           </PageTitle>
           <p className="text-muted-foreground">{VIEW_HINTS[view]}</p>
         </div>
-        <Button onClick={() => sheet.openCreate(null)}>
+        <Button onClick={(event) => sheet.openCreate(event.currentTarget)}>
           <PlusIcon aria-hidden="true" />
           Nueva tarea
         </Button>
@@ -292,7 +294,7 @@ export function TasksPage() {
             description={EMPTY[view].description}
             action={
               view === 'mias' ? (
-                <Button onClick={() => sheet.openCreate(null)}>
+                <Button onClick={(event) => sheet.openCreate(event.currentTarget)}>
                   <PlusIcon aria-hidden="true" />
                   Crear una tarea
                 </Button>
@@ -304,7 +306,13 @@ export function TasksPage() {
         <div className="space-y-4">
           <Card>
             <CardContent>
-              <ul className="divide-y" aria-label={TASK_VIEWS[view]}>
+              <ul
+                ref={listRef}
+                // Enfocable solo desde el código: ahí vuelve el foco al cerrar el panel si su botón ya no está.
+                tabIndex={-1}
+                className="divide-y outline-none"
+                aria-label={TASK_VIEWS[view]}
+              >
                 {list.data.tasks.map((task) => (
                   <TaskItem
                     key={task.id}

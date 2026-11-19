@@ -177,7 +177,13 @@ export function FollowUpsPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 {tasks.data && tasks.data.tasks.length > 0 ? (
-                  <ul className="divide-y" aria-label="Tareas vencidas">
+                  <ul
+                    // Enfocable solo desde el código: ahí vuelve el foco al cerrar el panel de tareas si el botón
+                    // que lo abrió ya no está.
+                    tabIndex={-1}
+                    className="divide-y outline-none"
+                    aria-label="Tareas vencidas"
+                  >
                     {tasks.data.tasks.map((task) => {
                       const contactId = task.related_contact_id
                       return (
@@ -242,7 +248,11 @@ export function FollowUpsPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 {leads.data && leads.data.leads.length > 0 ? (
-                  <ul className="divide-y" aria-label="Oportunidades pendientes">
+                  <ul
+                    tabIndex={-1}
+                    className="divide-y outline-none"
+                    aria-label="Oportunidades pendientes"
+                  >
                     {leads.data.leads.map((lead) => {
                       const stage = stageOf(lead)
                       const owner = memberLabel(team.data, lead.owner_id)
@@ -304,8 +314,9 @@ export function FollowUpsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() =>
+                              onClick={(event) =>
                                 sheet.openCreate(
+                                  event.currentTarget,
                                   { kind: 'lead', id: lead.id },
                                   `Oportunidad: ${lead.title}`,
                                 )

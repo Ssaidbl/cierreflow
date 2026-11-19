@@ -38,6 +38,7 @@ import type { Task, TaskTarget } from '@/features/tasks/api'
 import { TASK_PRIORITIES } from '@/features/tasks/catalogs'
 import { taskErrorMessage } from '@/features/tasks/errors'
 import { useCreateTask, useUpdateTask } from '@/features/tasks/mutations'
+import type { ReturnFocusHandlers } from '@/hooks/use-return-focus'
 import { useSubmitOnce } from '@/hooks/use-submit-once'
 import {
   emptyTaskForm,
@@ -50,22 +51,29 @@ import {
 export type TaskSheetMode =
   { kind: 'create'; target: TaskTarget | null; targetLabel?: string } | { kind: 'edit'; task: Task }
 
-/** Crear o editar una tarea en un panel lateral. */
+/** Crear o editar una tarea en un panel lateral (se abre con useTaskSheet). */
 export function TaskFormSheet({
   organizationId,
   mode,
   open,
   onOpenChange,
+  returnFocus,
 }: {
   organizationId: string
   mode: TaskSheetMode
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Sin SheetTrigger: al cerrar, el foco vuelve al botón que lo abrió (useReturnFocus). */
+  returnFocus: ReturnFocusHandlers
 }) {
   const isEdit = mode.kind === 'edit'
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent
+        className="w-full overflow-y-auto sm:max-w-md"
+        onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+      >
         <SheetHeader>
           <SheetTitle>{isEdit ? 'Editar tarea' : 'Nueva tarea'}</SheetTitle>
           <SheetDescription>

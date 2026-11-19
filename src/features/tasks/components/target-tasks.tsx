@@ -47,7 +47,11 @@ export function TargetTasks({
           <h2>Tareas</h2>
         </CardTitle>
         {isActive && (
-          <Button variant="outline" size="sm" onClick={() => sheet.openCreate(target, targetLabel)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={(event) => sheet.openCreate(event.currentTarget, target, targetLabel)}
+          >
             <PlusIcon aria-hidden="true" />
             Nueva tarea
           </Button>
@@ -76,7 +80,12 @@ export function TargetTasks({
                 No tiene tareas pendientes. Todas están completadas.
               </p>
             ) : (
-              <ul className="divide-y" aria-label="Tareas">
+              <ul
+                // Enfocable solo desde el código: ahí vuelve el foco al cerrar el panel si su botón ya no está.
+                tabIndex={-1}
+                className="divide-y outline-none"
+                aria-label="Tareas"
+              >
                 {visible.map((task) => (
                   <TaskItem
                     key={task.id}
