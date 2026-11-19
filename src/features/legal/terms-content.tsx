@@ -119,8 +119,8 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
           tienes los mismos 30 días para exportar tus datos (sección 5).
         </p>
         <p>
-          Si tu negocio usa CierreFlow sin costo (por ejemplo, durante un piloto), lo de pagos y la
-          garantía no aplica hasta que contrates un plan de pago.
+          Si tu negocio usa CierreFlow sin costo (por ejemplo, durante un piloto), los pagos y la
+          garantía no aplican hasta que contrates un plan de pago.
         </p>
       </Section>
 
