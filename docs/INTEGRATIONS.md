@@ -239,7 +239,7 @@ Si el cobro recurrente de Mercado Pago tiene otra comisión, esta tabla cambia (
 
 > **Lo que ya existe sin esta integración (2026-11-18):** desde un contacto, una oportunidad, el tablero o Seguimientos, CierreFlow abre WhatsApp con un enlace oficial `https://wa.me/<número>?text=<mensaje>` ("click to chat"), con el mensaje armado a partir de una plantilla del negocio. La persona lo envía desde su propio WhatsApp; CierreFlow no envía nada ni puede confirmar el envío, así que pregunta "¿Enviaste el mensaje?" y solo si dice que sí guarda una actividad marcada como registrada por ella (`SECURITY.md` §4). No hay API, ni webhook, ni costo. Esta sección describe la integración con la API oficial, que sigue **sin implementarse**.
 
-> **No se implementa en el MVP** (regla 6). Solo la API oficial de Meta. Nada de librerías que automatizan WhatsApp Web ni de servicios no oficiales.
+> **La API no se implementa en el MVP** (regla 6 de `CLAUDE.md`: en el MVP solo enlaces `wa.me`; la API oficial es Fase 4). Solo la API oficial de Meta. Nada de librerías que automatizan WhatsApp Web ni de servicios no oficiales, ni envíos automáticos sin consentimiento.
 
 ### 3.1 Qué haría
 

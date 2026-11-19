@@ -152,6 +152,18 @@ La persona te pide que borres su cuenta y sus datos. Respóndele lo antes posibl
 
 **Si alguna vez restauras un respaldo** (sección 6): el respaldo puede traer de vuelta cuentas que se cancelaron después de la fecha del respaldo. Revisa las solicitudes que guardaste en el paso 6 y repite el borrado de las que tengan fecha posterior al respaldo.
 
+## 5B. Negocio de demostración "Taller Demo (CierreFlow)"
+
+**Es solo para enseñar CierreFlow** a otros negocios. No es un negocio piloto y no se usa para atender clientes reales.
+
+- **De quién es:** de la cuenta real del administrador de CierreFlow (se crea como en la sección 1, con su correo). Cuenta para su máximo de 2 negocios como propietario.
+- **Giro:** taller automotriz. Así muestra las etapas y los mensajes de WhatsApp del giro (`PLANTILLAS-GIRO.md`).
+- **Clientes de ejemplo:** se importan de `docs/ejemplos/clientes-demo-taller.csv` (Contactos → Importar). Son 10, todos con "(demo)" en el nombre, correos `@example.com` y teléfonos **+1 202 555 0101 a 0110**. Ese rango de Norteamérica está reservado para ficción: no son de nadie y WhatsApp no tiene a quién abrir.
+- **Prueba de WhatsApp:** solo hacia el número del propio administrador. Se agrega un contacto "Mi número (demo)" con ese teléfono y se usa "Enviar WhatsApp" con él. **Nunca** se usa "Enviar WhatsApp" con un número que no sea el propio.
+- **No se capturan datos de personas reales** en este negocio (fuera del número del administrador). Si alguien da sus datos durante una demostración, se registran en su propio negocio, no aquí.
+- **No cuenta en el plan del piloto:** sus números no entran en las métricas de `PILOTO-PLAN.md`. Al consultarlas, se omite "Taller Demo (CierreFlow)".
+- **Para dejarlo como nuevo antes de otra demostración:** borra los contactos y oportunidades de prueba que se hayan creado (Contactos y Oportunidades → Eliminar; la papelera los borra solos a los 30 días) y vuelve a importar el CSV si hace falta. Si alguna vez se quiere borrar el negocio completo, es la sección 5 con la cuenta del administrador, pero eso borra la cuenta también.
+
 ## 6. Respaldos y cómo restaurar uno
 
 Cada domingo se hace un respaldo cifrado de toda la base (`RESPALDOS.md`). Si un respaldo falla, GitHub te avisa por correo.

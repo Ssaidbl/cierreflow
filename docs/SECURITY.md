@@ -226,7 +226,7 @@ Sin datos personales: fecha, motivo y conteos (`DATABASE.md` §3.17). `private.d
 
 ### WhatsApp con enlaces (2026-11-18)
 
-- **Sin API ni envío automático.** La app arma un enlace `https://wa.me/<número>?text=<mensaje>` y lo abre en una pestaña nueva (`rel="noopener noreferrer"`); la persona envía el mensaje desde su WhatsApp. Es la función oficial "click to chat" de WhatsApp. La regla 6 de `CLAUDE.md` (solo APIs oficiales; la integración no está en el MVP) se respeta: no hay integración, ni oficial ni no oficial.
+- **Sin API ni envío automático.** La app arma un enlace `https://wa.me/<número>?text=<mensaje>` y lo abre en una pestaña nueva (`rel="noopener noreferrer"`); la persona envía el mensaje desde su WhatsApp. Es la función oficial "click to chat" de WhatsApp. Es lo que permite la regla 6 de `CLAUDE.md` (cambiada por el usuario el 2026-11-19): en el MVP solo enlaces `wa.me`; la API oficial es Fase 4; nunca integraciones no oficiales ni envíos automáticos sin consentimiento.
 - **Nada falso:** CierreFlow no sabe si el mensaje se envió. Pregunta "¿Enviaste el mensaje?" y, solo si la persona dice que sí, guarda una actividad `whatsapp` con `metadata = {"via": "wa_link"}`, mostrada como "Registrado por {autor}. CierreFlow no puede confirmar que se envió.". Nadie puede escribir otra metadata (check `activities_metadata_shape_check` y privilegio solo de `insert (metadata)`).
 
 ## 5. Worker (`/api/v1/...`)

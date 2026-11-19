@@ -11,7 +11,7 @@ Este archivo contiene las reglas que aplican en TODAS las sesiones. Cada sesión
 3. **Aislamiento entre organizaciones.** Ningún usuario puede leer, crear, modificar ni borrar datos de una organización a la que no pertenece. Esto se garantiza en la base de datos (RLS), no solo en la interfaz.
 4. **Costo $0.** No crees cuentas, proyectos ni recursos externos, ni actives nada que pueda generar cargos, sin mi autorización explícita.
 5. **Secretos.** Ninguna clave privada en el frontend ni en Git. La llave `service_role` / secret de Supabase solo existe en el Worker, como secret.
-6. **WhatsApp.** Solo APIs oficiales, y no se implementa en el MVP.
+6. **WhatsApp:** en el MVP solo enlaces wa.me, donde la persona envía el mensaje ella misma. La API oficial (WhatsApp Cloud API) es Fase 4. Nunca integraciones no oficiales ni envíos automáticos sin consentimiento.
 7. **No borres ni sobrescribas trabajo existente** sin revisarlo primero. Nada de `git push --force`, ni resetear bases que no sean locales, ni editar o borrar migraciones ya aplicadas.
 
 ## Pide autorización antes de
