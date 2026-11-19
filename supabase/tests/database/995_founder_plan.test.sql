@@ -7,7 +7,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(60);
+select plan(64);
 
 select (now() at time zone 'America/Mexico_City')::date as today \gset
 select (:'today'::date + 30) as paid_1 \gset
@@ -190,8 +190,8 @@ select results_eq(
   format($$values ('canceled'::text, (%L::date + 1)::timestamp at time zone 'America/Mexico_City')$$, :'paid_2'),
   '7.2 queda cancelada, efectiva al terminar el último día pagado (hora de la Ciudad de México)');
 select is((pg_temp.plan_log(:'org_a'))[3],
-  format('plan_cancel|CierreFlow|Fundador|{"status": ["active", "canceled"], "paid_until": ["%s", "%s"]}', :'paid_2', :'paid_2'),
-  '7.3 la cancelación queda en la bitácora');
+  format('plan_cancel|CierreFlow|Fundador|{"status": ["active", "canceled"], "paid_until": ["%s", "%s"], "service_ends_on": [null, "%s"]}', :'paid_2', :'paid_2', :'paid_2'),
+  '7.3 la cancelación queda en la bitácora, con el último día de servicio');
 select throws_ok(format('select private.admin_cancel_plan(%L)', :'org_a'), 'P0001', null,
   '7.4 no se cancela dos veces');
 select is(
@@ -238,8 +238,24 @@ select results_eq(
   format($$values ('canceled'::text, %L::date)$$, :'today'),
   '9.5 "pagado hasta" queda en hoy');
 select is((pg_temp.plan_log(:'org_a'))[array_length(pg_temp.plan_log(:'org_a'), 1)],
-  format('plan_cancel|CierreFlow|Fundador|{"status": ["active", "canceled"], "paid_until": ["%s", "%s"]}', :'paid_2', :'today'),
+  format('plan_cancel|CierreFlow|Fundador|{"status": ["active", "canceled"], "paid_until": ["%s", "%s"], "service_ends_on": [null, "%s"]}', :'paid_2', :'today', :'today'),
   '9.6 y la bitácora dice desde qué fecha y hasta cuál');
+
+-- ── 10. Cancelar por falta de pago: los 30 días para exportar cuentan desde hoy ──
+select is((private.admin_set_plan(:'org_a', 'fundador', :'paid_2') ->> 'action'), 'plan_assign',
+  '10.1 vuelve al Plan Fundador');
+update public.organization_subscriptions set paid_until = :'today'::date - 15 where organization_id = :'org_a';
+select throws_ok(format('select private.admin_cancel_plan(%L, %L)', :'org_a', (:'today'::date + 1)::text), '22023', null,
+  '10.2 con el pago vencido, el servicio no puede seguir después de hoy');
+select is(
+  (private.admin_cancel_plan(:'org_a') - 'organization_id'),
+  jsonb_build_object('action', 'plan_cancel', 'plan', 'Fundador', 'service_ends_on', :'today',
+                     'export_until', (:'today'::date + 30)::text),
+  '10.3 el servicio termina hoy (no en la fecha vencida) y tiene 30 días completos para exportar');
+select results_eq(
+  format('select paid_until, cancel_at from public.organization_subscriptions where organization_id = %L', :'org_a'),
+  format($$values (%L::date - 15, (%L::date + 1)::timestamp at time zone 'America/Mexico_City')$$, :'today', :'today'),
+  '10.4 "pagado hasta" no se mueve (no pagó esos días) y la cancelación es efectiva mañana a las 00:00');
 
 select * from finish();
 rollback;

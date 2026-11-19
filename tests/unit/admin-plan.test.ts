@@ -459,6 +459,27 @@ describe('qué va a cambiar', () => {
       'El plan de este negocio ya está cancelado.',
     )
   })
+
+  it('cancelar por falta de pago: el servicio termina hoy y los 30 días para exportar cuentan desde mañana', () => {
+    const cancel = (serviceEndsOn: string | null = null) =>
+      planChange(fundador({ paid_until: '2026-11-04' }), {
+        action: 'cancel',
+        target: 'local',
+        organizationId: ID,
+        serviceEndsOn,
+        yes: true,
+      })
+    expect(cancel().lines).toEqual([
+      'Cambio:',
+      '  Estado: pago vencido → cancelado',
+      '  Su pago venció el 4 de noviembre de 2026: el servicio termina hoy ("pagado hasta" no cambia).',
+      '  El servicio termina el 19 de noviembre de 2026 (hoy).',
+      '  Tiene hasta el 19 de diciembre de 2026 para exportar sus datos.',
+    ])
+    expect(errorOf(() => cancel('2026-11-20'))).toBe(
+      'Con --termina, el servicio puede terminar entre hoy (19 de noviembre de 2026) y su último día pagado (19 de noviembre de 2026).',
+    )
+  })
 })
 
 describe('mensajes', () => {

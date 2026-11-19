@@ -532,7 +532,10 @@ export function planChange(info, options) {
     if (info.status === 'canceled') {
       throw new AdminPlanError('El plan de este negocio ya está cancelado.')
     }
-    const lastPaid = info.paid_until ?? info.today
+    // Último día de servicio: el pagado, o hoy si no tiene fecha o si su pago ya venció (así sus 30 días para
+    // exportar cuentan desde mañana). Igual que private.admin_cancel_plan.
+    const overdue = Boolean(info.paid_until && info.paid_until < info.today)
+    const lastPaid = info.paid_until && !overdue ? info.paid_until : info.today
     const serviceEndsOn = options.serviceEndsOn ?? lastPaid
     if (options.serviceEndsOn && (serviceEndsOn < info.today || serviceEndsOn > lastPaid)) {
       throw new AdminPlanError(
@@ -540,7 +543,11 @@ export function planChange(info, options) {
       )
     }
     lines.push(`  Estado: ${status} → cancelado`)
-    if (info.paid_until && serviceEndsOn !== info.paid_until) {
+    if (overdue) {
+      lines.push(
+        `  Su pago venció el ${formatDay(info.paid_until)}: el servicio termina hoy ("pagado hasta" no cambia).`,
+      )
+    } else if (info.paid_until && serviceEndsOn !== info.paid_until) {
       lines.push(`  Pagado hasta: ${formatDay(info.paid_until)} → ${formatDay(serviceEndsOn)}`)
     }
     lines.push(

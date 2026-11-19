@@ -234,7 +234,7 @@ Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el ab
 
 1. **Al día siguiente del "pagado hasta":** la app ya le muestra al propietario y a los administradores el aviso *"El pago de tu plan venció…"*. Mándale un recordatorio amable por WhatsApp.
 2. **A los 7 días:** segundo recordatorio. Pregúntale si quiere seguir.
-3. **A los 15 días sin pago ni respuesta:** avísale por WhatsApp y correo que el servicio se cancela y que tiene **30 días para exportar sus datos**. Después cancela el plan:
+3. **A los 15 días sin pago ni respuesta:** avísale por WhatsApp y correo que el servicio se cancela y que tiene **30 días para exportar sus datos**. Después cancela el plan. Como su pago ya venció, el servicio termina **ese mismo día** y sus 30 días cuentan desde el día siguiente (su "pagado hasta" no cambia):
 
    ```bash
    pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar

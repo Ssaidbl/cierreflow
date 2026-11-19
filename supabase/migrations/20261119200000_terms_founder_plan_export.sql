@@ -335,7 +335,8 @@ comment on function private.admin_set_plan(uuid, text, date, text) is
 revoke all on function private.admin_set_plan(uuid, text, date, text) from public, anon, authenticated, service_role;
 
 -- Cancela: efectiva al terminar el último día pagado (o el día indicado, p. ej. hoy si pidió la garantía); después
--- hay 30 días para exportar los datos.
+-- hay 30 días para exportar los datos. Si el pago ya venció (cancelación por falta de pago), el servicio termina HOY,
+-- para que los 30 días para exportar cuenten desde mañana (Términos §2), sin mover "pagado hasta".
 create function private.admin_cancel_plan(p_organization_id uuid, p_service_ends_on date default null)
 returns jsonb
 language plpgsql
@@ -347,6 +348,8 @@ declare
   v_sub public.organization_subscriptions%rowtype;
   v_plan public.plans%rowtype;
   v_tz text;
+  v_today date;
+  v_last date;
   v_ends date;
   v_audit_mark bigint;
 begin
@@ -364,18 +367,20 @@ begin
   select coalesce(st.timezone, 'America/Mexico_City') into v_tz
   from public.organization_settings st where st.organization_id = p_organization_id;
   v_tz := coalesce(v_tz, 'America/Mexico_City');
-  v_ends := coalesce(v_sub.paid_until, (now() at time zone v_tz)::date);
-  if p_service_ends_on is not null then
-    if p_service_ends_on < (now() at time zone v_tz)::date or p_service_ends_on > v_ends then
-      raise exception 'El servicio puede terminar entre hoy y el último día pagado (%).', v_ends using errcode = '22023';
-    end if;
-    v_ends := p_service_ends_on;
+  v_today := (now() at time zone v_tz)::date;
+  -- Último día de servicio: el pagado, o hoy si no tiene fecha o si su pago ya venció.
+  v_last := greatest(coalesce(v_sub.paid_until, v_today), v_today);
+  v_ends := coalesce(p_service_ends_on, v_last);
+  if v_ends < v_today or v_ends > v_last then
+    raise exception 'El servicio puede terminar entre hoy y el último día pagado (%).', v_last using errcode = '22023';
   end if;
 
   v_audit_mark := coalesce((select max(a.id) from public.audit_logs a), 0);
   update public.organization_subscriptions s
   set status = 'canceled',
-      paid_until = case when v_sub.paid_until is null then null else v_ends end,
+      -- Solo baja si termina antes de lo pagado (la garantía devuelve el mes); nunca sube.
+      paid_until = case when v_sub.paid_until is not null and v_ends < v_sub.paid_until then v_ends
+                        else v_sub.paid_until end,
       cancel_at = (v_ends + 1)::timestamp at time zone v_tz
   where s.organization_id = p_organization_id;
 
@@ -386,7 +391,11 @@ begin
   values (p_organization_id, null, 'CierreFlow', 'plan_cancel', 'organization_subscriptions', p_organization_id::text,
           v_plan.name,
           jsonb_build_object('status', jsonb_build_array(v_sub.status, 'canceled'),
-                             'paid_until', jsonb_build_array(v_sub.paid_until, v_ends)));
+                             'paid_until', jsonb_build_array(v_sub.paid_until,
+                                                             case when v_sub.paid_until is not null
+                                                                       and v_ends < v_sub.paid_until then v_ends
+                                                                  else v_sub.paid_until end),
+                             'service_ends_on', jsonb_build_array(null, v_ends)));
 
   return jsonb_build_object(
     'organization_id', p_organization_id,

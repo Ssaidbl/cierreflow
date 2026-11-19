@@ -33,8 +33,9 @@ export type BillingState =
 
 /**
  * Estado del pago hoy (`today`: "2026-11-19" en la zona del negocio). Vencido: "pagado hasta" ya pasó y el plan
- * sigue activo. Cancelado: el servicio termina en "pagado hasta" (o el día anterior a cancel_at, en un plan sin
- * cobro) y después hay 30 días para exportar.
+ * sigue activo. Cancelado: el servicio termina el día anterior a cancel_at (lo fija private.admin_cancel_plan: el
+ * último día pagado, el día de la garantía o, si el pago ya había vencido, el día en que se canceló) y después hay
+ * 30 días para exportar. Sin cancel_at, se usa "pagado hasta".
  */
 export function billingState(
   subscription: SubscriptionDates,
@@ -42,11 +43,9 @@ export function billingState(
   timeZone: string,
 ): BillingState {
   if (subscription.status === 'canceled') {
-    const serviceEndsOn =
-      subscription.paidUntil ??
-      (subscription.cancelAt
-        ? addCalendarDays(dayKeyInZone(new Date(subscription.cancelAt), timeZone), -1)
-        : null)
+    const serviceEndsOn = subscription.cancelAt
+      ? addCalendarDays(dayKeyInZone(new Date(subscription.cancelAt), timeZone), -1)
+      : subscription.paidUntil
     if (!serviceEndsOn) {
       return {
         kind: 'canceled',

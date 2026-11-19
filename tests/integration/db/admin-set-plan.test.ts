@@ -256,7 +256,7 @@ describe('pnpm admin:set-plan --local', () => {
       const log = planLog(paying.organizationId)
       expect(log).toHaveLength(3)
       expect(log[2]).toBe(
-        `plan_cancel|CierreFlow|-|Fundador|{"status": ["active", "canceled"], "paid_until": ["${renewed}", "${today}"]}`,
+        `plan_cancel|CierreFlow|-|Fundador|{"status": ["active", "canceled"], "paid_until": ["${renewed}", "${today}"], "service_ends_on": [null, "${today}"]}`,
       )
 
       const again = run(['--local', '--negocio', paying.organizationId, '--cancelar', '--si'])

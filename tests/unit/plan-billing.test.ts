@@ -89,6 +89,22 @@ describe('estado del pago', () => {
     })
   })
 
+  it('cancelado por falta de pago: el servicio terminó el día de la cancelación, no en la fecha vencida', () => {
+    // "pagado hasta" venció el 4 de noviembre y se canceló el 19: cancel_at es el 20 a las 00:00 (CDMX).
+    const canceled = {
+      status: 'canceled',
+      paidUntil: '2026-11-04',
+      cancelAt: '2026-11-20T06:00:00Z',
+    }
+    expect(billingState(canceled, '2026-11-19', MX)).toEqual({
+      kind: 'canceled',
+      serviceEndsOn: '2026-11-19',
+      exportUntil: '2026-12-19',
+      ended: false,
+      exportEnded: false,
+    })
+  })
+
   it('cancelado sin cobro: el último día es el anterior a cancel_at, en la zona del negocio', () => {
     // 2026-11-20 00:00 en la Ciudad de México = 06:00 UTC.
     const canceled = { status: 'canceled', paidUntil: null, cancelAt: '2026-11-20T06:00:00Z' }

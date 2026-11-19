@@ -214,6 +214,20 @@ describe('bitácora en palabras', () => {
         }),
       ),
     ).toBe('Canceló el plan Fundador; el servicio termina el 1 de enero de 2027')
+    // Por falta de pago: el último día de servicio es el de la cancelación, no el "pagado hasta" vencido.
+    expect(
+      describeAuditEntry(
+        entry({
+          ...plan,
+          action: 'plan_cancel',
+          changes: {
+            status: ['active', 'canceled'],
+            paid_until: ['2026-11-04', '2026-11-04'],
+            service_ends_on: [null, '2026-11-19'],
+          },
+        }),
+      ),
+    ).toBe('Canceló el plan Fundador; el servicio termina el 19 de noviembre de 2026')
   })
 
   it('reordenar varias etapas a la vez se muestra como un solo renglón', () => {

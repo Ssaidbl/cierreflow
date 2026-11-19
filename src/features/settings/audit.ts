@@ -193,8 +193,16 @@ export function describeAuditEntry(entry: AuditEntry): string {
     }
     case 'plan_renew':
       return `Registró un pago: el plan ${subject} queda pagado hasta el ${newPaidUntil(changes) ?? '—'}`
-    case 'plan_cancel':
-      return `Canceló el plan ${subject}; el servicio termina el ${newPaidUntil(changes) ?? '—'}`
+    case 'plan_cancel': {
+      // service_ends_on: el último día de servicio (puede ser hoy si el pago ya había vencido). Los registros sin
+      // ese dato (no los hay en producción) usan "pagado hasta".
+      const endsOn = change(changes, 'service_ends_on')?.[1]
+      const ends =
+        typeof endsOn === 'string' && endsOn !== ''
+          ? formatCalendarDate(endsOn)
+          : newPaidUntil(changes)
+      return `Canceló el plan ${subject}; el servicio termina el ${ends ?? '—'}`
+    }
     default:
       break
   }
