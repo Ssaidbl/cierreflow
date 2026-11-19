@@ -1,11 +1,12 @@
 # Operación del piloto cerrado
 
-Guía paso a paso para quien administra CierreFlow durante el piloto. No hace falta saber programar: todo se hace en el **panel de Supabase**, en el navegador.
+Guía paso a paso para quien administra CierreFlow durante el piloto y con los primeros clientes que pagan (Plan Fundador, sección 5C). No hace falta saber programar: casi todo se hace en el **panel de Supabase**, en el navegador; asignar y renovar planes se hace con un comando en esta computadora.
 
 ## 0. Qué es el piloto cerrado
 
 - La app está en **https://cierreflow.cierreflow.workers.dev**.
-- **Nadie puede crear una cuenta por su cuenta.** El registro público está apagado en Supabase, y la app lo explica y muestra tu contacto. Las cuentas las creas tú en el panel.
+- **Nadie puede crear una cuenta por su cuenta.** El registro público está apagado en Supabase, y la app lo explica ("Acceso por invitación") y muestra tu contacto. Las cuentas las creas tú en el panel.
+- **Términos y condiciones** (`/terminos`): cada persona los acepta la primera vez que entra y cada vez que cambian; la app no la deja pasar sin aceptarlos. La aceptación del propietario cuenta como la del negocio (sección 5C).
 - **La app no envía correos durante el piloto.** No hay proveedor de correo: por eso las cuentas se crean ya confirmadas y las contraseñas olvidadas las restableces tú.
 - El contacto que muestra la app (en el login, la portada, "recuperar contraseña" y el aviso de privacidad) se fija al compilar con `VITE_PILOT_CONTACT` y `VITE_PILOT_CONTACT_URL` (`DEPLOYMENT.md` §2).
 
@@ -25,11 +26,11 @@ Guía paso a paso para quien administra CierreFlow durante el piloto. No hace fa
 6. Mándale a la persona:
    - la dirección: https://cierreflow.cierreflow.workers.dev/login
    - su correo y su contraseña temporal
-   - este mensaje: *"Al entrar, crea tu negocio y luego cambia tu contraseña en Mi perfil (sección 2)."*
+   - este mensaje: *"Al entrar, lee y acepta los Términos y condiciones, crea tu negocio y luego cambia tu contraseña en Mi perfil (sección 2)."*
    - la guía para el dueño (`GUIA-USUARIO.md`, con sus imágenes de `docs/guia-usuario/`). En la app, el menú **Cómo empezar** le muestra los primeros 5 pasos.
 7. Sigue el plan de 4 semanas de `PILOTO-PLAN.md`: sesión de arranque, una llamada por semana y entrevista final.
 
-Al entrar por primera vez, la app la lleva a **"Crea tu negocio"**: escribe el nombre, elige su **giro** (taller automotriz, clínica estética, barbería, gimnasio, agencia o servicios en general; con él se preparan sus etapas y 5 mensajes de WhatsApp, `PLANTILLAS-GIRO.md`) y queda como **propietaria**. Cada cuenta puede ser propietaria de máximo 2 negocios. Su nombre aparece como su correo hasta que lo escriba en **Mi perfil**.
+Al entrar por primera vez, la app le pide **aceptar los Términos y condiciones** (los lee ahí mismo, marca la casilla y presiona "Aceptar y continuar") y después la lleva a **"Crea tu negocio"**: escribe el nombre, elige su **giro** (taller automotriz, clínica estética, barbería, gimnasio, agencia o servicios en general; con él se preparan sus etapas y 5 mensajes de WhatsApp, `PLANTILLAS-GIRO.md`) y queda como **propietaria**. Cada cuenta puede ser propietaria de máximo 2 negocios. Su nombre aparece como su correo hasta que lo escriba en **Mi perfil**.
 
 ## 2. Cómo cambia la persona su contraseña (al entrar)
 
@@ -94,7 +95,7 @@ Sirve para dos cosas: quitar **cuentas de prueba** y atender una **solicitud de 
 | Invitaciones a su correo | Se borran en todos los negocios. |
 | Registro de la cancelación | Queda **una línea sin datos personales**: fecha, motivo, cuántos negocios se borraron y de cuántos salió. Tiene un **folio** (un número). |
 
-**Cuidado:** esto no se puede deshacer, salvo restaurando un respaldo (sección 6). Los respaldos semanales guardan los datos borrados hasta **90 días** (`RESPALDOS.md`); después desaparecen también de ahí.
+**Cuidado:** esto no se puede deshacer, salvo restaurando un respaldo (sección 6). Los respaldos diarios guardan los datos borrados hasta **90 días** (`RESPALDOS.md`); después desaparecen también de ahí.
 
 ### Paso a paso
 
@@ -121,7 +122,7 @@ Sirve para dos cosas: quitar **cuentas de prueba** y atender una **solicitud de 
    ```
 
    - El número (`2` en el ejemplo) es el de *"Negocios que se borran"*. Si no coincide, no se borra nada y te pide repetir la vista previa: es una protección por si algo cambió entre los dos pasos.
-   - El motivo es `'test_account'` para una cuenta de prueba o `'arco_request'` para una solicitud de cancelación.
+   - El motivo es `'test_account'` para una cuenta de prueba, `'arco_request'` para una solicitud de cancelación (ARCO) o `'service_ended'` cuando un cliente canceló o dejó de pagar y ya pasaron sus 30 días para exportar (sección 5C).
 
    Responde con una fila: **folio**, negocios borrados y negocios de los que salió. **Anota el folio.** Los folios no siempre son seguidos (pueden saltar números); lo que importa es que cada uno es único.
 
@@ -164,9 +165,113 @@ La persona te pide que borres su cuenta y sus datos. Respóndele lo antes posibl
 - **No cuenta en el plan del piloto:** sus números no entran en las métricas de `PILOTO-PLAN.md`. Al consultarlas, se omite "Taller Demo (CierreFlow)".
 - **Para dejarlo como nuevo antes de otra demostración:** borra los contactos y oportunidades de prueba que se hayan creado (Contactos y Oportunidades → Eliminar; la papelera los borra solos a los 30 días) y vuelve a importar el CSV si hace falta. Si alguna vez se quiere borrar el negocio completo, es la sección 5 con la cuenta del administrador, pero eso borra la cuenta también.
 
+## 5C. Alta de un cliente que pagó (Plan Fundador)
+
+**El Plan Fundador** (`/terminos` §2): puesta en marcha de **$990 MXN** (un solo pago) y mensualidad de **$699 MXN**, fija durante 12 meses desde el alta; del mes 13 en adelante, **$799 MXN**. Todo **más IVA**, por transferencia, cada mes y por adelantado. Incluye lo mismo que el plan gratuito del piloto: 3 personas, 500 contactos, 200 oportunidades activas y 1 embudo.
+
+**CierreFlow no cobra solo.** Tú recibes la transferencia y la registras con un comando; la app le muestra al cliente su plan y hasta qué fecha está pagado (Configuración → **Plan y uso**). Si la fecha pasa, el propietario y los administradores ven un aviso, pero **nada se bloquea**.
+
+**Qué necesitas (una sola vez):** esta computadora con el proyecto (`~/cierreflow`) y tu sesión de Supabase iniciada (`pnpm exec supabase login`, `DEPLOYMENT.md` §2). El comando usa **tu** sesión de Supabase, no una llave secreta: nadie puede cambiar un plan desde la app, ni siquiera el propietario del negocio (lo prueba `supabase/tests/database/995_founder_plan.test.sql`).
+
+### Paso 1. Crea su cuenta
+
+Como en la sección 1. Al entrar, la persona **acepta los Términos y condiciones** y crea su negocio con su giro. Su aceptación cuenta como la del negocio: **sin ella, el comando del paso 3 no deja asignar el plan** y te dice que se lo pidas.
+
+### Paso 2. Cobra la puesta en marcha y el primer mes
+
+Mándale los datos para la transferencia por WhatsApp o correo: $990 + $699, más IVA. Cuando el dinero esté en tu cuenta, anota el **folio** de la transferencia.
+
+**"Pagado hasta"** es el último día que cubre el pago. La regla más simple: el **mismo día del mes siguiente**. Si paga el 19 de noviembre, queda pagado hasta el 19 de diciembre; su siguiente pago es para esa fecha.
+
+### Paso 3. Asígnale el Plan Fundador
+
+En la terminal de Ubuntu:
+
+```bash
+cd ~/cierreflow
+```
+
+Busca el negocio por su nombre (o por el correo del dueño) y copia su **id** (el texto largo con guiones):
+
+```bash
+pnpm admin:set-plan --produccion --buscar "Hojalatería"
+```
+
+Asigna el plan con la fecha y el folio:
+
+```bash
+pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --plan fundador --pagado-hasta 2026-12-19 --referencia "Transferencia folio 1234"
+```
+
+- El comando te muestra el negocio y qué va a cambiar (por ejemplo, *Plan: Gratis → Fundador* y *Pagado hasta: — → 19 de diciembre de 2026*) y te pide escribir **SI** para confirmar. Cualquier otra respuesta no cambia nada.
+- En **referencia** escribe solo el folio de la transferencia, sin nombres ni números de cuenta.
+- Al terminar dice *"Listo: … queda en el plan Fundador, pagado hasta el …"*. El cambio queda en la **Bitácora** del negocio, con autor **CierreFlow**.
+- El cliente lo ve en Configuración → **Plan y uso**.
+
+### Paso 4. Cada mes: registra su pago
+
+Cuando llegue la mensualidad:
+
+```bash
+pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --renovar --referencia "Transferencia folio 5678"
+```
+
+`--renovar` suma un mes a la fecha que ya tenía (del 19 de diciembre al 19 de enero), aunque haya pagado unos días tarde: los meses van seguidos. Si quieres poner otra fecha, usa `--plan fundador --pagado-hasta AAAA-MM-DD` como en el paso 3.
+
+**Para ver cómo está un negocio** (plan, estado, hasta cuándo está pagado, si el dueño aceptó los términos):
+
+```bash
+pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID
+```
+
+**Consejo:** pon en tu calendario un recordatorio 3 días antes del "pagado hasta" de cada cliente.
+
+**El mes 13:** el precio sube a $799 + IVA. Avísale al cliente un mes antes. "Plan y uso" le muestra desde qué fecha cuenta su precio fijo.
+
+### Si no paga
+
+Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el abogado revise que coincida con los Términos (§2: *"te avisamos… podemos cancelar el servicio avisándote antes"*):
+
+1. **Al día siguiente del "pagado hasta":** la app ya le muestra al propietario y a los administradores el aviso *"El pago de tu plan venció…"*. Mándale un recordatorio amable por WhatsApp.
+2. **A los 7 días:** segundo recordatorio. Pregúntale si quiere seguir.
+3. **A los 15 días sin pago ni respuesta:** avísale por WhatsApp y correo que el servicio se cancela y que tiene **30 días para exportar sus datos**. Después cancela el plan:
+
+   ```bash
+   pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar
+   ```
+
+4. **30 días después:** borra la cuenta y el negocio con la sección 5, con el motivo `'service_ended'`.
+
+### Si cancela (o pide la garantía)
+
+- **Cancelación:** cuando te lo pida, cancela el plan con `--cancelar`. El servicio sigue normal hasta su "pagado hasta"; desde el día siguiente tiene **30 días para exportar sus datos**. El comando te dice las dos fechas y "Plan y uso" se las muestra al cliente. Mándaselas también por escrito.
+- **Garantía (primeros 30 días desde el alta):** devuélvele por transferencia la mensualidad (**no** la puesta en marcha) y cancela con el servicio terminando **hoy**, así sus 30 días para exportar empiezan mañana:
+
+  ```bash
+  pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar --termina 2026-11-25
+  ```
+
+  (con la fecha de hoy; puede ser cualquier día entre hoy y su "pagado hasta").
+- **Exportar sus datos:** el propietario o un administrador del negocio entra a **Configuración → Exportar datos** y presiona **Descargar Excel (.xlsx)**: sale un archivo con 4 hojas (contactos, oportunidades, tareas y actividades). También hay CSV por separado. Si no puede entrar, restablece su contraseña (sección 3). Si no sabe cómo, háganlo juntos en una videollamada compartiendo su pantalla. **Tú no puedes entrar a su negocio** (está aislado, a propósito).
+- **Al pasar los 30 días:** borra con la sección 5 y el motivo `'service_ended'`. Si la persona lo pidió como solicitud ARCO, usa `'arco_request'` y la sección 5A.
+- **Guarda** la solicitud de cancelación y tus respuestas fuera de CierreFlow, como en la sección 5A.
+
+### Si el comando no funciona: el Editor de SQL
+
+Lo mismo se puede hacer en el **Editor de SQL** del panel (sección 0), cambiando solo lo que está entre comillas:
+
+```sql
+select * from private.admin_find_organizations('Hojalatería');
+select private.admin_set_plan('PEGA-AQUI-EL-ID', 'fundador', '2026-12-19', 'Transferencia folio 1234');
+select private.admin_cancel_plan('PEGA-AQUI-EL-ID');                -- termina en su "pagado hasta"
+select private.admin_cancel_plan('PEGA-AQUI-EL-ID', '2026-11-25');  -- garantía: termina ese día
+```
+
+El editor no te pide confirmar: revisa el id y la fecha antes de presionar **Run**.
+
 ## 6. Respaldos y cómo restaurar uno
 
-Cada domingo se hace un respaldo cifrado de toda la base (`RESPALDOS.md`). Si un respaldo falla, GitHub te avisa por correo.
+Cada día (04:23, hora de la Ciudad de México) se hace un respaldo cifrado de toda la base (`RESPALDOS.md`). Si un respaldo falla, GitHub te avisa por correo.
 
 ### Cuándo restaurar
 
@@ -184,7 +289,7 @@ Solo si se perdieron datos de producción o el proyecto de Supabase ya no sirve.
 **2. Descarga el respaldo que quieras restaurar** (normalmente el más reciente):
 
 ```bash
-gh run list --workflow respaldo-semanal.yml --repo Ssaidbl/cierreflow --status success --limit 5
+gh run list --workflow respaldo-diario.yml --repo Ssaidbl/cierreflow --status success --limit 5
 ```
 
 ```bash

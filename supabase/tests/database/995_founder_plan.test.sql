@@ -7,7 +7,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(54);
+select plan(60);
 
 select (now() at time zone 'America/Mexico_City')::date as today \gset
 select (:'today'::date + 30) as paid_1 \gset
@@ -220,6 +220,26 @@ select results_eq(
   format('select name from private.admin_find_organizations(%L)', :'org_b'),
   $$values ('Org B'::text)$$,
   '8.5 y por id del negocio');
+
+-- ── 9. Garantía: el servicio termina hoy ────────────────────────────────────
+select is((private.admin_set_plan(:'org_a', 'fundador', :'paid_2') ->> 'action'), 'plan_assign',
+  '9.1 vuelve al Plan Fundador');
+select throws_ok(format('select private.admin_cancel_plan(%L, %L)', :'org_a', (:'paid_2'::date + 1)::text), '22023', null,
+  '9.2 el servicio no puede terminar después del último día pagado');
+select throws_ok(format('select private.admin_cancel_plan(%L, %L)', :'org_a', (:'today'::date - 1)::text), '22023', null,
+  '9.3 ni antes de hoy');
+select is(
+  (private.admin_cancel_plan(:'org_a', :'today') - 'organization_id'),
+  jsonb_build_object('action', 'plan_cancel', 'plan', 'Fundador', 'service_ends_on', :'today',
+                     'export_until', (:'today'::date + 30)::text),
+  '9.4 con la garantía, el servicio termina hoy y hay 30 días para exportar desde mañana');
+select results_eq(
+  format('select status, paid_until from public.organization_subscriptions where organization_id = %L', :'org_a'),
+  format($$values ('canceled'::text, %L::date)$$, :'today'),
+  '9.5 "pagado hasta" queda en hoy');
+select is((pg_temp.plan_log(:'org_a'))[array_length(pg_temp.plan_log(:'org_a'), 1)],
+  format('plan_cancel|CierreFlow|Fundador|{"status": ["active", "canceled"], "paid_until": ["%s", "%s"]}', :'paid_2', :'today'),
+  '9.6 y la bitácora dice desde qué fecha y hasta cuál');
 
 select * from finish();
 rollback;

@@ -334,8 +334,9 @@ comment on function private.admin_set_plan(uuid, text, date, text) is
   'fecha "pagado hasta" y lo registra en la bitácora. docs/OPERACION-PILOTO.md §5C.';
 revoke all on function private.admin_set_plan(uuid, text, date, text) from public, anon, authenticated, service_role;
 
--- Cancela: efectiva al terminar el último día pagado; después hay 30 días para exportar los datos.
-create function private.admin_cancel_plan(p_organization_id uuid)
+-- Cancela: efectiva al terminar el último día pagado (o el día indicado, p. ej. hoy si pidió la garantía); después
+-- hay 30 días para exportar los datos.
+create function private.admin_cancel_plan(p_organization_id uuid, p_service_ends_on date default null)
 returns jsonb
 language plpgsql
 volatile
@@ -364,10 +365,17 @@ begin
   from public.organization_settings st where st.organization_id = p_organization_id;
   v_tz := coalesce(v_tz, 'America/Mexico_City');
   v_ends := coalesce(v_sub.paid_until, (now() at time zone v_tz)::date);
+  if p_service_ends_on is not null then
+    if p_service_ends_on < (now() at time zone v_tz)::date or p_service_ends_on > v_ends then
+      raise exception 'El servicio puede terminar entre hoy y el último día pagado (%).', v_ends using errcode = '22023';
+    end if;
+    v_ends := p_service_ends_on;
+  end if;
 
   v_audit_mark := coalesce((select max(a.id) from public.audit_logs a), 0);
   update public.organization_subscriptions s
   set status = 'canceled',
+      paid_until = case when v_sub.paid_until is null then null else v_ends end,
       cancel_at = (v_ends + 1)::timestamp at time zone v_tz
   where s.organization_id = p_organization_id;
 
@@ -389,10 +397,11 @@ begin
 end;
 $$;
 
-comment on function private.admin_cancel_plan(uuid) is
-  'Solo el administrador. Cancela el plan: el servicio sigue hasta "pagado hasta" y después hay 30 días para '
-  'exportar los datos (Términos y condiciones). docs/OPERACION-PILOTO.md §5C.';
-revoke all on function private.admin_cancel_plan(uuid) from public, anon, authenticated, service_role;
+comment on function private.admin_cancel_plan(uuid, date) is
+  'Solo el administrador. Cancela el plan: el servicio sigue hasta "pagado hasta" (o hasta p_service_ends_on, entre '
+  'hoy y esa fecha; p. ej. hoy con la garantía) y después hay 30 días para exportar los datos (Términos y '
+  'condiciones). docs/OPERACION-PILOTO.md §5C.';
+revoke all on function private.admin_cancel_plan(uuid, date) from public, anon, authenticated, service_role;
 
 -- Buscar negocios por nombre, correo del dueño o id (para encontrar el id antes de asignar el plan).
 create function private.admin_find_organizations(p_search text)
