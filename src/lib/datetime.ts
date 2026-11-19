@@ -135,3 +135,51 @@ export function startOfDayInZone(date: Date, days = 0, timeZone = businessTimeZo
     (fromDateTimeInputValue(value.replace('T00:00', 'T01:00'), timeZone) as Date)
   )
 }
+
+// ── Días de calendario ("2026-12-19") ────────────────────────────────────────
+// Un día como "pagado hasta" (columna date) no es un instante: no se convierte de zona. Se calcula en UTC solo
+// para que el día nunca se recorra.
+
+const CALENDAR_DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** "2026-12-19" → medianoche UTC de ese día, o null si no es un día que exista (p. ej. 2026-02-30). */
+export function parseCalendarDay(day: string): Date | null {
+  const match = CALENDAR_DAY_PATTERN.exec(day)
+  if (!match) return null
+  const [year, month, date] = match.slice(1).map(Number) as [number, number, number]
+  const value = new Date(Date.UTC(year, month - 1, date))
+  return value.getUTCFullYear() === year &&
+    value.getUTCMonth() === month - 1 &&
+    value.getUTCDate() === date
+    ? value
+    : null
+}
+
+function toCalendarDay(date: Date): string {
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+}
+
+function requireCalendarDay(day: string): Date {
+  const value = parseCalendarDay(day)
+  if (!value) throw new RangeError(`No es un día válido: ${day}`)
+  return value
+}
+
+/** "2026-12-19" + 30 → "2027-01-18". */
+export function addCalendarDays(day: string, days: number): string {
+  const value = requireCalendarDay(day)
+  value.setUTCDate(value.getUTCDate() + days)
+  return toCalendarDay(value)
+}
+
+/**
+ * El mismo día `months` meses después; si ese mes no tiene ese día, el último del mes
+ * ("2027-01-31" + 1 → "2027-02-28").
+ */
+export function addCalendarMonths(day: string, months: number): string {
+  const value = requireCalendarDay(day)
+  const year = value.getUTCFullYear()
+  const month = value.getUTCMonth() + months
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return toCalendarDay(new Date(Date.UTC(year, month, Math.min(value.getUTCDate(), lastDay))))
+}

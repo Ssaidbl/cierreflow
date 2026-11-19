@@ -1,6 +1,6 @@
 // Fechas en español de México y en la zona horaria del negocio (CLAUDE.md, "Localización"; la zona sale de
 // Configuración → Preferencias, src/lib/datetime.ts).
-import { businessTimeZone } from '@/lib/datetime'
+import { businessTimeZone, parseCalendarDay } from '@/lib/datetime'
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>()
 const longDateFormats = new Map<string, Intl.DateTimeFormat>()
@@ -34,6 +34,18 @@ export function formatDateTime(value: string | Date, timeZone = businessTimeZone
   return cached(dateTimeFormats, timeZone, { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(value),
   )
+}
+
+// En UTC porque parseCalendarDay da la medianoche UTC del día: así el día nunca se recorre.
+const calendarDayFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'UTC' })
+
+/**
+ * "19 de diciembre de 2026": un día de calendario ("2026-12-19", como "pagado hasta"), sin conversión de zona
+ * horaria. Un texto que no es un día válido se devuelve igual.
+ */
+export function formatCalendarDate(day: string): string {
+  const value = parseCalendarDay(day)
+  return value ? calendarDayFormat.format(value) : day
 }
 
 const countFormat = new Intl.NumberFormat('es-MX')

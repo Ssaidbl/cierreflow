@@ -32,6 +32,7 @@
     "check:prod-auth": "node scripts/check-production-auth.mjs",
     "check:repo-secrets": "node scripts/check-repo-secrets.mjs",
     "check:worker-observability": "node scripts/check-worker-observability.mjs",
+    "admin:set-plan": "node scripts/admin-set-plan.mjs",
     "deploy:worker": "wrangler deploy && node scripts/check-worker-observability.mjs",
     "pixelate": "node scripts/pixelate-landscapes.mjs",
     "backup:keygen": "node scripts/backup-keys.mjs keygen",

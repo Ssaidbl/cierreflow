@@ -1,24 +1,142 @@
 import { useQuery } from '@tanstack/react-query'
-import { GaugeIcon } from 'lucide-react'
+import { GaugeIcon, TriangleAlertIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
 
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
-import { getPlanUsage } from '@/features/settings/api'
-import { formatCurrency } from '@/lib/format'
+import { getPlanUsage, type PlanUsage } from '@/features/settings/api'
+import {
+  billingState,
+  describePlanPrice,
+  EXPORT_DAYS_AFTER_SERVICE,
+  planStatusBadge,
+  type BillingState,
+} from '@/features/settings/billing'
+import { CIERREFLOW_CONTACT_EMAIL, CIERREFLOW_CONTACT_URL } from '@/lib/contact'
+import { businessTimeZone, dayKeyInZone } from '@/lib/datetime'
+import { formatCalendarDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const count = new Intl.NumberFormat('es-MX')
 
-const STATUS_LABELS: Record<string, string> = {
-  active: 'Activo',
-  trialing: 'En prueba',
-  past_due: 'Pago pendiente',
-  canceled: 'Cancelado',
+function ContactLink() {
+  return (
+    <a href={CIERREFLOW_CONTACT_URL} className="link">
+      {CIERREFLOW_CONTACT_EMAIL}
+    </a>
+  )
+}
+
+function BillingAlert({ children }: { children: ReactNode }) {
+  return (
+    <Alert
+      role="status"
+      className="border-warning/40 bg-warning-soft"
+      data-testid="plan-billing-alert"
+    >
+      <TriangleAlertIcon aria-hidden="true" className="text-warning" />
+      <AlertDescription className="text-foreground">
+        <p>{children}</p>
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+/** Plan cancelado: hasta cuándo hay servicio y hasta cuándo se pueden exportar los datos. */
+function CanceledText({
+  state,
+  organizationId,
+}: {
+  state: Extract<BillingState, { kind: 'canceled' }>
+  organizationId: string
+}) {
+  const exportLink = (
+    <Link to={`/app/${organizationId}/configuracion/exportar`} className="link">
+      Configuración → Exportar datos
+    </Link>
+  )
+  if (!state.serviceEndsOn || !state.exportUntil) return <>Tu plan está cancelado.</>
+  const ends = formatCalendarDate(state.serviceEndsOn)
+  const exportUntil = formatCalendarDate(state.exportUntil)
+  if (!state.ended) {
+    return (
+      <>
+        Tu plan está cancelado. Puedes usar CierreFlow hasta el {ends}. Después tienes{' '}
+        {EXPORT_DAYS_AFTER_SERVICE} días, hasta el {exportUntil}, para exportar tus datos desde{' '}
+        {exportLink}.
+      </>
+    )
+  }
+  if (!state.exportEnded) {
+    return (
+      <>
+        Tu plan está cancelado: terminó el {ends}. Tienes hasta el {exportUntil} para exportar tus
+        datos desde {exportLink}.
+      </>
+    )
+  }
+  return (
+    <>
+      Tu plan está cancelado: terminó el {ends} y el plazo para exportar tus datos terminó el{' '}
+      {exportUntil}.
+    </>
+  )
+}
+
+function CurrentPlanCard({ data, organizationId }: { data: PlanUsage; organizationId: string }) {
+  const timeZone = businessTimeZone()
+  const today = dayKeyInZone(new Date(), timeZone)
+  const state = billingState(data, today, timeZone)
+  const badge = planStatusBadge(data.status, state)
+  const priceLines = describePlanPrice(data.plan, data.planStartedOn, today)
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
+            Plan actual: {data.plan.name}
+            <Badge variant={badge.variant} data-testid="plan-status">
+              {badge.label}
+            </Badge>
+          </h2>
+        </CardTitle>
+        {data.plan.description && <CardDescription>{data.plan.description}</CardDescription>}
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-1" data-testid="plan-price">
+          {priceLines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+        {data.paidUntil && (
+          <p>
+            Pagado hasta: <strong>{formatCalendarDate(data.paidUntil)}</strong>
+          </p>
+        )}
+        {state.kind === 'overdue' && (
+          <BillingAlert>
+            Tu pago venció el {formatCalendarDate(state.paidUntil)}. Puedes seguir usando
+            CierreFlow; para renovarlo, escríbenos a <ContactLink />.
+          </BillingAlert>
+        )}
+        {state.kind === 'canceled' && (
+          <BillingAlert>
+            <CanceledText state={state} organizationId={organizationId} />
+          </BillingAlert>
+        )}
+        <p className="text-sm text-muted-foreground">
+          Para pagos o cambios de plan escríbenos a <ContactLink />.
+        </p>
+      </CardContent>
+    </Card>
+  )
 }
 
 function UsageMeter({
@@ -99,37 +217,7 @@ export function PlanPage() {
         />
       ) : (
         <>
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold">
-                  Plan actual: {usage.data.plan.name}
-                  <Badge variant="secondary">
-                    {STATUS_LABELS[usage.data.status] ?? usage.data.status}
-                  </Badge>
-                </h2>
-              </CardTitle>
-              <CardDescription>
-                {usage.data.plan.priceMonthly === 0
-                  ? 'Sin costo.'
-                  : `${formatCurrency(usage.data.plan.priceMonthly)} al mes.`}{' '}
-                {usage.data.plan.description}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button disabled aria-describedby="change-plan-help">
-                Cambiar plan
-              </Button>
-              <p id="change-plan-help" className="text-sm text-muted-foreground">
-                <Badge variant="outline" className="mr-2">
-                  Próximamente
-                </Badge>
-                {organization.role === 'owner'
-                  ? 'Por ahora solo existe el plan gratuito.'
-                  : 'Por ahora solo existe el plan gratuito. Cuando haya otros, solo el propietario podrá cambiarlo.'}
-              </p>
-            </CardContent>
-          </Card>
+          <CurrentPlanCard data={usage.data} organizationId={organization.id} />
 
           <Card>
             <CardHeader>
