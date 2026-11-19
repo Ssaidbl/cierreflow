@@ -275,8 +275,15 @@ describe('importar por partes', () => {
     )
     const { payload, hints } = prepareImport(table, autoMapColumns(table.headers))
     const parts = splitIntoBatches(payload, 2)
-    // La parte 3 solo traía una duplicada: no se manda.
-    expect(parts.batches.map((batch) => batch.rows.map((row) => row.row))).toEqual([[2, 3], [5]])
+    // Las duplicadas del archivo también se mandan (sin datos, marcadas) para que la base las cuente.
+    expect(parts.batches.map((batch) => batch.rows.map((row) => row.row))).toEqual([
+      [2, 3],
+      [4, 5],
+      [6],
+    ])
+    expect(parts.batches[2]?.rows).toEqual([
+      { row: 6, duplicate_of_row: 3, duplicate_field: 'phone' },
+    ])
     const review = await reviewImport({ organizationId, parts })
     expect(
       review.rows.map((row, index) => `${row.row} ${describeRowResult(row, hints[index])}`),

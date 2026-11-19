@@ -7,9 +7,10 @@
 --   3. WhatsApp con enlaces wa.me (sin API, sin envío automático): la persona confirma que lo envió y queda una
 --      actividad `whatsapp` con metadata {"via": "wa_link"}. CierreFlow no puede confirmar el envío.
 --      lead_list y task_list exponen el teléfono y el nombre del contacto para armar el enlace.
---   4. import_contacts: importación de contactos (CSV/Excel leídos en el navegador) en una transacción, sin
---      duplicados, respetando el límite del plan, segura ante doble clic y con un solo registro en la bitácora,
---      solo con conteos (contact_imports guarda el resultado sin datos personales).
+--   4. import_contacts: importación de contactos (CSV/Excel leídos en el navegador, por partes de 200 filas, cada
+--      parte en una transacción; una fila marcada con duplicate_of_row repite otra de una parte anterior), sin
+--      duplicados, respetando el límite del plan, segura ante doble clic y con un registro por parte en la
+--      bitácora, solo con conteos (contact_imports guarda el resultado sin datos personales).
 --   5. quick_add_lead: "Agregar rápido" crea el contacto y su oportunidad en un paso (atómico).
 --   6. create_organization recibe el giro y precarga sus etapas y plantillas; apply_sector_template aplica la
 --      plantilla del giro a un negocio que ya existe, sin quitar etapas con oportunidades.
@@ -534,6 +535,14 @@ begin
 
       if v_row_num is null then
         v_status := 'invalid'; v_field := 'row'; v_code := 'invalid';
+      elsif v_item ? 'duplicate_of_row' then
+        -- Repite el correo o el teléfono de una fila de OTRA parte del archivo: la encontró el navegador, que ve el
+        -- archivo completo (la importación va por partes). Viene sin datos; aquí solo se cuenta y se reporta.
+        v_status := 'duplicate_file';
+        v_field := case v_item ->> 'duplicate_field' when 'email' then 'email' when 'phone' then 'phone' end;
+        if jsonb_typeof(v_item -> 'duplicate_of_row') = 'number' and (v_item ->> 'duplicate_of_row') ~ '^[0-9]{1,7}$' then
+          v_of_row := (v_item ->> 'duplicate_of_row')::integer;
+        end if;
       elsif v_first is null then
         v_status := 'invalid'; v_field := 'first_name'; v_code := 'required';
       elsif char_length(v_first) > 100 then

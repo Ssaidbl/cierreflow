@@ -15,17 +15,18 @@ import {
 // devuelve el resultado guardado en lugar de importarla otra vez.
 //
 // La base solo ve las filas de cada parte: las duplicadas entre partes se buscan aquí, en todo el archivo, con
-// las mismas reglas que la base (migración 20261119100000, sección 6), y no se mandan.
+// las mismas reglas que la base (migración 20261119100000, sección 6). Se mandan sin datos, marcadas con
+// duplicate_of_row, para que la base las cuente: así cada registro de la bitácora dice lo mismo que la pantalla.
 
 /** Filas por parte. */
 export const IMPORT_BATCH_SIZE = 200
 
 /** Una parte del archivo: se manda en una sola llamada. */
 export type ImportBatch = {
-  /** Primer y último número de fila de la hoja que abarca la parte (incluye las duplicadas que no se mandan). */
+  /** Primer y último número de fila de la hoja que abarca la parte. */
   firstRow: number
   lastRow: number
-  /** Las filas que se mandan, en orden, sin las duplicadas que se encontraron en el navegador. */
+  /** Las filas que se mandan, en orden; las duplicadas encontradas en el navegador van sin datos, marcadas. */
   rows: ImportRowPayload[]
   /** Posición (en las filas del archivo) de cada una de `rows`. */
   positions: number[]
@@ -34,9 +35,8 @@ export type ImportBatch = {
 export type BatchedImport = {
   /** Filas con datos del archivo. */
   total: number
-  /** Solo las partes que tienen algo que mandar. */
   batches: ImportBatch[]
-  /** Filas que repiten el correo o el teléfono de una fila anterior del archivo (no se mandan), por posición. */
+  /** Filas que repiten el correo o el teléfono de una fila anterior del archivo, por posición. */
   fileDuplicates: Map<number, ImportRowResult>
 }
 
@@ -154,8 +154,18 @@ export function splitIntoBatches(
       positions: [],
     }
     chunk.forEach((row, offset) => {
-      if (fileDuplicates.has(start + offset)) return
-      batch.rows.push(row)
+      const duplicate = fileDuplicates.get(start + offset)
+      batch.rows.push(
+        duplicate
+          ? {
+              row: row.row,
+              duplicate_of_row: duplicate.of_row ?? 0,
+              ...(duplicate.field === 'email' || duplicate.field === 'phone'
+                ? { duplicate_field: duplicate.field }
+                : {}),
+            }
+          : row,
+      )
       batch.positions.push(start + offset)
     })
     if (batch.rows.length > 0) batches.push(batch)
@@ -330,12 +340,12 @@ export function mergeOutcomes(
   parts: BatchedImport,
   outcomes: readonly BatchOutcome[],
 ): ImportSummary {
+  // Las duplicadas del archivo van en su parte y las cuenta la base (vienen en result.rows y result.duplicates).
   const rows: (ImportRowView | undefined)[] = Array.from({ length: parts.total })
-  for (const [position, duplicate] of parts.fileDuplicates) rows[position] = duplicate
   const summary: Omit<ImportSummary, 'rows' | 'replayed' | 'failed' | 'allReplayed'> = {
     ready: 0,
     imported: 0,
-    duplicates: parts.fileDuplicates.size,
+    duplicates: 0,
     invalid: 0,
     notImported: 0,
     anyDone: false,

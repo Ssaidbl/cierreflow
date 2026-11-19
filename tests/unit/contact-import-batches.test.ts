@@ -50,22 +50,33 @@ function rows(count: number, firstRow = 2): ImportRowPayload[] {
 const PLAN = { max_contacts: 500, active_contacts: 5, new_contacts: 0, exceeds: false }
 
 /** Lo que respondería la base si todas las filas de la parte estuvieran bien. */
+/** Lo que respondería la base: las filas marcadas con duplicate_of_row cuentan como duplicadas del archivo. */
 function okResult(
   batch: ImportBatch,
   { dryRun, replayed = false }: { dryRun: boolean; replayed?: boolean },
 ): ImportResult {
-  const count = batch.rows.length
+  const duplicates = batch.rows.filter((row) => row.duplicate_of_row !== undefined).length
+  const count = batch.rows.length - duplicates
   return {
     import_id: dryRun ? null : '00000000-0000-4000-8000-000000000000',
     dry_run: dryRun,
     replayed,
-    total_rows: count,
+    total_rows: batch.rows.length,
     imported: dryRun ? 0 : count,
     ready: dryRun ? count : 0,
-    duplicates: 0,
+    duplicates,
     invalid: 0,
     plan: { ...PLAN, new_contacts: count, exceeds: PLAN.active_contacts + count > 500 },
-    rows: batch.rows.map((row) => ({ row: row.row, status: dryRun ? 'ready' : 'imported' })),
+    rows: batch.rows.map((row) =>
+      row.duplicate_of_row !== undefined
+        ? {
+            row: row.row,
+            status: 'duplicate_file',
+            of_row: row.duplicate_of_row,
+            ...(row.duplicate_field ? { field: row.duplicate_field } : {}),
+          }
+        : { row: row.row, status: dryRun ? 'ready' : 'imported' },
+    ),
   }
 }
 
@@ -190,7 +201,7 @@ describe('duplicados en todo el archivo (antes de partirlo)', () => {
     ])
   })
 
-  it('las duplicadas no se mandan: tampoco las que están en otra parte', () => {
+  it('las duplicadas (también las de otra parte) se mandan sin datos, marcadas, para que la base las cuente', () => {
     const payload: ImportRowPayload[] = [
       { row: 2, first_name: 'Ana', email: 'ana@example.com' },
       { row: 3, first_name: 'Beto', phone: '+525511110092' },
@@ -200,10 +211,16 @@ describe('duplicados en todo el archivo (antes de partirlo)', () => {
       { row: 7, first_name: 'Ana tris', email: 'ana@example.com' }, // parte 3, igual a la fila 2
     ]
     const parts = splitIntoBatches(payload, 2)
-    expect(parts.batches.map((batch) => batch.rows.map((row) => row.row))).toEqual([[2, 3], [4]])
-    expect(parts.batches.map((batch) => batch.positions)).toEqual([[0, 1], [2]])
-    // La parte 3 (filas 6 y 7) solo traía duplicadas: no se manda.
-    expect(parts.batches).toHaveLength(2)
+    expect(parts.batches.map((batch) => batch.positions)).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ])
+    expect(parts.batches.flatMap((batch) => batch.rows).slice(3)).toEqual([
+      { row: 5, duplicate_of_row: 2, duplicate_field: 'email' },
+      { row: 6, duplicate_of_row: 3, duplicate_field: 'phone' },
+      { row: 7, duplicate_of_row: 2, duplicate_field: 'email' },
+    ])
     expect([...parts.fileDuplicates.keys()]).toEqual([3, 4, 5])
   })
 })
@@ -241,7 +258,7 @@ describe('revisión por partes', () => {
     const parts = splitIntoBatches(payload, 2)
     expect(parts.batches.map((batch) => batch.rows.map((row) => row.row))).toEqual([
       [2, 3],
-      [4],
+      [4, 5],
       [6],
     ])
     const [first, second, third] = parts.batches.map((batch) => okResult(batch, { dryRun: true }))

@@ -8,7 +8,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(78);
+select plan(82);
 
 \set req_a     'f1111111-0000-4000-8000-000000000001'
 \set req_limit 'f1111111-0000-4000-8000-000000000002'
@@ -469,6 +469,31 @@ select is(array(select concat_ws(' ', e ->> 'status', e ->> 'field', e ->> 'code
                 from jsonb_array_elements(:'bad_rows'::jsonb -> 'rows') with ordinality as t(e, i) order by i),
   array['invalid row invalid', 'invalid row invalid', 'ready'],
   '11.3 un número de fila menor que 1 o con decimales es inválido (campo row)');
+
+-- ── 12. Duplicadas entre partes (las marca el navegador) ─────────────────────
+-- La importación va por partes de 200 filas: una fila que repite otra de una parte anterior llega sin datos, con
+-- duplicate_of_row. La base la cuenta como duplicada del archivo para que la bitácora diga lo mismo que la pantalla.
+select max(id) as audit_before_12 from public.audit_logs \gset
+update public.plans set max_contacts = 500 where code = 'free';
+select pg_temp.login_as(:'owner_b');
+select public.import_contacts(:'org_b',
+  '[{"row": 301, "first_name": "Parte Dos", "email": "parte.dos.991@example.com"},
+    {"row": 302, "duplicate_of_row": 12, "duplicate_field": "email"},
+    {"row": 303, "duplicate_of_row": 40, "duplicate_field": "otra cosa"}]'::jsonb,
+  '99100000-0000-4000-8000-000000000012', false) as flagged \gset
+select pg_temp.logout();
+select is(array(select concat_ws(' ', e ->> 'status', e ->> 'field', e ->> 'of_row')
+                from jsonb_array_elements(:'flagged'::jsonb -> 'rows') with ordinality as t(e, i) order by i),
+  array['imported', 'duplicate_file email 12', 'duplicate_file 40'],
+  '12.1 una fila marcada como duplicada de otra parte cuenta como duplicada del archivo (campo solo email o teléfono)');
+select is(format('%s|%s|%s', :'flagged'::jsonb -> 'imported', :'flagged'::jsonb -> 'duplicates', :'flagged'::jsonb -> 'total_rows'),
+  '1|2|3', '12.2 y entra en los conteos (1 importada, 2 duplicadas, 3 filas)');
+select is((select changes from public.audit_logs
+           where organization_id = :'org_b' and action = 'contacts_import' and id > :audit_before_12),
+  '{"total_rows": 3, "imported": 1, "duplicates": 2, "invalid": 0}'::jsonb,
+  '12.3 la bitácora de esa parte cuenta las duplicadas del archivo');
+select is((select count(*)::int from public.contacts where organization_id = :'org_b' and email_normalized = 'parte.dos.991@example.com'),
+  1, '12.4 solo se importa la fila con datos');
 
 select * from finish();
 rollback;

@@ -67,7 +67,14 @@ export function normalizeImportSource(input: string): string | null {
 }
 
 /** Una fila tal como la recibe public.import_contacts. */
-export type ImportRowPayload = { row: number } & Partial<Record<ImportField, string>>
+export type ImportRowPayload = { row: number } & Partial<Record<ImportField, string>> & {
+    /**
+     * La fila repite el correo o el teléfono de esta fila anterior del archivo (lo encuentra el navegador, que ve el
+     * archivo completo; la base solo ve cada parte). Se manda sin datos: la base solo la cuenta como duplicada.
+     */
+    duplicate_of_row?: number
+    duplicate_field?: 'email' | 'phone'
+  }
 
 /** Datos de una fila que la interfaz necesita aparte de lo que devuelve la base. */
 export type ImportRowHint = {
