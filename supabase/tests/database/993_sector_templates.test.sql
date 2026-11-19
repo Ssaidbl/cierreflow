@@ -10,7 +10,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(74);
+select plan(82);
 
 \set rid1 '5e000000-0000-4000-8000-000000000001'
 \set no_org 'fe000000-0000-4000-8000-000000000001'
@@ -240,7 +240,7 @@ select is(pg_temp.try_apply(:'org_b') ->> 'error', null, '4.5 el dueño sí pued
 select pg_temp.login_as(:'admin_a');
 select pg_temp.try_apply(:'org_a') as r0 \gset
 select pg_temp.logout();
-select is(:'r0'::jsonb - 'kept', '{"sector": "general", "added": [], "removed": [], "templates_added": 0}'::jsonb,
+select is(:'r0'::jsonb - 'kept', '{"sector": "general", "added": [], "removed": [], "templates_added": 0, "templates_skipped": 0}'::jsonb,
   '4.6 un admin también puede; la Org A ya tiene el embudo y las plantillas del giro general: no cambia nada');
 select is(pg_temp.sorted(:'r0'::jsonb -> 'kept'), array['Contactado', 'Cotización enviada', 'Negociación', 'Nuevo'],
   '4.7 y conserva sus 4 etapas abiertas');
@@ -320,8 +320,8 @@ select max(id) as audit_after from public.audit_logs \gset
 
 select is(:'r1'::jsonb ->> 'error', null, '5.8 sin oportunidades en esas etapas, la plantilla se aplica');
 select is((select array_agg(k order by k collate "C") from jsonb_object_keys(:'r1'::jsonb) as t(k)),
-  array['added', 'kept', 'removed', 'sector', 'templates_added'],
-  '5.9 devuelve sector, added, removed, kept y templates_added');
+  array['added', 'kept', 'removed', 'sector', 'templates_added', 'templates_skipped'],
+  '5.9 devuelve sector, added, removed, kept, templates_added y templates_skipped');
 select is(:'r1'::jsonb ->> 'sector', 'barbershop', '5.10 usa el giro guardado en el negocio');
 select is(pg_temp.sorted(:'r1'::jsonb -> 'added'), array['Cita agendada', 'Cita confirmada'],
   '5.11 agrega las etapas del giro que faltaban');
@@ -348,10 +348,10 @@ select results_eq(
 
 -- ── 6. Las plantillas que ya existían no se borran ni se cambian ────────────
 -- Antes de aplicar, la Org A tenía 3 plantillas del giro general (primer contacto, seguimiento de cotización y
--- reactivar), "Promoción de temporada" y una con el nombre de la de agradecimiento de barbería. De las 5 de
--- barbería solo cabe la de recordatorio: 3 chocan por clave y la de agradecimiento por nombre.
-select is(:'r1'::jsonb -> 'templates_added', '1'::jsonb,
-  '6.1 agrega solo la plantilla del giro que no chocaba por clave ni por nombre');
+-- reactivar), "Promoción de temporada" y "agradecimiento" (hecha a mano). Se agregan las 5 de barbería: las que
+-- chocan por nombre (sin importar mayúsculas) llevan el giro entre paréntesis; ninguna existente cambia.
+select is(format('%s|%s', :'r1'::jsonb -> 'templates_added', :'r1'::jsonb -> 'templates_skipped'), '5|0',
+  '6.1 agrega las 5 plantillas de barbería (ninguna se queda fuera)');
 select is((select count(*)::int from (select * from pg_temp.templates_a_before
                                       except
                                       select id, template_key, name, body, sort_order, created_by
@@ -361,16 +361,19 @@ select is((select count(*)::int from public.message_templates
            where organization_id = :'org_a' and name = 'Promoción de temporada' and template_key is null
              and body = 'Hola {nombre}, te esperamos en {negocio}.'), 1,
   '6.3 también la que se hizo a mano');
-select results_eq(
-  format($$ select t.name, t.body, t.sort_order::int, t.created_by from public.message_templates t
-            where t.organization_id = %L and t.template_key = 'appointment_reminder' $$, :'org_a'),
-  format($$ select s.name, s.body, s.sort_order::int, %L::uuid from public.sector_message_templates s
-            where s.sector_code = 'barbershop' and s.template_key = 'appointment_reminder' $$, :'owner_a'),
-  '6.4 la nueva es la de recordatorio de barbería, creada a nombre de quien aplicó la plantilla');
-select is((select count(*)::int from public.message_templates where organization_id = :'org_a' and template_key = 'thanks'),
-  0, '6.5 la de agradecimiento no se agrega: ya había una con el mismo nombre (sin importar mayúsculas)');
+select is((select count(*)::int from public.message_templates m
+           join public.sector_message_templates s
+             on s.sector_code = 'barbershop' and s.template_key = m.template_key
+           where m.organization_id = :'org_a' and m.source_sector = 'barbershop'
+             and m.body = s.body and m.sort_order = s.sort_order and m.created_by = :'owner_a'), 5,
+  '6.4 las nuevas tienen el texto del giro, vienen de barbería y están a nombre de quien aplicó la plantilla');
+select is((select array_agg(name order by name collate "C") from public.message_templates
+           where organization_id = :'org_a' and source_sector = 'barbershop'),
+  array['Agradecimiento (Barbería)', 'Primer contacto (Barbería)', 'Reactivar cliente (Barbería)',
+        'Recordatorio de cita', 'Seguimiento de cotización (Barbería)'],
+  '6.5 si el nombre ya existía (también en minúsculas), la nueva lleva el giro entre paréntesis');
 select is((select count(*)::int from public.message_templates where organization_id = :'org_a'),
-  (select count(*)::int + 1 from pg_temp.templates_a_before), '6.6 en total hay una plantilla más');
+  (select count(*)::int + 5 from pg_temp.templates_a_before), '6.6 en total hay 5 plantillas más');
 
 -- ── 7. Aplicarla dos veces ──────────────────────────────────────────────────
 select pg_temp.stage_snapshot(:'org_a') as stages_a2 \gset
@@ -378,7 +381,7 @@ select pg_temp.template_snapshot(:'org_a') as templates_a2 \gset
 select pg_temp.login_as(:'owner_a');
 select pg_temp.try_apply(:'org_a') as r2 \gset
 select pg_temp.logout();
-select is(:'r2'::jsonb - 'kept', '{"sector": "barbershop", "added": [], "removed": [], "templates_added": 0}'::jsonb,
+select is(:'r2'::jsonb - 'kept', '{"sector": "barbershop", "added": [], "removed": [], "templates_added": 0, "templates_skipped": 0}'::jsonb,
   '7.1 la segunda vez no agrega ni quita etapas ni plantillas');
 select is(pg_temp.sorted(:'r2'::jsonb -> 'kept'), array['Cita agendada', 'Cita confirmada', 'Nuevo'],
   '7.2 conserva las 3 etapas del giro');
@@ -399,8 +402,8 @@ select pg_temp.login_as(:'outsider');
 select pg_temp.try_apply(:'org_g') as r3 \gset
 select pg_temp.logout();
 
-select is(:'r3'::jsonb - 'kept' - 'added' - 'removed', '{"sector": "agency", "templates_added": 0}'::jsonb,
-  '8.1 se aplica el giro agencia; sus 5 plantillas chocan por clave con las que ya había y no se agrega ninguna');
+select is(:'r3'::jsonb - 'kept' - 'added' - 'removed', '{"sector": "agency", "templates_added": 5, "templates_skipped": 0}'::jsonb,
+  '8.1 se aplica el giro agencia y se agregan sus 5 plantillas junto a las de servicios en general');
 select is(pg_temp.sorted(:'r3'::jsonb -> 'added'), array['Propuesta enviada', 'Reunión inicial'],
   '8.2 agrega las etapas que faltan');
 select is(pg_temp.sorted(:'r3'::jsonb -> 'removed'), array['Contactado', 'Cotización enviada'],
@@ -439,6 +442,46 @@ select is((select count(*)::int from public.audit_logs
            where organization_id = :'org_a' and table_name = 'pipeline_stages'
              and id > :audit_before and id <= :audit_after and actor_id is distinct from :'owner_a'),
   0, '9.3 a nombre de quien aplicó la plantilla');
+
+-- ── 10. Ganado o Perdido con el nombre de una etapa del giro ────────────────
+-- El nombre de una etapa es único en el embudo: si Ganado se llama como una etapa del giro, no se puede agregar.
+-- Se avisa con un mensaje claro y no se cambia nada.
+update public.organizations set sector = 'auto_repair' where id = :'org_b';
+update public.pipeline_stages set name = 'Autorizado' where organization_id = :'org_b' and stage_type = 'won';
+select pg_temp.stage_snapshot(:'org_b') as stages_b0 \gset
+select pg_temp.template_snapshot(:'org_b') as templates_b0 \gset
+select pg_temp.login_as(:'owner_b');
+select throws_ok(format('select public.apply_sector_template(%L)', :'org_b'), 'P0001',
+  'No se puede aplicar la plantilla: tu etapa de ventas ganadas se llama "Autorizado", igual que una etapa de tu giro. Cámbiale el nombre y vuelve a intentarlo.',
+  '10.1 Ganado con el nombre de una etapa del giro: mensaje claro');
+select pg_temp.logout();
+select is(pg_temp.stage_snapshot(:'org_b'), :'stages_b0', '10.2 y no cambia ninguna etapa');
+select is(pg_temp.template_snapshot(:'org_b'), :'templates_b0', '10.3 ni ninguna plantilla');
+
+-- ── 11. Máximo de 50 plantillas ─────────────────────────────────────────────
+-- Con 48 plantillas solo caben 2 de las 5 del giro; las etapas se aplican igual y la respuesta dice cuántas no
+-- cupieron. Con 50, no se agrega ninguna y las etapas también se aplican.
+update public.pipeline_stages set name = 'Ganado' where organization_id = :'org_b' and stage_type = 'won';
+insert into public.message_templates (organization_id, name, body, created_by)
+select :'org_b', 'Relleno ' || g, 'Hola {nombre}.', :'owner_b' from generate_series(1, 43) as g;
+select is((select count(*)::int from public.message_templates where organization_id = :'org_b'), 48,
+  '11.1 la Org B tiene 48 plantillas');
+select pg_temp.login_as(:'owner_b');
+select pg_temp.try_apply(:'org_b') as r4 \gset
+select pg_temp.logout();
+select is(format('%s|%s|%s', :'r4'::jsonb ->> 'error', :'r4'::jsonb -> 'templates_added', :'r4'::jsonb -> 'templates_skipped'),
+  '|2|3', '11.2 agrega las 2 que caben y avisa que 3 no cupieron');
+select is((select count(*)::int from public.message_templates where organization_id = :'org_b'), 50,
+  '11.3 el negocio queda en 50 plantillas');
+select is((select array_agg(s.name order by s.position) from public.pipeline_stages s where s.organization_id = :'org_b'),
+  array['Nuevo', 'Diagnóstico', 'Cotización enviada', 'Autorizado', 'En reparación', 'Ganado', 'Perdido'],
+  '11.4 las etapas del giro se aplican aunque no quepan todos los mensajes');
+update public.organizations set sector = 'gym' where id = :'org_b';
+select pg_temp.login_as(:'owner_b');
+select pg_temp.try_apply(:'org_b') as r5 \gset
+select pg_temp.logout();
+select is(format('%s|%s|%s', :'r5'::jsonb ->> 'error', :'r5'::jsonb -> 'templates_added', :'r5'::jsonb -> 'templates_skipped'),
+  '|0|5', '11.5 con 50 plantillas no agrega ninguna, avisa las 5 que no caben y no falla');
 
 select * from finish();
 rollback;

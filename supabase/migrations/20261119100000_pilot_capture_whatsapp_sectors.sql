@@ -123,20 +123,25 @@ create table public.message_templates (
   body text not null check (char_length(trim(body)) between 1 and 1000),
   template_key text
     check (template_key in ('first_contact', 'quote_follow_up', 'appointment_reminder', 'reactivation', 'thanks')),
+  -- De qué giro vino (con template_key). Así se pueden agregar los mensajes de otro giro sin chocar con los que ya
+  -- hay: el negocio cambia de "Servicios en general" a "Barbería" y recibe también los de barbería.
+  source_sector text references public.business_sectors (code),
   sort_order smallint not null default 100 check (sort_order between 0 and 1000),
   created_by uuid default auth.uid() references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint message_templates_source_check check ((source_sector is null) = (template_key is null))
 );
 
 comment on table public.message_templates is
   'Plantillas de mensaje de WhatsApp del negocio. Owner y Admin las administran; todos los miembros las usan. '
-  'Variables: {nombre} {negocio} {servicio} {monto} {responsable}. template_key: de qué plantilla del giro vino '
-  '(null = creada a mano).';
+  'Variables: {nombre} {negocio} {servicio} {monto} {responsable}. source_sector y template_key: de qué plantilla '
+  'del giro vino (null = creada a mano).';
 
 create unique index message_templates_org_name_key on public.message_templates (organization_id, lower(name));
-create unique index message_templates_org_key_key on public.message_templates (organization_id, template_key)
-  where template_key is not null;
+create unique index message_templates_org_sector_key_key
+  on public.message_templates (organization_id, source_sector, template_key) where source_sector is not null;
+create index message_templates_source_sector_idx on public.message_templates (source_sector);
 create index message_templates_created_by_idx on public.message_templates (created_by);
 
 -- Máximo 50 por negocio (cuida el espacio del plan gratuito y la lista para elegir).
@@ -158,7 +163,7 @@ create trigger limit_message_templates before insert on public.message_templates
   for each row execute function private.limit_message_templates();
 create trigger prevent_immutable_changes before update on public.message_templates
   for each row execute function private.prevent_immutable_changes('id', 'organization_id', 'template_key',
-                                                                  'created_by', 'created_at');
+                                                                  'source_sector', 'created_by', 'created_at');
 create trigger set_updated_at before update on public.message_templates
   for each row execute function private.set_updated_at();
 create trigger audit_row_change after insert or update or delete on public.message_templates
@@ -180,7 +185,8 @@ create policy message_templates_delete on public.message_templates
 
 revoke all on table public.message_templates from public, anon, authenticated;
 grant select, delete on table public.message_templates to authenticated;
-grant insert (organization_id, name, body, sort_order, template_key) on table public.message_templates to authenticated;
+grant insert (organization_id, name, body, sort_order, template_key, source_sector)
+  on table public.message_templates to authenticated;
 grant update (name, body, sort_order) on table public.message_templates to authenticated;
 
 -- Bitácora: el nombre de la plantilla como asunto; el texto no se copia (puede ser largo y alguien podría escribir
@@ -868,8 +874,9 @@ begin
   values (v_org_id, v_pipeline_id, 'Ganado', 'won', v_count),
          (v_org_id, v_pipeline_id, 'Perdido', 'lost', v_count + 1);
 
-  insert into public.message_templates (organization_id, name, body, template_key, sort_order, created_by)
-  select v_org_id, t.name, t.body, t.template_key, t.sort_order, v_uid
+  insert into public.message_templates (organization_id, name, body, template_key, source_sector, sort_order,
+                                        created_by)
+  select v_org_id, t.name, t.body, t.template_key, t.sector_code, t.sort_order, v_uid
   from public.sector_message_templates t
   where t.sector_code = v_sector
   order by t.sort_order;
@@ -905,6 +912,10 @@ declare
   v_next_temp integer;
   v_open_count integer;
   v_templates integer;
+  v_missing integer;
+  v_room integer;
+  v_clash text;
+  v_sector_name text;
 begin
   if v_uid is null or p_organization_id is null
      or not private.has_org_role(p_organization_id, array['owner', 'admin']) then
@@ -912,7 +923,7 @@ begin
   end if;
 
   select o.sector into v_sector from public.organizations o where o.id = p_organization_id;
-  select s.stages into v_targets from public.business_sectors s where s.code = v_sector;
+  select s.stages, s.name into v_targets, v_sector_name from public.business_sectors s where s.code = v_sector;
   select p.id into v_pipeline from public.pipelines p
   where p.organization_id = p_organization_id and p.is_default
   for update;
@@ -950,6 +961,19 @@ begin
       v_blocked;
   end if;
 
+  -- Ganado y Perdido no se tocan; si una se llama como una etapa del giro, el nombre chocaría (único por embudo).
+  select string_agg(format('tu etapa de ventas %s se llama "%s"',
+                           case s.stage_type when 'won' then 'ganadas' else 'perdidas' end, s.name),
+                    ' y ' order by s.position)
+    into v_clash
+  from public.pipeline_stages s
+  where s.pipeline_id = v_pipeline and s.stage_type in ('won', 'lost')
+    and lower(trim(s.name)) = any (select lower(trim(t)) from unnest(v_targets) as t);
+  if v_clash is not null then
+    raise exception 'No se puede aplicar la plantilla: %, igual que una etapa de tu giro. Cámbiale el nombre y vuelve a intentarlo.',
+      v_clash;
+  end if;
+
   -- Nuevas etapas, con posiciones provisionales altas (posición única por embudo).
   select coalesce(max(s.position), 0) + 100 into v_next_temp from public.pipeline_stages s where s.pipeline_id = v_pipeline;
   foreach v_target in array v_targets loop
@@ -985,11 +1009,38 @@ begin
   ) as x
   where s.id = x.id and s.position is distinct from x.new_position;
 
-  insert into public.message_templates (organization_id, name, body, template_key, sort_order)
-  select p_organization_id, t.name, t.body, t.template_key, t.sort_order
+  -- Mensajes del giro que el negocio todavía no tiene (por giro y clave). Si ya hay uno con el mismo nombre, el
+  -- nuevo lleva el giro entre paréntesis: "Primer contacto (Barbería)". Nunca se borra ni se cambia uno existente.
+  -- Solo entran los que caben en el máximo de 50 (el resto se informa en templates_skipped); así el trigger del
+  -- límite nunca rechaza la operación completa.
+  select count(*) into v_missing
   from public.sector_message_templates t
   where t.sector_code = v_sector
+    and not exists (select 1 from public.message_templates m
+                    where m.organization_id = p_organization_id and m.source_sector = v_sector
+                      and m.template_key = t.template_key);
+  v_room := greatest(50 - (select count(*) from public.message_templates m
+                           where m.organization_id = p_organization_id), 0);
+
+  insert into public.message_templates (organization_id, name, body, template_key, source_sector, sort_order)
+  select p_organization_id, x.name, t.body, t.template_key, v_sector, t.sort_order
+  from public.sector_message_templates t
+  cross join lateral (
+    select case
+             when exists (select 1 from public.message_templates m
+                          where m.organization_id = p_organization_id and lower(m.name) = lower(t.name))
+             then left(t.name || ' (' || v_sector_name || ')', 60)
+             else t.name
+           end as name
+  ) as x
+  where t.sector_code = v_sector
+    and not exists (select 1 from public.message_templates m
+                    where m.organization_id = p_organization_id and m.source_sector = v_sector
+                      and m.template_key = t.template_key)
+    and not exists (select 1 from public.message_templates m
+                    where m.organization_id = p_organization_id and lower(m.name) = lower(x.name))
   order by t.sort_order
+  limit v_room
   on conflict do nothing;
   get diagnostics v_templates = row_count;
 
@@ -998,7 +1049,8 @@ begin
     'added', to_jsonb(v_added_names),
     'removed', to_jsonb(v_removed_names),
     'kept', to_jsonb(v_kept_names),
-    'templates_added', v_templates);
+    'templates_added', v_templates,
+    'templates_skipped', v_missing - v_templates);
 end;
 $$;
 

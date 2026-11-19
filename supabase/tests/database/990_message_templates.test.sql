@@ -34,13 +34,14 @@ select policies_are('public', 'message_templates', array[
   'message_templates_select', 'message_templates_insert', 'message_templates_update', 'message_templates_delete'],
   '1.7 message_templates tiene una política por operación');
 select columns_are('public', 'message_templates', array[
-  'id', 'organization_id', 'name', 'body', 'template_key', 'sort_order', 'created_by', 'created_at', 'updated_at'],
+  'id', 'organization_id', 'name', 'body', 'template_key', 'source_sector', 'sort_order', 'created_by', 'created_at',
+  'updated_at'],
   '1.8 message_templates tiene exactamente las columnas del diseño');
 select is(
   (select count(*)::int from pg_indexes where schemaname = 'public' and indexname in (
-     'organizations_sector_idx', 'message_templates_org_name_key', 'message_templates_org_key_key',
-     'message_templates_created_by_idx')),
-  4, '1.9 existen los índices del diseño (giro del negocio, nombre único, clave única y autor)');
+     'organizations_sector_idx', 'message_templates_org_name_key', 'message_templates_org_sector_key_key',
+     'message_templates_created_by_idx', 'message_templates_source_sector_idx')),
+  5, '1.9 existen los índices del diseño (giro del negocio, nombre único, giro+clave única, autor y giro de origen)');
 
 select results_eq(
   $$ select code, stages from public.business_sectors order by code collate "C" $$,
@@ -346,10 +347,10 @@ select throws_ok(
   '23514', null, '5.13 al editar también se valida el texto');
 select pg_temp.logout();
 select throws_ok(
-  format('insert into public.message_templates (organization_id, name, body, template_key, created_by)
-          values (%L, %L, %L, %L, %L)',
-         :'org_a', 'Otro primer contacto', 'Hola {nombre}.', 'first_contact', :'owner_a'),
-  '23505', null, '5.14 un negocio no tiene dos plantillas con la misma clave de giro');
+  format('insert into public.message_templates (organization_id, name, body, template_key, source_sector, created_by)
+          values (%L, %L, %L, %L, %L, %L)',
+         :'org_a', 'Otro primer contacto', 'Hola {nombre}.', 'first_contact', 'general', :'owner_a'),
+  '23505', null, '5.14 un negocio no tiene dos plantillas con la misma clave del mismo giro');
 
 -- ── 6. Bitácora: el nombre sí, el texto no ──────────────────────────────────
 select pg_temp.login_as(:'owner_a');

@@ -493,6 +493,7 @@ export type Database = {
           name: string
           organization_id: string
           sort_order: number
+          source_sector: string | null
           template_key: string | null
           updated_at: string
         }
@@ -505,6 +506,7 @@ export type Database = {
           name: string
           organization_id: string
           sort_order?: number
+          source_sector?: string | null
           template_key?: string | null
           updated_at?: string
         }
@@ -516,6 +518,7 @@ export type Database = {
           name?: string
           organization_id?: string
           sort_order?: number
+          source_sector?: string | null
           template_key?: string | null
           updated_at?: string
         }
@@ -533,6 +536,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'organizations'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'message_templates_source_sector_fkey'
+            columns: ['source_sector']
+            isOneToOne: false
+            referencedRelation: 'business_sectors'
+            referencedColumns: ['code']
           },
         ]
       }
