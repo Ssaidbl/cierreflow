@@ -29,3 +29,6 @@ playwright/.cache/
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Worktrees temporales de Claude Code (agentes en paralelo)
+.claude/worktrees/
