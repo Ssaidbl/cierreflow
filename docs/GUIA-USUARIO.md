@@ -67,7 +67,7 @@ Tu lista de clientes. Arriba puedes buscar por nombre, teléfono, correo o empre
 
 ![Lista de contactos](guia-usuario/03-contactos.png)
 
-**Agregar rápido (ideal en el celular):** el botón **Agregar rápido**, arriba en cualquier pantalla, te pide solo el nombre, el teléfono, qué le interesa y, si lo sabes, cuánto costaría. Con eso crea el contacto y su oportunidad, con el próximo seguimiento ya puesto. Si el teléfono ya es de otro cliente, te lo dice y agrega la oportunidad a ese cliente en lugar de repetirlo.
+**Agregar rápido (ideal en el celular):** el botón **Agregar rápido**, arriba en cualquier pantalla, te pide solo el nombre, el teléfono, qué le interesa y, si lo sabes, cuánto costaría. Con eso crea el contacto y su oportunidad, con el próximo seguimiento ya puesto. Si el teléfono ya es de otro cliente, te lo muestra y pregunta **"¿Agregar la oportunidad a este cliente?"**: con **Sí, es el mismo** la oportunidad se le agrega a ese cliente; con **No, es otra persona** escribes otro teléfono.
 
 ![Agregar rápido en el celular](guia-usuario/19-agregar-rapido-celular.png)
 
@@ -98,7 +98,7 @@ Si ya tienes a tus clientes en Excel o en otra lista, no los captures uno por un
 
    ![Revisión antes de importar](guia-usuario/17-importar-revision.png)
 
-5. Toca **Importar**. Al final te dice cuántos entraron y cuántos no, y puedes **descargar las filas que no entraron** para corregirlas y volver a subirlas.
+5. Toca **Importar**. CierreFlow lo manda por partes de 200 filas. Al final te dice cuántos entraron y cuántos no, y puedes **descargar las filas que no entraron** para corregirlas y volver a subirlas. Si una parte no se pudo enviar (por ejemplo, se fue el internet), te dice qué filas faltaron y puedes tocar **Reintentar las filas que faltan**: nada se importa dos veces.
 
    ![Resultado de la importación](guia-usuario/18-importar-resultado.png)
 

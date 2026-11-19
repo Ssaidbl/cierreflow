@@ -468,6 +468,7 @@ Funciones en `private`, `security invoker`, sin `EXECUTE` para `anon` ni `authen
 #### Captura rápida y giros (2026-11-18)
 
 **`import_contacts(p_organization_id uuid, p_rows jsonb, p_request_id uuid default null, p_dry_run boolean default false) → jsonb`**
+La SPA la llama **por lotes de 200 filas** (2026-11-19), uno tras otro, para no depender del límite de tamaño de las peticiones: cada lote es una transacción con su propio `p_request_id`, derivado del contenido (SHA-256 del negocio y las filas del lote), así que reintentar un lote que sí se guardó devuelve lo guardado (`replayed`) y nunca duplica. Los duplicados dentro del archivo entre lotes los detecta la SPA antes de enviar (`src/features/contacts/import/batches.ts`); cada lote deja su propia entrada `contacts_import` en la bitácora.
 `p_rows`: arreglo de 1 a 1,000 objetos `{row, first_name, last_name, company_name, email, phone, source, notes}` (`row` = número de fila del archivo). Responde `{import_id, dry_run, replayed, total_rows, imported, ready, duplicates, invalid, plan: {max_contacts, active_contacts, new_contacts, exceeds}, rows: [{row, status, field?, code?, of_row?}]}` con `status` en `ready` (vista previa), `imported`, `duplicate_file`, `duplicate_existing` o `invalid`. Sin valores en la respuesta.
 - `42501` `Debes iniciar sesión.`
 - `42501` `Solo el propietario o un administrador puede importar contactos.` (también negocio ajeno o inexistente)
