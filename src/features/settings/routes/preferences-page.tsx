@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { ErrorState } from '@/components/shared/error-state'
@@ -9,6 +10,7 @@ import { FormAlert } from '@/components/shared/form-alert'
 import { KeyValueList, KeyValueRow } from '@/components/shared/key-value-list'
 import { SubmitButton } from '@/components/shared/submit-button'
 import { TextField } from '@/components/shared/text-field'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import {
@@ -19,6 +21,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useAuth } from '@/features/auth/use-auth'
+import { useGettingStartedHidden } from '@/features/onboarding/visibility'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import {
   updateOrganizationPreferences,
@@ -206,6 +210,45 @@ export function PreferencesPage() {
           </CardContent>
         </Card>
       )}
+      <GettingStartedVisibilityCard organizationId={organization.id} />
     </div>
+  )
+}
+
+/** "Cómo empezar" en el menú: comodidad de cada persona en este navegador, no del negocio. */
+function GettingStartedVisibilityCard({ organizationId }: { organizationId: string }) {
+  const { user } = useAuth()
+  const [hidden, setHidden] = useGettingStartedHidden(user?.id ?? '', organizationId)
+  return (
+    <Card data-testid="getting-started-visibility">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-base font-semibold">Guía "Cómo empezar"</h2>
+        </CardTitle>
+        <CardDescription>
+          {hidden
+            ? 'Está oculta del menú. Este ajuste es solo tuyo y solo en este navegador.'
+            : 'Aparece en el menú con los primeros pasos. Este ajuste es solo tuyo y solo en este navegador.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          onClick={() => {
+            setHidden(!hidden)
+            toast.success(
+              hidden
+                ? '"Cómo empezar" vuelve a aparecer en el menú.'
+                : 'Ocultamos "Cómo empezar" del menú.',
+            )
+          }}
+        >
+          {hidden ? 'Mostrar en el menú' : 'Ocultar del menú'}
+        </Button>
+        <Button asChild variant="ghost">
+          <Link to={`/app/${organizationId}/como-empezar`}>Abrir la guía</Link>
+        </Button>
+      </CardContent>
+    </Card>
   )
 }

@@ -62,6 +62,7 @@ test('la app, en escritorio', async ({ page }) => {
 
   for (const [path, screen] of [
     ['', 'Inicio'],
+    ['/como-empezar', 'Cómo empezar'],
     ['/contactos', 'Contactos'],
     ['/contactos/nuevo', 'Nuevo contacto'],
     [`/contactos/${contactId}`, 'Ficha del contacto'],

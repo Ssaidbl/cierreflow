@@ -3,6 +3,7 @@ import {
   BriefcaseIcon,
   ContactIcon,
   HouseIcon,
+  ListChecksIcon,
   ListTodoIcon,
   SettingsIcon,
   UsersIcon,
@@ -26,8 +27,12 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { useAuth } from '@/features/auth/use-auth'
 import { totalPending } from '@/features/follow-ups/channels'
 import { useFollowUpSummary } from '@/features/follow-ups/hooks'
+import { useOnboardingProgress } from '@/features/onboarding/hooks'
+import { completedSteps, onboardingSteps } from '@/features/onboarding/rules'
+import { useGettingStartedHidden } from '@/features/onboarding/visibility'
 import type { MyOrganization } from '@/features/organizations/api'
 import { canManageSettings } from '@/features/team/permissions'
 
@@ -51,6 +56,15 @@ export function AppSidebar({
   // Contador de seguimientos pendientes: tareas vencidas + oportunidades activas sin seguimiento al día.
   const followUps = useFollowUpSummary(organization.id)
   const pending = followUps.data ? totalPending(followUps.data) : 0
+  // "Cómo empezar": Owner y Admin, mientras no lo oculten (cada persona, en su navegador).
+  const { user } = useAuth()
+  const isGettingStarted = useMatch({ path: '/app/:orgId/como-empezar', end: true }) !== null
+  const [gettingStartedHidden] = useGettingStartedHidden(user?.id ?? '', organization.id)
+  const showGettingStarted = canManageSettings(organization.role) && !gettingStartedHidden
+  const onboarding = useOnboardingProgress(organization.id, showGettingStarted)
+  const gettingStartedSteps = onboarding.data ? onboardingSteps(onboarding.data) : null
+  const stepsDone = gettingStartedSteps ? completedSteps(gettingStartedSteps) : 0
+  const stepsTotal = gettingStartedSteps?.length ?? 0
 
   return (
     <Sidebar collapsible="icon" aria-label="Menú principal">
@@ -74,6 +88,40 @@ export function AppSidebar({
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              {showGettingStarted && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={isGettingStarted}
+                    tooltip={
+                      gettingStartedSteps
+                        ? `Cómo empezar: ${stepsDone} de ${stepsTotal} pasos`
+                        : 'Cómo empezar'
+                    }
+                  >
+                    <Link
+                      to={`/app/${organization.id}/como-empezar`}
+                      aria-current={isGettingStarted ? 'page' : undefined}
+                      onClick={() => setOpenMobile(false)}
+                    >
+                      <ListChecksIcon aria-hidden="true" />
+                      <span>Cómo empezar</span>
+                      {gettingStartedSteps && (
+                        <span className="sr-only">{`(${stepsDone} de ${stepsTotal} pasos)`}</span>
+                      )}
+                    </Link>
+                  </SidebarMenuButton>
+                  {gettingStartedSteps && (
+                    <SidebarMenuBadge
+                      aria-hidden="true"
+                      data-testid="getting-started-count"
+                      className="rounded-full bg-sky/15 text-foreground"
+                    >
+                      {`${stepsDone}/${stepsTotal}`}
+                    </SidebarMenuBadge>
+                  )}
+                </SidebarMenuItem>
+              )}
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isContacts} tooltip="Contactos">
                   <Link

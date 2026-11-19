@@ -95,6 +95,13 @@ export const router = createBrowserRouter([
                 }),
               },
               {
+                path: 'como-empezar',
+                lazy: async () => ({
+                  Component: (await import('@/features/onboarding/routes/getting-started-page'))
+                    .GettingStartedPage,
+                }),
+              },
+              {
                 path: 'contactos',
                 lazy: async () => ({
                   Component: (await import('@/features/contacts/routes/contacts-page'))
