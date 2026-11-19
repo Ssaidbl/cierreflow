@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { PlusIcon, TriangleAlertIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useWatch, type UseFormReturn } from 'react-hook-form'
 import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -230,9 +230,21 @@ function QuickAddForm({
   }
 
   // Con un contacto existente solo hacen falta "¿Qué le interesa?" y el valor: el nombre escrito no se usa.
+  // Después de un intento con errores, esos dos campos se revisan mientras se escribe (como hace handleSubmit en
+  // el camino normal). Si no, el error se quitaba recién al salir del campo: al tocar el botón, el aviso
+  // desaparecía, el botón subía y el toque caía fuera de él.
+  const [existingAttempted, setExistingAttempted] = useState(false)
+  const [title, value] = useWatch({ control: form.control, name: ['title', 'value'] })
+  useEffect(() => {
+    if (existingAttempted) void form.trigger(['title', 'value'])
+  }, [existingAttempted, form, title, value])
+
   async function addToExisting(match: DuplicateMatch) {
     const valid = await form.trigger(['title', 'value'], { shouldFocus: true })
-    if (!valid) return
+    if (!valid) {
+      setExistingAttempted(true)
+      return
+    }
     await run(() => create(form.getValues(), match))
   }
 
