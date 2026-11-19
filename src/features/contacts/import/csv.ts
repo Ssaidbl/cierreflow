@@ -5,6 +5,7 @@ import {
   MAX_IMPORT_ROWS,
   type ImportTable,
 } from '@/features/contacts/import/table'
+import { toCsv } from '@/lib/csv'
 
 // Lectura y escritura de CSV. papaparse se carga solo cuando hace falta (import dinámico): no entra en el
 // paquete principal de la app.
@@ -85,27 +86,9 @@ export async function parseCsv(bytes: Uint8Array): Promise<ImportTable> {
 }
 
 // ── Escritura ────────────────────────────────────────────────────────────────
-
-// Inyección de fórmulas (docs/SECURITY.md): un texto que empieza con = + - @ (o tabulador o retorno) Excel lo
-// interpreta como fórmula al abrir el CSV. Se le antepone un apóstrofo para que quede como texto.
-const FORMULA_START = /^[=+\-@\t\r]/
-
-export function escapeFormula(value: string): string {
-  return FORMULA_START.test(value) ? `'${value}` : value
-}
-
-function csvCell(value: string): string {
-  const safe = escapeFormula(value)
-  return /[",\r\n;]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
-}
-
-/**
- * Filas → CSV para Excel: UTF-8 con BOM (sin él, Excel en Windows muestra mal los acentos), separado por comas
- * y con saltos de línea CRLF. Cada celda se protege contra fórmulas.
- */
-export function toCsv(rows: readonly (readonly string[])[]): string {
-  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`
-}
+// El escritor genérico, con la protección contra fórmulas, está en src/lib/csv.ts (lo usa también la exportación
+// de datos); se reexporta aquí para quien ya lo importaba de este módulo.
+export { escapeFormula, toCsv } from '@/lib/csv'
 
 /** Plantilla CSV: solo la fila de títulos (sin datos de ejemplo que se pudieran importar por error). */
 export function csvTemplate(): string {
