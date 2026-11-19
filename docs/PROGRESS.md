@@ -1132,6 +1132,36 @@ Lo configuró Codex en el navegador del usuario, con las instrucciones de esta s
 - **Queda 1 fila en `auth.flow_state`** del 2026-11-18 08:47 UTC (`email/signup`) que apunta a una cuenta que ya no existía antes de esta sesión (la "Cuenta A" sin confirmar que se borró desde el panel, `DEPLOYMENT.md` §8). No tiene correos. No se borró: falta la autorización del usuario.
 
 **Pendiente**
-- Decidir si se borra esa fila de `auth.flow_state`.
+- ~~Decidir si se borra esa fila de `auth.flow_state`.~~ El usuario decidió dejarla (2026-11-18).
 - Con un restaurado de respaldo, las cancelaciones posteriores se repiten a mano (`OPERACION-PILOTO.md` §5A).
 - Revisión legal de los plazos ARCO (`OPERACION-PILOTO.md` §7).
+
+## Workers Logs no estaba aplicado en el Worker (2026-11-18)
+
+**Reporte del usuario:** en Cloudflare → `cierreflow` → Settings → Observability, Logs, Traces e Issues aparecían apagados en Production. El panel mostraba "Update your Wrangler configuration with these changes to keep deployments in sync" y sugería `"observability": { "enabled": false }`.
+
+**Causa:**
+- `wrangler.jsonc` y `dist/cierreflow/wrangler.json` siempre tuvieron la configuración correcta.
+- La API de Cloudflare (`GET …/workers/scripts/cierreflow/script-settings`) devolvía **`observability: null`**: nunca se aplicó al Worker. No fue que alguien la apagara.
+- La configuración de observability es del Worker, no de cada versión: `wrangler versions view 245c7fca` no la incluye.
+- En `wrangler` 4.164, un Worker que ya existe se despliega en dos pasos: sube la versión y luego aplica observability con `PATCH …/script-settings`.
+- Ese segundo paso va dentro de un `try/catch` que, si falla, solo avisa *"Could not apply service and environment tags…"* y deja terminar el despliegue (`node_modules/wrangler/wrangler-dist/cli.js`, `patchNonVersionedScriptSettings`).
+- No se conserva la salida del despliegue `245c7fca` (2026-11-18 23:01 UTC), así que no se puede saber por qué falló esa petición. Lo comprobado es que la configuración no estaba en el Worker.
+
+**Hecho:**
+- `pnpm check:worker-observability` (`scripts/check-worker-observability.mjs`):
+  - lee la configuración real en la API de Cloudflare con la sesión de wrangler (`wrangler auth token --json` dentro del proceso; nunca imprime el token); solo lee;
+  - falla si observability o logs están apagados, si los invocation logs están encendidos o si los traces no coinciden con `wrangler.jsonc`.
+  - Lógica en `scripts/lib/worker-observability.mjs`, probada en `tests/config/worker-observability.test.ts` (6 casos, entre ellos `null`, apagado desde el panel e invocation logs encendidos).
+- `pnpm deploy:worker` = `wrangler deploy && node scripts/check-worker-observability.mjs`: el despliegue documentado (`DEPLOYMENT.md` §2, paso 5) ya no termina "bien" sin registros.
+- Documentación: `DEPLOYMENT.md` §2 y §4, `MONITORING.md` §1 y §2.3, `OPERACION-PILOTO.md` §8.
+
+**Comprobado:**
+- Antes del despliegue: `pnpm check:worker-observability` → `observability en Cloudflare: null`, 3 FALLA, código 1.
+- Suite: `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` 0, `pnpm test` 351/351 (31 archivos), `pnpm build` 0. Sin cambios de SQL.
+- Build de producción con el piloto: `check:secrets` sin secretos (137 archivos), 0 referencias a local, CSP con el Supabase de producción; `dist/cierreflow/wrangler.json` con observability encendido, sin invocation logs.
+- `pnpm deploy:worker` (versión `e436ccf6`, sin el aviso de "tags"). La comprobación leyó `{"enabled":true,…,"logs":{"enabled":true,…,"invocation_logs":false},"traces":{"enabled":false,…}}`: 4 OK, código 0.
+- `/api/v1/health` 200, portada 200, `X-Frame-Options: DENY` y CSP.
+- No se pudo comprobar que llegue un registro: el Worker solo registra errores y, sin invocation logs, una petición normal no deja ninguno. No se provocó un error en producción.
+
+**Pendiente:** que el usuario confirme en el panel que Logs aparece encendido, Invocation logs apagado y que el aviso desapareció.

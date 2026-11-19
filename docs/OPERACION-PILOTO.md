@@ -279,6 +279,10 @@ Si quien escribe es **cliente de un negocio**, el responsable de sus datos es es
 
 **Revisión de errores dos veces por semana (Workers Logs no manda alertas y solo guarda 3 días):** cada lunes y cada jueves, en Cloudflare → Workers & Pages → `cierreflow` → **Observability**, filtra `event = "unhandled_error"` de los últimos 3 días (es lo que guarda el plan gratuito). Si hay alguno, anota `path` y `error.message` (ya vienen sin datos personales) y abre una tarea para corregirlo. Ninguno: no hay nada que hacer.
 
+**Si en Settings → Observability ves los registros apagados**, o aparece el aviso *"Update your Wrangler configuration…"*, no lo cambies en el panel. Corre `pnpm check:worker-observability`:
+- si dice **FALLA**, vuelve a desplegar con `pnpm deploy:worker` (`DEPLOYMENT.md` §2, pasos 4 y 5);
+- si todo dice **OK**, avísame qué muestra el panel.
+
 ## 9. Cuando termine el piloto
 
 El paso al lanzamiento abierto (dominio, correo, CAPTCHA y registro abierto) está en `ROADMAP.md`, fase "Lanzamiento abierto".

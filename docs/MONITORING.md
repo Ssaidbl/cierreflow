@@ -10,7 +10,7 @@
 
 ## 1. Estado actual (comprobado el 2026-11-18)
 
-- **Worker:** `app.onError` registra el error con `console.error` (`worker/index.ts`). `wrangler.jsonc` **no** tiene bloque `observability`, así que esos registros solo se ven en vivo con `pnpm exec wrangler tail`. No se guardan.
+- **Worker (antes del 2026-11-18):** `app.onError` registraba el error con `console.error` (`worker/index.ts`). `wrangler.jsonc` **no** tenía bloque `observability`, así que esos registros solo se veían en vivo con `pnpm exec wrangler tail`. Hoy: §2.3.
 - **Navegador:** `RouteErrorPage` (`src/app/routes/route-error-page.tsx`) muestra el error al usuario, pero nadie se entera.
 - **Caídas:** no hay monitor. Si la app se cae, nos enteramos cuando un cliente avisa.
 - Comprobación manual con `curl` (sin crear nada):
@@ -82,6 +82,12 @@ Configuración real en `wrangler.jsonc` (comprobada en `tests/config/wrangler-co
 - Pruebas: `tests/integration/worker/log.test.ts` (un error real con correo, teléfono, id, IP, `User-Agent` y query string queda registrado sin ninguno de ellos).
 - Dónde verlos: Cloudflare → Workers & Pages → `cierreflow` → **Observability** (o `pnpm exec wrangler tail` en vivo). Se conservan 3 días en el plan gratuito.
 - **Revisión:** lunes y jueves, en `OPERACION-PILOTO.md` §8: Workers Logs no manda alertas y el plan gratuito guarda 3 días, así que una revisión semanal perdería errores.
+- **Estar en `wrangler.jsonc` no basta (incidente del 2026-11-18).** La configuración de observability es del Worker, no de cada versión.
+  - `wrangler deploy` (4.164) sube la versión y después la aplica con otra petición (`PATCH …/script-settings`).
+  - Si esa petición falla, wrangler se traga el error y solo avisa *"Could not apply service and environment tags…"*. El despliegue parece correcto.
+  - Así pasó: el Worker tenía `observability: null` en la API desde el despliegue `245c7fca`, y el panel mostraba Logs apagado y sugería `"observability": { "enabled": false }`.
+  - Por eso se despliega con **`pnpm deploy:worker`**: `wrangler deploy` y luego `pnpm check:worker-observability`. Esa comprobación lee la configuración real en la API de Cloudflare con la sesión de wrangler, sin mostrar el token, y falla si los registros están apagados, si los invocation logs están encendidos o si los traces no coinciden con `wrangler.jsonc`. La lógica está probada en `tests/config/worker-observability.test.ts`.
+  - **No cambies Observability desde el panel:** el siguiente despliegue lo regresaría a `wrangler.jsonc`, y entre tanto la comprobación falla.
 
 ### 2.4 Endpoint propio para la SPA (C)
 

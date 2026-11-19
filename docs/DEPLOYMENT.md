@@ -42,7 +42,7 @@ Lo que pide abrir el navegador lo corre el usuario en su terminal. La contraseñ
    - `dist/client/_headers` lleva `connect-src 'self' https://dpqcnkhzsamtifyxiaux.supabase.co wss://…`;
    - 0 referencias a `127.0.0.1:54321`;
    - "Sin secretos en dist/client (131 archivos revisados)".
-5. **Desplegar:** `pnpm exec wrangler deploy` usa la configuración que genera el build (`dist/cierreflow/wrangler.json`). Detalles:
+5. **Desplegar:** `pnpm deploy:worker`, que corre `wrangler deploy` con la configuración que genera el build (`dist/cierreflow/wrangler.json`) y después `pnpm check:worker-observability`, que confirma en la API de Cloudflare que los registros quedaron encendidos y sin invocation logs. Si la comprobación falla, el despliegue no está terminado (`MONITORING.md` §2.3). Detalles:
    - el subdominio `cierreflow.workers.dev` se creó con el primer despliegue;
    - el certificado TLS tardó unos 2 minutos (antes: `TLS alert, handshake failure`);
    - bindings: `API_RATE_LIMITER` (60 por 60 s) y `ASSETS`.
@@ -128,7 +128,7 @@ Riesgo hoy: bajo. La API del Worker solo tiene `/api/v1/health`, y los datos van
 
 ### Registros (Workers Logs)
 
-Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan gratuito: 200,000 registros al día, 3 días): sin `invocation_logs` y con `redact_query_string`, para no guardar datos personales. Se aplica con cada `wrangler deploy` (el build lo copia a `dist/cierreflow/wrangler.json`). Revisión: `OPERACION-PILOTO.md` §8; detalle: `MONITORING.md` §2.3.
+Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan gratuito: 200,000 registros al día, 3 días): sin `invocation_logs` y con `redact_query_string`, para no guardar datos personales. Se aplica con cada `wrangler deploy` (el build lo copia a `dist/cierreflow/wrangler.json`), pero **wrangler puede fallar al aplicarlo sin decirlo** (pasó con la versión `245c7fca`): por eso se despliega con `pnpm deploy:worker`, que lo comprueba en la API de Cloudflare. Comprobación aislada: `pnpm check:worker-observability`. Revisión: `OPERACION-PILOTO.md` §8; detalle: `MONITORING.md` §2.3.
 
 ## 5. Límites del plan gratuito que nos afectan (comprobados en la sesión 9A)
 
