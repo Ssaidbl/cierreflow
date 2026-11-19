@@ -30,8 +30,17 @@ export function localSql(sql: string): string {
   ).trim()
 }
 
-/** Crea un usuario con correo confirmado y contraseña (como la seed). Devuelve su id. */
-export function createConfirmedUser(email: string, password: string, fullName: string): string {
+/**
+ * Crea un usuario con correo confirmado y contraseña (como la seed). Devuelve su id. Por defecto ya aceptó los
+ * Términos y condiciones vigentes, como los de la seed; `{ acceptTerms: false }` para probar la pantalla de
+ * aceptación (tests/e2e/terms.spec.ts).
+ */
+export function createConfirmedUser(
+  email: string,
+  password: string,
+  fullName: string,
+  { acceptTerms = true }: { acceptTerms?: boolean } = {},
+): string {
   const id = randomUUID()
   localSql(`
     insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -46,8 +55,16 @@ export function createConfirmedUser(email: string, password: string, fullName: s
     values (gen_random_uuid(), ${sqlLiteral(id)}, ${sqlLiteral(id)}, 'email',
       jsonb_build_object('sub', ${sqlLiteral(id)}, 'email', ${sqlLiteral(email)}, 'email_verified', true),
       now(), now(), now());
+    ${acceptTerms ? acceptCurrentTermsSql([id]) : ''}
   `)
   return id
+}
+
+/** SQL que registra que esas cuentas aceptaron la versión vigente de los términos (como la seed). */
+function acceptCurrentTermsSql(userIds: readonly string[]): string {
+  return `insert into public.terms_acceptances (user_id, terms_version)
+    select u.id, (select max(v.version) from public.terms_versions v)
+    from unnest(array[${userIds.map(sqlLiteral).join(', ')}]::uuid[]) as u(id);`
 }
 
 /** Hace que todas las sesiones del usuario parezcan creadas hace `hours` horas. */
@@ -125,6 +142,7 @@ export function createTenant(): Tenant {
       jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true, 'phone_verified', false),
       now(), now(), now()
     from auth.users u where u.id in (${o}, ${a}, ${m});
+    ${acceptCurrentTermsSql([owner.id, admin.id, member.id])}
 
     ${claims(owner.id)}
     select public.create_organization(${sqlLiteral(organizationName)});
