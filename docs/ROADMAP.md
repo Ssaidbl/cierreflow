@@ -228,8 +228,8 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 
 **También antes de abrir:**
 - Aviso de privacidad revisado por un abogado (`OPERACION-PILOTO.md` §7).
-- **Plan Pro de Supabase** (💲 mensual): respaldos administrados y sin pausa del proyecto. Los respaldos semanales cifrados (`RESPALDOS.md`) pueden seguir como copia adicional.
-- Precios, IVA y cobro del plan de pago.
+- **Plan Pro de Supabase** (💲 mensual): respaldos administrados y sin pausa del proyecto. Los respaldos diarios cifrados (`RESPALDOS.md`) pueden seguir como copia adicional.
+- ~~Precios, IVA y cobro del plan de pago.~~ Plan Fundador, más IVA, cobro manual (fase "Primeros clientes").
 
 **Criterios de aceptación:**
 1. Registro, confirmación y recuperación de contraseña funcionan con un correo cualquiera, en español.
@@ -237,6 +237,18 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 3. 61 peticiones seguidas a `/api/v1/health` → al menos un `429`.
 4. Turnstile bloquea un registro sin token por la API.
 5. Suite completa en verde, también contra el build sin `VITE_PILOT_MODE`.
+
+## Fase "Primeros clientes" — Plan Fundador (2026-11-19)
+
+**Estado: hecho en local, pendiente de la aprobación del usuario para aplicar la migración y desplegar.** Para cobrar a los primeros clientes (talleres de hojalatería y pintura) sin servicios de pago.
+
+- **Términos y condiciones** (`/terminos`, borrador pendiente de revisión legal) y su aceptación registrada: al entrar por primera vez y con cada versión nueva; la del Owner cuenta como la del negocio (`DATABASE.md` §3.22).
+- **Plan Fundador:** $990 de puesta en marcha, $699 al mes fijo 12 meses y después $799, más IVA, por transferencia, con los mismos límites que `free`. Solo el administrador lo asigna, renueva o cancela (`pnpm admin:set-plan`, `OPERACION-PILOTO.md` §5C). "Plan y uso" muestra precio, "pagado hasta" y el contacto; si la fecha pasó, aviso para Owner y Admin sin bloquear.
+- **Exportar datos** (Owner y Admin) a Excel y CSV, por lotes; en la bitácora solo conteos.
+- **Respaldos diarios** (antes semanales), con el mismo cifrado y 90 días de retención.
+- Portada, login e invitación: "Acceso por invitación".
+
+**Criterios de aceptación** (del usuario): typecheck, lint, format:check, pnpm test, supabase test db, test:e2e (con accesibilidad), build, check:secrets, check:repo-secrets, pnpm audit --prod y db advisors en verde.
 
 ## Fase 4 — Integraciones comerciales (prompt original §14; fuera del MVP)
 
@@ -249,7 +261,7 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 - Integraciones como "Próximamente" en Configuración, sin botones ni estados falsos.
 
 **Backlog, en orden:**
-1. **Decisiones del usuario (después del piloto):** proveedor de pagos (Stripe o Mercado Pago), precios con o sin IVA, facturación (CFDI), política de cancelación, si `webhook_events` puede tener `organization_id` nulo (choca con la regla de `CLAUDE.md`) y quién conecta WhatsApp (propuesta: solo el owner).
+1. **Decisiones del usuario (después del piloto):** proveedor de pagos (Stripe o Mercado Pago), facturación (CFDI) (ya decidido el 2026-11-19: precios más IVA y cancelación al final del periodo pagado con 30 días para exportar, `/terminos`), si `webhook_events` puede tener `organization_id` nulo (choca con la regla de `CLAUDE.md`) y quién conecta WhatsApp (propuesta: solo el owner).
 2. **Webhooks en el Worker:** `POST /api/v1/webhooks/<proveedor>`, cuerpo crudo, firma en tiempo constante, tolerancia de la marca de tiempo, tabla `webhook_events` con `unique (provider, event_id)` (pgTAP primero) y procesamiento idempotente. Antes: rate limiting real del Worker (fase "Lanzamiento abierto", paso 7).
 3. **Proveedor de pagos:** implementación de `PaymentProvider` (`worker/integrations/stripe.ts` o `mercadopago.ts`), checkout alojado, "Cambiar plan" para el owner, activación solo con `confirmsActivation`, cancelación y avisos de pago fallido. Pruebas con eventos firmados de prueba.
 4. **Suscripciones:** renovaciones, `past_due`, periodo de gracia y qué pasa con los límites al bajar de plan.
@@ -280,7 +292,7 @@ Registrados por decisión del usuario el 2026-11-17. Ninguno bloquea el MVP loca
 - ~~**Repositorio remoto**~~ ✅ Creado el 2026-11-17 con autorización del usuario: https://github.com/Ssaidbl/cierreflow (privado). Sigue sin hacerse push sin que el usuario lo pida.
 - **CAPTCHA en registro e inicio de sesión:** sin CAPTCHA en el MVP; se decide antes de producción.
 - **Supabase Pro:** se presupuesta cuando haya clientes reales (la pausa a los 7 días y la falta de backups del plan Free no son aceptables en producción).
-- **Planes de pago:** precios, IVA y cobro se definen cuando haya cobro. En el MVP solo existe el plan `free`.
+- ~~**Planes de pago:** precios, IVA y cobro se definen cuando haya cobro. En el MVP solo existe el plan `free`.~~ **2026-11-19:** Plan Fundador con cobro manual por transferencia (fase "Primeros clientes", abajo). El cobro automático sigue en la fase 4.
 - **Monitoreo gratuito de errores y caídas** (autorizado el 2026-11-18): Workers Logs activo y sin datos personales; UptimeRobot Free con 3 monitores en Up y prueba de alerta con correo recibido (2026-11-18, `MONITORING.md` §3.6). Los errores del navegador (`/api/v1/client-errors`) esperan al rate limiting real del Worker.
 - **Reescritura de las políticas RLS por rendimiento — requisito, no se hace ahora (decisión del usuario, 2026-11-18).** Medido el 2026-11-18 con `scripts/sql/measure-main-lists-10k.sql` (10,000 contactos, oportunidades y tareas en un negocio; caché caliente, como member): contactos 55 ms, búsqueda 66 ms, lista de oportunidades 154 ms, tablero 52 ms, tareas vencidas 77 ms, Inicio 174 ms (meta del criterio 2 de la sesión 9: < 50 ms). Las consultas usan índices, pero las políticas evalúan `private.is_org_member()` fila por fila, y la de `tasks` (vía `task_list`) recorre `contacts` y `leads` completos para saber si lo ligado está en la papelera.
   - **Es obligatoria antes de cualquiera de estos dos casos, lo que ocurra primero:** subir los límites de los planes (hoy 500 contactos y 200 oportunidades activas por negocio), o pasar de **unos 10 negocios activos**.

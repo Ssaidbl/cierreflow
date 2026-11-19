@@ -1,6 +1,6 @@
 # Base de datos — diseño
 
-> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio. **Borrado de cuentas, 2026-11-18** (`20261119000000_account_deletion.sql`): `account_deletions` (§3.17) y `private.delete_account` (§4.6). **Preparación del piloto, 2026-11-18** (`20261119100000_pilot_capture_whatsapp_sectors.sql`): catálogo de giros (§3.18), `organizations.sector`, plantillas de mensaje (§3.19), registro de importaciones (§3.20), metadata de WhatsApp en `activities`, teléfono del contacto en `lead_list` y `task_list`, y las RPC `import_contacts`, `quick_add_lead`, `apply_sector_template` y `create_organization` con giro (§4.7).
+> Estado: **aprobado** (diseño de la sesión 0; dudas resueltas por el usuario el 2026-11-17, ver §7). **Implementado en la sesión 2** (`supabase/migrations/20261117170000…170700`): `profiles`, `plans`, `organizations`, `organization_members`, `organization_invitations`, `organization_settings`, `organization_subscriptions`, `pipelines`, `pipeline_stages`, `tasks` (sin `contact_id`/`lead_id`), `audit_logs` y `usage_events`. **Sesión 4** (`20261117190000_contacts_and_activities.sql`): `contacts` y `activities` (adelantada; solo con `contact_id` por ahora). **Sesión 5** (`20261117200000_leads.sql`): `leads`, la vista `lead_list`, `activities.lead_id` y la fecha real de las actividades. **Sesión 6** (`20261117220000_task_links_and_assignments.sql`): `tasks.contact_id`/`lead_id`, `task_assignments`, la vista `task_list` y las RPC `create_task`/`update_task`. **Sesión 8** (`20261117240000_dashboard.sql`): funciones del panel (§4.2) e índices `leads (organization_id, closed_at)` parcial (cerradas, sin papelera) y `activities (organization_id, occurred_at desc)`. **Sesión 9** (`20261118000000_security_review_s9.sql`, `20261118010000_audit_and_search_privacy.sql`): máximo de 2 negocios también al transferir, bitácora sin valores personales y RPC de búsqueda. **Sesión 7** (`20261117230000_team_and_settings.sql`): acciones explícitas y nombres legibles en `audit_logs`, límite de usuarios también en `organization_invitations` (trigger), RPC `add_pipeline_stage` y `reorder_pipeline_stages`, y el trigger `restrict_stage_delete_with_leads`. **Auditoría de cumplimiento, 2026-11-18** (`20261118200000_idempotent_creates.sql`, `20261118210000_trash_and_usage_retention.sql`, `20261118220000_business_timezone.sql`): `request_id` contra envíos repetidos (§4.5), purga de la papelera a 30 días y de `usage_events` a 12 meses (§4.4), y el Inicio en la zona horaria del negocio. **Borrado de cuentas, 2026-11-18** (`20261119000000_account_deletion.sql`): `account_deletions` (§3.17) y `private.delete_account` (§4.6). **Preparación del piloto, 2026-11-18** (`20261119100000_pilot_capture_whatsapp_sectors.sql`): catálogo de giros (§3.18), `organizations.sector`, plantillas de mensaje (§3.19), registro de importaciones (§3.20), metadata de WhatsApp en `activities`, teléfono del contacto en `lead_list` y `task_list`, y las RPC `import_contacts`, `quick_add_lead`, `apply_sector_template` y `create_organization` con giro (§4.7). **Cobro a los primeros clientes, 2026-11-19** (`20261119200000_terms_founder_plan_export.sql`): Términos y condiciones con aceptación registrada (§3.22), Plan Fundador y suscripción con "pagado hasta" (§3.2, §3.14), funciones del administrador para asignar, renovar y cancelar planes, exportación de datos por lotes (§4.8) y el motivo `service_ended` al borrar cuentas (§3.17).
 
 Motor: PostgreSQL de Supabase (local con la CLI; versión mayor en `docs/ARCHITECTURE.md`).
 
@@ -58,7 +58,10 @@ No pertenece a una organización: un usuario puede estar en varias.
 | `code` | text | NN, UQ, `check (code ~ '^[a-z0-9_]{2,40}$')` (p. ej. `free`) |
 | `name` | text | NN, `<= 60` |
 | `description` | text | null, `<= 500` |
-| `price_monthly` | numeric(14,2) | NN, default 0, `>= 0` (MXN). Si incluye IVA o no se define cuando haya cobro (decisión del usuario, 2026-11-17) |
+| `price_monthly` | numeric(14,2) | NN, default 0, `>= 0` (MXN, **sin IVA**: el IVA se agrega al facturar; decisión del usuario, 2026-11-19) |
+| `setup_fee` | numeric(14,2) | NN, default 0, `>= 0`. Puesta en marcha (pago único, MXN, sin IVA). 2026-11-19 |
+| `price_lock_months` | smallint | null, `1..120`. Meses de precio fijo desde `organization_subscriptions.plan_started_on`. 2026-11-19 |
+| `price_monthly_after_lock` | numeric(14,2) | null, `>= 0`. Mensualidad al terminar el precio fijo. `check ((price_lock_months is null) = (price_monthly_after_lock is null))`. 2026-11-19 |
 | `max_members` | integer | null = ilimitado, `> 0` |
 | `max_contacts` | integer | null = ilimitado, `> 0` |
 | `max_active_leads` | integer | null = ilimitado, `> 0` |
@@ -68,8 +71,9 @@ No pertenece a una organización: un usuario puede estar en varias.
 | `created_at`, `updated_at` | timestamptz | NN |
 
 - Solo se escribe por migración/seed o con la llave secreta.
-- **En el MVP solo existe el plan `free`** (decisión del usuario, 2026-11-17): `max_members = 3`, `max_contacts = 500`, `max_active_leads = 200`, `max_pipelines = 1`, `price_monthly = 0`. Los planes de pago y sus precios se definen cuando haya cobro.
-- El plan `free` se inserta en una **migración** (no en `seed.sql`), porque `create_organization` lo necesita también en producción.
+- Plan `free` ("Gratis", decisión del usuario, 2026-11-17): `max_members = 3`, `max_contacts = 500`, `max_active_leads = 200`, `max_pipelines = 1`, `price_monthly = 0`. Es el de los negocios del piloto.
+- **Plan `fundador`** ("Fundador", decisión del usuario, 2026-11-19): `price_monthly = 699`, `setup_fee = 990`, `price_lock_months = 12`, `price_monthly_after_lock = 799`, más IVA, y **los mismos límites que `free`** (la migración los copia; pgTAP `995` 1.2). Subirlos exige antes reescribir la RLS (`ROADMAP.md`, "Pendientes previos a producción").
+- Los planes se insertan en **migraciones** (no en `seed.sql`), porque `create_organization` necesita `free` también en producción.
 
 ### 3.3 `organizations`
 
@@ -375,13 +379,17 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `plan_id` | uuid | NN, FK → `plans(id) on delete restrict` |
 | `status` | text | NN, `check (status in ('trialing','active','past_due','canceled'))` |
 | `current_period_start` | timestamptz | NN |
-| `current_period_end` | timestamptz | null (null en el plan gratuito) |
+| `current_period_end` | timestamptz | null. Reservada para un procesador de pagos (fase 4); el cobro manual usa `paid_until`. |
 | `cancel_at` | timestamptz | null |
 | `provider` | text | null, `check (provider in ('manual'))`. Se amplía cuando exista un procesador de pagos. |
-| `provider_reference` | text | null, `<= 200` |
+| `provider_reference` | text | null, `<= 200`. Con el cobro manual: el folio de la transferencia del último pago (sin datos personales). |
+| `paid_until` | date | null. **"Pagado hasta"**: último día cubierto por el pago (incluido), en la zona horaria del negocio. null = sin cobro (`free`). 2026-11-19 |
+| `plan_started_on` | date | NN, default hoy (Ciudad de México). Día en que el negocio entró a su plan actual; con `plans.price_lock_months` da el fin del precio fijo. Las filas existentes tomaron su `created_at`. 2026-11-19 |
 | `created_at`, `updated_at` | timestamptz | NN |
 
-- Se crea en `create_organization` con el plan `free`. Solo cambia con la llave secreta (Worker o webhook de pagos); en el MVP, "Cambiar plan" muestra "Próximamente".
+- Se crea en `create_organization` con el plan `free`. **Solo la cambia el administrador de CierreFlow** con `private.admin_set_plan` y `private.admin_cancel_plan` (§4.8; `pnpm admin:set-plan`), que dejan una entrada clara en la bitácora. Ningún rol de la API puede escribirla (pgTAP `950`, `995`). Cuando haya un procesador de pagos (fase 4), lo hará el Worker tras un webhook verificado.
+- **Pago vencido:** `paid_until` anterior a hoy en la zona del negocio. No hay un trabajo que cambie `status`: la app lo calcula y muestra un aviso a Owner y Admin, sin bloquear nada (decisión del usuario, 2026-11-19).
+- **Cancelada:** `status = 'canceled'` y `cancel_at` = el día siguiente al último día de servicio, a las 00:00 en la zona del negocio. Después hay 30 días para exportar los datos (Términos y condiciones §5).
 - Índice `(plan_id)`.
 
 ### 3.15 `usage_events` (consumo, solo inserción)
@@ -408,7 +416,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | `id` | bigint | PK, `generated always as identity` |
 | `organization_id` | uuid | NN, FK → `organizations(id) on delete cascade` |
 | `actor_id` | uuid | null, FK → `profiles(id) on delete set null` (null = sistema) |
-| `action` | text | NN, `check (action in ('insert','update','delete','soft_delete','restore','role_change','ownership_transfer','member_join','member_leave','member_remove','invitation_create','invitation_revoke','invitation_accept'))` (acciones del equipo e invitaciones: sesión 7) |
+| `action` | text | NN, `check (action in ('insert','update','delete','soft_delete','restore','role_change','ownership_transfer','member_join','member_leave','member_remove','invitation_create','invitation_revoke','invitation_accept','contacts_import','plan_assign','plan_renew','plan_cancel','data_export'))` (acciones del equipo e invitaciones: sesión 7; `contacts_import`: piloto; plan y exportación: 2026-11-19) |
 | `actor_label` | text | null, `<= 500`. "Nombre (correo)" de quien hizo el cambio, guardado en ese momento (sesión 7). Solo para mostrar: la identidad es `actor_id`. Siempre lleva el correo, que nadie puede editar, para que un nombre copiado no confunda. |
 | `subject_label` | text | null, `<= 500`. De quién o de qué trata: la persona ("Nombre (correo)"), el correo invitado, la etapa, el embudo o el negocio (sesión 7). Así la bitácora se entiende aunque la persona ya haya salido. |
 | `table_name` | text | NN |
@@ -425,6 +433,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - Pantalla "Bitácora" (Owner y Admin, sesión 7): equipo, invitaciones, embudo, datos del negocio y plan. Los registros de contactos y oportunidades siguen guardándose, pero no se muestran en esa pantalla.
 - Datos personales (sesión 9, S9-3): la bitácora guarda quién (`actor_id`, `actor_label`), cuándo (`created_at`) y qué campos cambiaron, nunca los valores personales. Las tablas sin datos personales (equipo: ids y rol; embudo; configuración; plan) conservan `[old, new]` para que la pantalla diga "de Miembro a Administrador" o "Renombró la etapa A a B". `actor_label` y `subject_label` (nombre y correo de un miembro, correo invitado) se conservan por la decisión de la sesión 7; en contactos y oportunidades `subject_label` siempre es null.
 - Al borrar una cuenta con `private.delete_account` (§4.6), en los negocios que se quedan su nombre y correo pasan a "Cuenta eliminada" (`actor_label`, `subject_label`), su id sale de `record_id` (`cuenta-eliminada`) y de `changes` (`null`), y se borran las entradas que el propio borrado genera (los `set null` y las invitaciones a su correo). Solo se agrega `member_remove` sin actor.
+- **Plan y exportación (2026-11-19):** `plan_assign`, `plan_renew` y `plan_cancel` los escriben las funciones del administrador (§4.8): `actor_id` null, `actor_label = 'CierreFlow'`, `subject_label` = nombre del plan y `changes` con `plan`, `status` y `paid_until` (`[antes, después]`). Reemplazan el registro genérico del trigger, que no diría qué pasó. `data_export` lo escribe `start_data_export`: `table_name = 'organizations'`, quién exportó y `changes` con el formato y **solo conteos** (`{"format": "xlsx", "contacts": 120, …}`).
 - Índice `(organization_id, created_at desc)`.
 - Retención: se conservan **12 meses** y después se purgan (decisión del usuario, 2026-11-17), para cuidar los 500 MB del plan gratuito. Mecanismo: `private.purge_audit_logs()` con `pg_cron`, a diario (sesión 9B, §4.4).
 
@@ -434,13 +443,13 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 | --- | --- | --- |
 | `id` | bigint | PK, `generated always as identity`. Es el **folio** que se le da a la persona. |
 | `deleted_at` | timestamptz | NN, default now() |
-| `reason` | text | NN, `check (reason in ('arco_request','test_account'))` |
+| `reason` | text | NN, `check (reason in ('arco_request','service_ended','test_account'))`. `service_ended` (2026-11-19): el cliente canceló o dejó de pagar y pasaron sus 30 días para exportar. |
 | `organizations_deleted` | integer | NN, `>= 0`. Negocios donde era la dueña, borrados con sus datos. |
 | `memberships_removed` | integer | NN, `>= 0`. Negocios de los que salió (se quedan). |
 
 - Sin `organization_id`: no es dato de un negocio, y los negocios borrados ya no existen.
 - Sin correo, nombre ni id de la cuenta, a propósito (cancelación ARCO). La constancia de quién lo pidió la guarda el administrador fuera de la base (`OPERACION-PILOTO.md` §5A).
-- RLS activada, sin políticas y sin privilegios para `anon` ni `authenticated`: nadie la lee ni la escribe por la API. Solo la escribe `private.delete_account`. Está en `public` (y no en `private`) para que entre en el respaldo semanal, que copia `auth` y `public`.
+- RLS activada, sin políticas y sin privilegios para `anon` ni `authenticated`: nadie la lee ni la escribe por la API. Solo la escribe `private.delete_account`. Está en `public` (y no en `private`) para que entre en el respaldo diario, que copia `auth` y `public`.
 - Se conserva indefinidamente: no tiene datos personales.
 
 ### 3.18 `business_sectors` y `sector_message_templates` (catálogo de giros, solo lectura)
@@ -500,6 +509,31 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - `activities`: nuevo check `activities_metadata_shape_check`. `metadata` es `{}`, salvo en `stage_change` (trigger) y en un `whatsapp` con `{"via": "wa_link"}` más `"template_name"` opcional (texto de 1..60): **la persona dijo que envió el mensaje que CierreFlow le abrió en WhatsApp**; CierreFlow no puede confirmar el envío. `authenticated` recibe `insert (metadata)`, nunca `update`. Las comparaciones usan `coalesce` porque un `CHECK` que da `NULL` deja pasar la fila (lo encontró pgTAP `990` 9.11).
 - `audit_logs.action` admite `contacts_import`.
 - `lead_list` agrega al final `contact_phone` y `contact_first_name`; `task_list`, `contact_phone` y `contact_first_name` (del contacto de la tarea o, si no tiene, del de su oportunidad). Siguen `security_invoker`.
+
+### 3.22 `terms_versions` y `terms_acceptances` (Términos y condiciones, 2026-11-19)
+
+`terms_versions` (catálogo global; solo cambia con migraciones):
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `version` | text | PK, `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` (fecha en que entra en vigor). La vigente es la mayor. Debe ser igual a `TERMS_VERSION` en `src/features/legal/terms-content.tsx` |
+| `summary` | text | NN, 1..500. Qué cambió; la app lo muestra al pedir aceptar una versión nueva |
+| `published_at` | timestamptz | NN |
+
+`terms_acceptances` (de la persona, no de un negocio: sin `organization_id`):
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | bigint | PK, identity |
+| `user_id` | uuid | NN, default `auth.uid()`, FK → `profiles on delete cascade` |
+| `terms_version` | text | NN, FK → `terms_versions on delete restrict`, índice |
+| `accepted_at` | timestamptz | NN, default now() |
+
+- UQ `(user_id, terms_version)`: aceptar dos veces no duplica.
+- RLS: cada quien **ve solo sus aceptaciones**; inserta solo a su nombre y solo la versión vigente. `authenticated` tiene `INSERT` **solo sobre `terms_version`**: el usuario y la fecha los pone la base. Sin `UPDATE` ni `DELETE`.
+- Trigger `private.protect_terms_acceptances` (`before update or delete`): **nadie las edita ni las borra, ni el administrador**. Solo se borran en cascada con la cuenta (borrado ARCO o "Delete user"): la FK las borra desde su propio trigger, con `pg_trigger_depth() > 1`.
+- La aceptación del **Owner** cuenta como la del negocio (`private.organization_terms_status`, §4.8). `admin_set_plan` no asigna un plan de pago si el Owner no aceptó la versión vigente.
+- Se conserva mientras exista la cuenta.
 
 ## 4. Funciones
 
@@ -596,6 +630,24 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | `apply_sector_template(org)` → jsonb | invoker | Owner/Admin. Con el giro guardado: conserva las etapas abiertas cuyo nombre coincide (sin importar mayúsculas ni espacios), agrega las que faltan, quita las demás y ordena como el giro; Ganado y Perdido no se tocan. Si una etapa que se quitaría tiene oportunidades (también en la papelera), `P0001` con la lista y no cambia nada. Si Ganado o Perdido se llaman como una etapa del giro, `P0001` pidiendo cambiarle el nombre (el nombre es único por embudo). Agrega los mensajes del giro que el negocio no tiene **de ese giro** (por `source_sector` y `template_key`), junto a los que ya tiene; si el nombre ya existe, el nuevo lleva el giro entre paréntesis ("Primer contacto (Barbería)"). Inserta solo los que caben en el máximo de 50, así el límite nunca rechaza la operación. No borra ni cambia mensajes. Devuelve `{sector, added, removed, kept, templates_added, templates_skipped}`; aplicarla otra vez no cambia nada. | `993` |
 
 `private.normalize_phone_text` (invoker, sin `EXECUTE` para nadie más que el dueño) la usa `import_contacts`; `quick_add_lead` repite la expresión porque es invoker. `private.limit_message_templates` es el trigger de §3.19.
+
+### 4.8 Términos, Plan Fundador y exportación (2026-11-19)
+
+| Función | Seguridad | Qué hace | Prueba |
+| --- | --- | --- | --- |
+| `get_terms_status()` → `(current_version, summary, accepted_at, previously_accepted)` | invoker | La versión vigente, qué cambió, cuándo la aceptó quien llama (null si falta) y si aceptó alguna anterior. | `994` |
+| `accept_terms(version)` → timestamptz | invoker | Registra la aceptación de quien llama. Si `version` ya no es la vigente: `22023` "Los términos se actualizaron. Vuelve a cargar la página…". Repetirla no duplica. | `994` |
+| `export_contacts`, `export_leads`, `export_tasks`, `export_activities` `(org, after uuid, limit int default 500)` | invoker | **Owner/Admin** (`42501` "Solo el propietario o un administrador del negocio pueden exportar los datos.", el mismo para un negocio ajeno o inexistente). Un lote ordenado por `id`, después de `after`; `limit` 1..1,000 (`22023`). Sin nada de la papelera (contactos y oportunidades borrados, ni las tareas o actividades ligadas a ellos). Devuelven nombres legibles (responsable, contacto, etapa, responsables de la tarea, autor). | `996` |
+| `start_data_export(org, format, entities text[])` → jsonb | **definer** | Owner/Admin. `format` `xlsx`/`csv`; `entities` ⊆ contactos, oportunidades, tareas, actividades. Cuenta lo que se va a exportar (mismos filtros) y deja **una** entrada `data_export` en la bitácora con solo conteos. | `996` |
+
+**Del administrador** (esquema `private`, `security invoker`, **sin `EXECUTE` para `anon`, `authenticated` ni `service_role`**; las ejecuta `postgres` desde el Editor de SQL o `pnpm admin:set-plan`; `OPERACION-PILOTO.md` §5C):
+
+| Función | Qué hace | Prueba |
+| --- | --- | --- |
+| `admin_find_organizations(texto)` | Hasta 20 negocios cuyo nombre o correo del dueño contiene el texto (sin importar mayúsculas), o con ese id: dueño, plan, estado, "pagado hasta" y si el dueño aceptó los términos vigentes. | `995` |
+| `admin_set_plan(org, plan, pagado_hasta, referencia)` → jsonb | Asigna o renueva (mismo plan, activo, de pago) un plan. Plan de pago: "pagado hasta" obligatoria, entre hoy y 400 días (`22023`), y el Owner debe haber aceptado los términos vigentes (`P0001`). Plan gratuito: sin fecha. Pone `status = 'active'`, `provider = 'manual'` y la referencia (≤ 200); `plan_started_on` cambia solo si cambia el plan. Una entrada `plan_assign`/`plan_renew` en la bitácora. Negocio inexistente: `P0002`. | `995` |
+| `admin_cancel_plan(org, termina_el date default null)` → jsonb | `status = 'canceled'`. El servicio termina en "pagado hasta" o en `termina_el` (entre hoy y esa fecha; la garantía usa hoy). Devuelve `service_ends_on` y `export_until` (+30 días). Una entrada `plan_cancel`. Cancelar dos veces: `P0001`. | `995` |
+| `organization_terms_status(org)` | Correo del Owner, versión vigente y cuándo la aceptó (null si no). | `994` |
 
 ## 5. Diagrama ER
 
@@ -745,6 +797,7 @@ Se omiten del diagrama las FK `created_by`, `deleted_by`, `invited_by`, `assigne
 - El plan `free` **no** va en la seed: lo crea una migración (ver §3.2).
 - Usuarios `owner.a@example.com`, `admin.a@example.com`, `member.a@example.com`, `owner.b@example.com` y `outsider@example.com`, con identidad de correo para poder iniciar sesión. Contraseña (solo local): `CierreFlow-Demo-2026`.
 - Organizaciones "Taller Demo A" (con owner, admin y member: llega al límite de 3) y "Taller Demo B", creadas con la RPC `create_organization`, y tareas de prueba. Contactos de prueba (sesión 4): 5 en la Org A (con correo, teléfono, origen y responsable variados, uno con número de EE. UU.) y 1 en la Org B, más una nota. Oportunidades de prueba (sesión 5): 6 en la Org A (una con seguimiento vencido, una sin fecha, una ganada, una perdida con motivo y una movida de etapa con su historial) y 1 en la Org B.
+- Todos los usuarios de la seed ya aceptaron la versión vigente de los Términos (2026-11-19), para que las pruebas E2E entren directo; `tests/e2e/terms.spec.ts` prueba la pantalla de aceptación con cuentas nuevas.
 - Las pruebas pgTAP **no** dependen de la seed: crean sus propios usuarios (`test.*@example.com`, UUID `f…`) dentro de una transacción que se deshace.
 
 ## 7. Decisiones del usuario (2026-11-17)
@@ -753,7 +806,7 @@ Antes eran dudas abiertas; quedaron resueltas así:
 
 1. **`organization_invitations`:** sí se añade (§3.5).
 2. **Envío de la invitación:** enlace para copiar y compartir a mano, sin correo en el MVP.
-3. **Planes:** solo `free` en el MVP, con 3 miembros, 500 contactos, 200 oportunidades activas y 1 embudo. Precios e IVA se definen cuando haya cobro.
+3. **Planes:** solo `free` en el MVP, con 3 miembros, 500 contactos, 200 oportunidades activas y 1 embudo. ~~Precios e IVA se definen cuando haya cobro.~~ **2026-11-19:** Plan Fundador ($990 de puesta en marcha, $699 al mes fijo 12 meses y después $799, más IVA, por transferencia), con los mismos límites; lo asigna solo el administrador.
 4. **Borrar la organización:** no se permite en el MVP.
 5. **Contacto con oportunidades activas:** no se puede borrar (lógicamente) mientras tenga oportunidades activas. Lo impide el trigger `private.prevent_contact_delete_with_active_leads`, y la interfaz muestra un mensaje claro ("Este contacto tiene oportunidades abiertas. Ciérralas o elimínalas antes de eliminar el contacto.").
 6. **Borrar tareas:** ~~cualquier miembro~~ → sustituida por la decisión 20.

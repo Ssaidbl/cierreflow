@@ -386,6 +386,28 @@ La página https://cierreflow.cierreflow.workers.dev/privacidad es un **borrador
 
 Si quien escribe es **cliente de un negocio**, el responsable de sus datos es ese negocio: avísale al negocio y apóyalo.
 
+## 7A. Términos y condiciones
+
+La página https://cierreflow.cierreflow.workers.dev/terminos también es un **borrador pendiente de revisión legal** (franja amarilla). El texto está en `src/features/legal/terms-content.tsx`. Puntos que conviene que el abogado revise o que tú confirmes:
+- qué incluye la **puesta en marcha** (§1);
+- el horario de **soporte**: lunes a viernes, de 9:00 a 18:00, hora de Monterrey (§9);
+- el **límite de responsabilidad** (lo pagado en los últimos 12 meses, §10);
+- el **aviso previo** de 15 días naturales para cambiar los términos (§11);
+- la **jurisdicción** en Monterrey, Nuevo León (§12).
+
+Cuando lo revise, se quita la marca de borrador (`TERMS_REVIEWED = true`) y se vuelve a desplegar.
+
+**Quién aceptó y cuándo.** Cada aceptación guarda la cuenta, la versión y la fecha (`public.terms_acceptances`); nadie las puede cambiar ni borrar, salvo que se borre la cuenta. Para ver si el dueño de un negocio aceptó la versión vigente: `pnpm admin:set-plan --produccion --negocio <id>` (sección 5C), o en el Editor de SQL:
+
+```sql
+select * from private.organization_terms_status('PEGA-AQUI-EL-ID');
+```
+
+**Cambiar los términos** (siempre en una sesión de trabajo):
+1. Se edita el texto y la versión (`TERMS_VERSION`, con la fecha en que entra en vigor) en `terms-content.tsx`, y se crea una migración que inserta esa misma versión en `public.terms_versions` con un resumen de qué cambió (la app se lo muestra a cada persona).
+2. **Avisa a cada cliente con al menos 15 días naturales de anticipación** (§11 de los términos), por WhatsApp o correo, con el resumen del cambio.
+3. El día que entra en vigor se aplica la migración y se despliega la app, en ese orden y seguidos. La próxima vez que cada persona entre, la app le pide aceptar la versión nueva.
+
 ## 8. Monitoreo: alertas y revisión de errores
 
 **Alertas de caída (UptimeRobot, `MONITORING.md` §3):** llegan a `cierreflow.contacto@gmail.com`.

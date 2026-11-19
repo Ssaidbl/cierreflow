@@ -140,7 +140,7 @@ Comportamientos que hay que conocer:
 
 | Op. | Columnas | Quién | Notas |
 | --- | --- | --- | --- |
-| select | Todas | Cualquier usuario con sesión, solo `is_active` | Hoy solo existe `free`: 3 miembros, 500 contactos, 200 oportunidades activas, 1 embudo. |
+| select | Todas | Cualquier usuario con sesión, solo `is_active` | `free` y, desde el 2026-11-19, `fundador` ($699 al mes, $990 de puesta en marcha, precio fijo 12 meses y después $799, más IVA), los dos con 3 miembros, 500 contactos, 200 oportunidades activas y 1 embudo. |
 | insert / update / delete | — | — | Solo migraciones o la llave secreta. |
 
 #### `organizations`
@@ -183,10 +183,10 @@ Comportamientos que hay que conocer:
 | Op. | Columnas | Quién | Notas |
 | --- | --- | --- | --- |
 | select | Todas | O, A ("Ver el plan y su uso") | |
-| insert / update / delete | — | — | Las escriben triggers `security definer` y `create_organization`. |
+| insert / update / delete | — | — | Las escriben triggers `security definer` y `create_organization`. La suscripción (plan, estado, `paid_until`, `plan_started_on`) solo la cambia el administrador con `private.admin_*` (no se llaman por la API, §4.5). |
 
 - `usage_events.event_type`: `contact.created`, `lead.created`, `lead.won`, `member.added`, `task.created`.
-- `audit_logs.action`: `insert`, `update`, `delete`, `soft_delete`, `restore`, `role_change`, `ownership_transfer`, `member_join`, `member_leave`, `member_remove`, `invitation_create`, `invitation_revoke`, `invitation_accept`. `changes` no guarda valores personales (S9-3). Se borra a los 12 meses (`private.purge_audit_logs` con `pg_cron`, diario a las 09:17 UTC).
+- `audit_logs.action`: `insert`, `update`, `delete`, `soft_delete`, `restore`, `role_change`, `ownership_transfer`, `member_join`, `member_leave`, `member_remove`, `invitation_create`, `invitation_revoke`, `invitation_accept`, `contacts_import`, `plan_assign`, `plan_renew`, `plan_cancel` (autor "CierreFlow"), `data_export` (solo conteos). `changes` no guarda valores personales (S9-3). Se borra a los 12 meses (`private.purge_audit_logs` con `pg_cron`, diario a las 09:17 UTC).
 
 #### `pipelines`
 
@@ -280,6 +280,15 @@ Calculadas (solo lectura): `display_name`, `email_normalized`, `search_text`. Du
 
 `organizations.sector` (giro) se edita con `update` como las demás columnas del negocio (O, A); `23503` si el giro no existe. `activities.metadata` se puede escribir solo al insertar y solo como `{"via":"wa_link"}` (+ `template_name`) en una actividad `whatsapp`; cualquier otra forma da `23514`.
 
+#### `terms_versions`, `terms_acceptances` (Términos y condiciones, 2026-11-19)
+
+| Tabla | Op. | Columnas | Quién | Notas |
+| --- | --- | --- | --- | --- |
+| `terms_versions` | select | Todas | Cualquier usuario con sesión | La vigente es la mayor `version`. |
+| `terms_acceptances` | select | Todas | Cada quien, solo las suyas | |
+| `terms_acceptances` | insert | `terms_version` | Cualquier usuario con sesión | Solo la versión vigente, a su nombre; mejor con `accept_terms`. |
+| `terms_acceptances` | update / delete | — | Nadie | Ni el administrador; se borran solo con la cuenta. |
+
 ### 3.5 Vistas (solo lectura)
 
 Las tres son `security_invoker`: aplican la RLS de las tablas de abajo con los permisos de quien consulta. `authenticated` solo tiene `SELECT`; `anon`, nada.
@@ -325,6 +334,10 @@ Todas tienen `set search_path = ''`. `EXECUTE` está revocado a `public` y `anon
 | `import_contacts` | `jsonb` | definer | O, A | `20261119100000` |
 | `quick_add_lead` | 1 fila | invoker | Todos | `20261119100000` |
 | `apply_sector_template` | `jsonb` | invoker | O, A | `20261119100000` |
+| `get_terms_status` | 1 fila | invoker, `stable` | Cualquier usuario con sesión | `20261119200000` |
+| `accept_terms` | `timestamptz` | invoker | Cualquier usuario con sesión | `20261119200000` |
+| `export_contacts`, `export_leads`, `export_tasks`, `export_activities` | filas | invoker, `stable` | O, A | `20261119200000` |
+| `start_data_export` | `jsonb` | definer | O, A | `20261119200000` |
 
 Las versiones cortas son `20261117xxxxxx`. `transfer_ownership` se definió en `170700` y se reemplazó en `230000` y en `20261118000000` (vigente). Ninguna se borró.
 
@@ -465,6 +478,8 @@ Funciones en `private`, `security invoker`, sin `EXECUTE` para `anon` ni `authen
 | `private.purge_trash()` | Diario 09:27 | Contactos (con todas sus oportunidades) y oportunidades con más de 30 días en la papelera, con sus notas y tareas (`960`). |
 | `private.purge_usage_events()` | Diario 09:37 | `usage_events` con más de 12 meses (`960`). |
 
+**Del administrador** (también en `private`, sin `EXECUTE` para `anon`, `authenticated` ni `service_role`; las ejecuta el administrador desde el Editor de SQL o con `pnpm admin:set-plan`, `OPERACION-PILOTO.md` §5C): `admin_find_organizations(texto)`, `admin_set_plan(org, plan, pagado_hasta, referencia)`, `admin_cancel_plan(org, termina_el)` y `organization_terms_status(org)` (`DATABASE.md` §4.8, pgTAP `995` y `994`).
+
 #### Captura rápida y giros (2026-11-18)
 
 **`import_contacts(p_organization_id uuid, p_rows jsonb, p_request_id uuid default null, p_dry_run boolean default false) → jsonb`**
@@ -488,6 +503,34 @@ Responde `{sector, added: [nombres], removed: [nombres], kept: [nombres], templa
 - `42501` `No tienes permiso para editar este embudo.` (también negocio ajeno o inexistente)
 - `P0001` `No se puede aplicar la plantilla: estas etapas tienen oportunidades: Etapa (n), …. Muévelas a otra etapa primero.` (no cambia nada)
 - `P0001` `No se puede aplicar la plantilla: tu etapa de ventas ganadas se llama "X", igual que una etapa de tu giro. Cámbiale el nombre y vuelve a intentarlo.` (o perdidas; no cambia nada)
+
+#### Términos y condiciones (2026-11-19)
+
+**`get_terms_status() → table(current_version text, summary text, accepted_at timestamptz, previously_accepted boolean)`**
+Una fila: la versión vigente, qué cambió, cuándo la aceptó quien llama (null si no) y si aceptó alguna anterior. La SPA compara `current_version` con su `TERMS_VERSION`: si no coinciden, pide recargar la página.
+
+**`accept_terms(p_version text) → timestamptz`**
+Registra la aceptación de quien llama y devuelve su fecha. Repetirla no duplica.
+- `42501` `Inicia sesión para aceptar los términos.`
+- `22023` `Los términos se actualizaron. Vuelve a cargar la página para leer la versión vigente.`
+
+#### Exportar datos (2026-11-19)
+
+**`export_contacts | export_leads | export_tasks | export_activities (p_organization_id uuid, p_after uuid default null, p_limit integer default 500) → filas`**
+Un lote ordenado por `id`: la SPA pide de 500 en 500, pasando el último `id` recibido, hasta que llega un lote incompleto. Sin nada de la papelera. Columnas:
+- contactos: `id, first_name, last_name, email, phone, company_name, job_title, source, owner_name, notes, created_at, updated_at`
+- oportunidades: `id, title, contact_name, contact_phone, stage_name, status, value, next_follow_up_at, closed_at, lost_reason, owner_name, created_at, updated_at`
+- tareas: `id, title, description, status, priority, due_at, completed_at, contact_name, lead_title, assignees, created_by_name, created_at`
+- actividades: `id, type, occurred_at, body, contact_name, lead_title, author_name, created_at`
+
+Errores:
+- `42501` `Solo el propietario o un administrador del negocio pueden exportar los datos.` (member, negocio ajeno o inexistente)
+- `22023` `Cada lote es de 1 a 1,000 filas.`
+
+**`start_data_export(p_organization_id uuid, p_format text, p_entities text[]) → jsonb`**
+Se llama una vez antes de pedir los lotes: devuelve los conteos (`{"contacts": 120, "leads": 45, …}`) y deja una entrada `data_export` en la bitácora con el formato y esos conteos.
+- `42501` el mismo de arriba.
+- `22023` `El formato debe ser xlsx o csv.` / `Elige qué exportar: contactos, oportunidades, tareas o actividades.`
 
 ## 5. Errores y cómo los muestra la SPA
 

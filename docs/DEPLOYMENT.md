@@ -4,7 +4,7 @@
 > - sin dominio y sin proveedor de correo;
 > - **registro público cerrado**: las cuentas se crean en el panel (`OPERACION-PILOTO.md`);
 > - aviso de privacidad en borrador;
-> - respaldos semanales cifrados (`RESPALDOS.md`).
+> - respaldos diarios cifrados (`RESPALDOS.md`; semanales hasta el 2026-11-19).
 >
 > El paso a clientes abiertos está en `ROADMAP.md`, fase "Lanzamiento abierto".
 

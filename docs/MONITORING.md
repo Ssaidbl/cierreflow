@@ -181,7 +181,7 @@ La CSP actual (`public/_headers`) es `connect-src 'self' __SUPABASE_CONNECT_SRC_
 
 - Hoy GitHub Free da **$12 USD de cómputo incluido al mes** en repos privados (lo dice en dólares, no en minutos). A $0.006 por minuto de Linux (2 núcleos), son **≈ 2,000 minutos** (cálculo propio).
 - **Cada job se redondea hacia arriba al minuto completo**: un `curl` de 5 segundos cuenta como 1 minuto.
-- Sin método de pago, al acabarse lo incluido **se bloquea el uso**. Eso detendría también el **respaldo semanal** (`.github/workflows/respaldo-semanal.yml`), que comparte el mismo presupuesto.
+- Sin método de pago, al acabarse lo incluido **se bloquea el uso**. Eso detendría también el **respaldo diario** (`.github/workflows/respaldo-diario.yml`, ≈ 62 minutos al mes), que comparte el mismo presupuesto.
 - El mismo presupuesto lo usa la **suite de pruebas** (`.github/workflows/pruebas.yml`, desde 2026-11-18): un solo job por push o PR a `main` que no sea solo de documentación. La primera corrida tardó 5 min 20 s (≈ 6 minutos cobrados, `PROGRESS.md`): 30 corridas al mes serían ≈ 180 minutos, el 9 % de lo incluido. El escaneo de secretos (`secretos.yml`, en cada push a cualquier rama, también de solo documentación) cuesta 1 minuto por push.
 
 | Frecuencia | Ejecuciones al mes | Minutos (mes de 30 / 31 días) | Porcentaje de los ≈ 2,000 |
@@ -197,7 +197,7 @@ Además, GitHub avisa que las ejecuciones programadas pueden **retrasarse o desc
 
 - Supabase pausa un proyecto Free si **no recibe suficiente "actividad de base de datos de usuarios" durante 7 días**. Avisa por correo **una semana antes** y otra vez al pausarlo. El proyecto pausado se puede restaurar hasta **1 año** después. Los planes de pago nunca se pausan.
 - Para evitarlo, la página sugiere entrar al proyecto desde el panel, hacer llamadas a la API o usar la app conectada.
-- **¿Un monitor que consulta `/auth/v1/health` lo mantiene activo? No está garantizado.** El criterio oficial es "actividad de base de datos de usuarios", y esa ruta revisa el servicio de Auth, no necesariamente la base. La página no dice si cuenta, ni si cuentan el trabajo `pg_cron` diario o el respaldo semanal (sin verificar en los tres casos). Una consulta a una tabla con la llave publicable devolvería `42501` por la RLS, así que tampoco sería una forma confiable.
+- **¿Un monitor que consulta `/auth/v1/health` lo mantiene activo? No está garantizado.** El criterio oficial es "actividad de base de datos de usuarios", y esa ruta revisa el servicio de Auth, no necesariamente la base. La página no dice si cuenta, ni si cuentan el trabajo `pg_cron` diario o el respaldo diario (sin verificar en los tres casos). Una consulta a una tabla con la llave publicable devolvería `42501` por la RLS, así que tampoco sería una forma confiable.
 - **Propuesta:**
   - no construir un "mantener vivo" artificial;
   - durante el piloto, el uso real de los negocios de prueba y el correo de aviso de Supabase bastan: si llega el aviso, se entra al panel;
