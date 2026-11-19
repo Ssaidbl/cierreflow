@@ -28,9 +28,9 @@ select ok(not has_column_privilege('authenticated', 'public.contacts', 'request_
 select ok(not has_column_privilege('authenticated', 'public.organizations', 'request_id', 'INSERT')
           and has_column_privilege('authenticated', 'public.tasks', 'request_id', 'INSERT'),
   '1.8 negocios solo con su RPC (definer); create_task es invoker y necesita el privilegio');
-select has_function('public', 'create_organization', array['text', 'uuid'],
-  '1.9 create_organization(nombre, request_id)');
-select hasnt_function('public', 'create_organization', array['text'],
+select has_function('public', 'create_organization', array['text', 'uuid', 'text'],
+  '1.9 create_organization(nombre, request_id, giro)');
+select hasnt_function('public', 'create_organization', array['text', 'uuid'],
   '1.10 sin la versión anterior (una sola firma para PostgREST)');
 select has_function('public', 'create_task',
   array['uuid', 'text', 'text', 'timestamp with time zone', 'text', 'uuid', 'uuid', 'uuid[]', 'uuid'],

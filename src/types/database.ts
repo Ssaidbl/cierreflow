@@ -182,6 +182,92 @@ export type Database = {
           },
         ]
       }
+      business_sectors: {
+        Row: {
+          code: string
+          created_at: string
+          description: string
+          name: string
+          sort_order: number
+          stages: string[]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          description: string
+          name: string
+          sort_order: number
+          stages: string[]
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description?: string
+          name?: string
+          sort_order?: number
+          stages?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      contact_imports: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          duplicates: number
+          id: string
+          imported: number
+          invalid: number
+          organization_id: string
+          request_id: string
+          result: NonNullable<Json>
+          total_rows: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          duplicates: number
+          id?: string
+          imported: number
+          invalid: number
+          organization_id: string
+          request_id: string
+          result: NonNullable<Json>
+          total_rows: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          duplicates?: number
+          id?: string
+          imported?: number
+          invalid?: number
+          organization_id?: string
+          request_id?: string
+          result?: NonNullable<Json>
+          total_rows?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'contact_imports_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'contact_imports_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       contacts: {
         Row: {
           company_name: string | null
@@ -395,6 +481,58 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'pipeline_stages'
             referencedColumns: ['pipeline_id', 'id']
+          },
+        ]
+      }
+      message_templates: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          organization_id: string
+          sort_order: number
+          template_key: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          organization_id: string
+          sort_order?: number
+          template_key?: string | null
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          organization_id?: string
+          sort_order?: number
+          template_key?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'message_templates_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'message_templates_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
           },
         ]
       }
@@ -624,6 +762,7 @@ export type Database = {
           name: string
           postal_code: string | null
           request_id: string | null
+          sector: string
           state: string | null
           tax_id: string | null
           updated_at: string
@@ -642,6 +781,7 @@ export type Database = {
           name: string
           postal_code?: string | null
           request_id?: string | null
+          sector?: string
           state?: string | null
           tax_id?: string | null
           updated_at?: string
@@ -659,6 +799,7 @@ export type Database = {
           name?: string
           postal_code?: string | null
           request_id?: string | null
+          sector?: string
           state?: string | null
           tax_id?: string | null
           updated_at?: string
@@ -670,6 +811,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'organizations_sector_fkey'
+            columns: ['sector']
+            isOneToOne: false
+            referencedRelation: 'business_sectors'
+            referencedColumns: ['code']
           },
         ]
       }
@@ -850,6 +998,39 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      sector_message_templates: {
+        Row: {
+          body: string
+          name: string
+          sector_code: string
+          sort_order: number
+          template_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          name: string
+          sector_code: string
+          sort_order: number
+          template_key: string
+        }
+        Update: {
+          body?: string
+          name?: string
+          sector_code?: string
+          sort_order?: number
+          template_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'sector_message_templates_sector_code_fkey'
+            columns: ['sector_code']
+            isOneToOne: false
+            referencedRelation: 'business_sectors'
+            referencedColumns: ['code']
+          },
+        ]
       }
       task_assignments: {
         Row: {
@@ -1082,8 +1263,10 @@ export type Database = {
         Row: {
           closed_at: string | null
           contact_company: string | null
+          contact_first_name: string | null
           contact_id: string
           contact_name: string | null
+          contact_phone: string | null
           created_at: string
           created_by: string | null
           deleted_at: string | null
@@ -1160,8 +1343,10 @@ export type Database = {
           assignee_ids: string[] | null
           completed_at: string | null
           completed_by: string | null
+          contact_first_name: string | null
           contact_id: string | null
           contact_name: string | null
+          contact_phone: string | null
           created_at: string
           created_by: string | null
           description: string | null
@@ -1227,6 +1412,7 @@ export type Database = {
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: string }
       add_pipeline_stage: { Args: { p_name: string; p_pipeline_id: string }; Returns: string }
+      apply_sector_template: { Args: { p_organization_id: string }; Returns: Json }
       change_member_role: {
         Args: { p_organization_id: string; p_role: string; p_user_id: string }
         Returns: undefined
@@ -1235,7 +1421,10 @@ export type Database = {
         Args: { p_email: string; p_organization_id: string; p_role?: string }
         Returns: string
       }
-      create_organization: { Args: { p_name: string; p_request_id?: string }; Returns: string }
+      create_organization: {
+        Args: { p_name: string; p_request_id?: string; p_sector?: string }
+        Returns: string
+      }
       create_task: {
         Args: {
           p_assignee_ids?: string[]
@@ -1316,6 +1505,32 @@ export type Database = {
           role: string
         }[]
       }
+      import_contacts: {
+        Args: {
+          p_dry_run?: boolean
+          p_organization_id: string
+          p_request_id?: string
+          p_rows: Json
+        }
+        Returns: Json
+      }
+      quick_add_lead: {
+        Args: {
+          p_existing_contact_id?: string
+          p_first_name: string
+          p_last_name?: string
+          p_organization_id: string
+          p_phone: string
+          p_request_id?: string
+          p_title: string
+          p_value?: number
+        }
+        Returns: {
+          contact_created: boolean
+          contact_id: string
+          lead_id: string
+        }[]
+      }
       reorder_pipeline_stages: {
         Args: { p_pipeline_id: string; p_stage_ids: string[] }
         Returns: undefined
@@ -1356,8 +1571,10 @@ export type Database = {
         Returns: {
           closed_at: string | null
           contact_company: string | null
+          contact_first_name: string | null
           contact_id: string
           contact_name: string | null
+          contact_phone: string | null
           created_at: string
           created_by: string | null
           deleted_at: string | null

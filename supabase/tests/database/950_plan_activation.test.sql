@@ -28,7 +28,7 @@ select is(
           or has_function_privilege('anon', p.oid, 'execute'))),
   array['create_organization'],
   '1.4 de lo que la API puede ejecutar, solo create_organization escribe la suscripción');
-select ok((select pg_get_functiondef('public.create_organization(text, uuid)'::regprocedure)
+select ok((select pg_get_functiondef('public.create_organization(text, uuid, text)'::regprocedure)
            ~ $re$where code = 'free'$re$),
   '1.5 create_organization solo asigna el plan gratuito');
 
