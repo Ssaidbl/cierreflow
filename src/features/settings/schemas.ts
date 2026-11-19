@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { sectorCodeSchema } from '@/features/sectors/schemas'
 import { normalizePhone } from '@/lib/phone'
 
 /** Igual que el check de public.organizations.tax_id (persona moral: 3 letras; física: 4). */
@@ -10,15 +11,16 @@ export function normalizeTaxId(value: string): string {
   return value.replace(/[\s-]/g, '').toUpperCase()
 }
 
-// Datos del negocio (Owner y Admin). Mismos límites que los checks de public.organizations. El sector y el
-// estado se eligen de una lista, pero se aceptan valores anteriores que no estén en ella (≤ 100 caracteres).
+// Datos del negocio (Owner y Admin). Mismos límites que los checks de public.organizations. El giro se elige del
+// catálogo (business_sectors). El estado se elige de una lista, pero se acepta un valor anterior que no esté en
+// ella (≤ 100 caracteres).
 export const businessSchema = z.object({
   name: z
     .string()
     .trim()
     .min(2, { error: 'Escribe el nombre de tu negocio (al menos 2 caracteres).' })
     .max(120, { error: 'El nombre puede tener hasta 120 caracteres.' }),
-  industry: z.string().trim().max(100, { error: 'El sector puede tener hasta 100 caracteres.' }),
+  sector: sectorCodeSchema,
   city: z.string().trim().max(100, { error: 'La ciudad puede tener hasta 100 caracteres.' }),
   state: z.string().trim().max(100, { error: 'El estado puede tener hasta 100 caracteres.' }),
   phone: z
@@ -51,7 +53,7 @@ export type BusinessValues = z.infer<typeof businessSchema>
 
 export type BusinessUpdate = {
   name: string
-  industry: string | null
+  sector: string
   city: string | null
   state: string | null
   business_phone: string | null
@@ -63,7 +65,7 @@ export type BusinessUpdate = {
 export function toBusinessUpdate(values: BusinessValues): BusinessUpdate {
   return {
     name: values.name,
-    industry: values.industry || null,
+    sector: values.sector,
     city: values.city || null,
     state: values.state || null,
     business_phone: values.phone ? normalizePhone(values.phone) : null,

@@ -1,17 +1,5 @@
-// Opciones de "Crear tu negocio". Se guardan como texto en organizations.industry / state.
-export const INDUSTRIES = [
-  'Taller mecánico o automotriz',
-  'Comercio o tienda',
-  'Restaurante o alimentos',
-  'Servicios profesionales',
-  'Salud y belleza',
-  'Construcción y remodelación',
-  'Manufactura',
-  'Educación y capacitación',
-  'Tecnología',
-  'Otro',
-] as const
-
+// Estados de "Crea tu negocio" y de Configuración → Negocio. Se guardan como texto en organizations.state. El giro
+// no está aquí: viene del catálogo business_sectors (src/features/sectors).
 export const MEXICAN_STATES = [
   'Aguascalientes',
   'Baja California',

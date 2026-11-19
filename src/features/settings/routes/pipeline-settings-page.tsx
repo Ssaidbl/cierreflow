@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -33,6 +33,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { Pipeline, Stage } from '@/features/leads/api'
 import { leadKeys, pipelineKey, usePipeline } from '@/features/leads/hooks'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
+import { SectorTemplateCard } from '@/features/settings/components/sector-template-card'
+import { applySectorTemplateKey } from '@/features/settings/hooks'
 import {
   addStage,
   countLeadsByStage,
@@ -289,7 +291,10 @@ function PipelineEditor({
     onError: (error) => toast.error(toUserMessage(error)),
   })
 
-  const busy = move.isPending || add.isPending || remove.isPending || rename.isPending
+  const applyingTemplate =
+    useIsMutating({ mutationKey: applySectorTemplateKey(organizationId) }) > 0
+  const busy =
+    move.isPending || add.isPending || remove.isPending || rename.isPending || applyingTemplate
 
   function moveStage(index: number, direction: -1 | 1) {
     const ids = openStages.map((stage) => stage.id)
@@ -489,6 +494,14 @@ function PipelineEditor({
           </form>
         </CardContent>
       </Card>
+
+      <SectorTemplateCard
+        organizationId={organizationId}
+        stages={stages}
+        leadCounts={counts.data}
+        disabled={busy}
+        onApplied={refresh}
+      />
     </div>
   )
 }

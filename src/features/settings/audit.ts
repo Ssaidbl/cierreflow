@@ -61,6 +61,7 @@ function change(changes: AuditEntry['changes'], key: string): [unknown, unknown]
 const FIELD_LABELS: Record<string, string> = {
   name: 'nombre',
   industry: 'sector',
+  sector: 'giro',
   city: 'ciudad',
   state: 'estado',
   business_phone: 'teléfono',

@@ -29,9 +29,9 @@ export async function fetchMyOrganizations(userId: string): Promise<MyOrganizati
 export type CreateOrganizationResult = { organizationId: string; detailsSaved: boolean }
 
 /**
- * Crea el negocio con la RPC create_organization (organización, membresía owner, configuración,
- * plan free y embudo por defecto, en una transacción). Los datos opcionales se guardan después
- * con un update que la RLS permite al owner.
+ * Crea el negocio con la RPC create_organization (organización con su giro, membresía owner,
+ * configuración, plan free, embudo con las etapas del giro y sus mensajes de WhatsApp, en una
+ * transacción). Los datos opcionales se guardan después con un update que la RLS permite al owner.
  */
 export async function createOrganization(
   values: CreateOrganizationValues,
@@ -41,6 +41,7 @@ export async function createOrganization(
   const { data: organizationId, error } = await supabase.rpc('create_organization', {
     p_name: values.name,
     p_request_id: requestId,
+    p_sector: values.sector,
   })
   if (error) throw error
 

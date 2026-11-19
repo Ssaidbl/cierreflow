@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { organizationIdFrom, uniqueEmail, waitForEmailLink } from './support/helpers'
-import { deleteUserByEmail } from './support/local-db'
+import { deleteUserByEmail, localSql } from './support/local-db'
 
 // Las cuentas que se registran por la interfaz se borran al terminar cada prueba (con su negocio).
 const signedUp: string[] = []
@@ -43,27 +43,42 @@ test('flujo completo de alta, solo con el teclado', async ({ page, request }) =>
   // Paso 3: crear el negocio.
   await expect(page.getByLabel('Nombre del negocio')).toBeFocused()
   await page.keyboard.type(businessName)
-  await page.keyboard.press('Tab') // Sector
+  // El giro viene del catálogo y empieza en "Servicios en general", con sus etapas a la vista.
+  const sector = page.getByLabel('Giro del negocio')
+  const stages = page.getByTestId('sector-stages-preview')
+  await expect(sector).toHaveText('Servicios en general')
+  await expect(stages).toHaveText(
+    'Etapas: Nuevo → Contactado → Cotización enviada → Negociación → Ganado / Perdido',
+  )
+  await page.keyboard.press('Tab') // Giro
+  await expect(sector).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('option', { name: 'Taller mecánico o automotriz' })).toBeFocused()
-  // Radix ignora las teclas de los primeros milisegundos mientras posiciona la lista: se presiona
-  // "abajo" hasta que la opción buscada tenga el foco (revisando antes de cada pulsación).
-  const target = page.getByRole('option', { name: 'Comercio o tienda' })
-  await expect(async () => {
-    const isFocused = await expect(target)
-      .toBeFocused({ timeout: 50 })
-      .then(
-        () => true,
-        () => false,
-      )
-    if (!isFocused) await page.keyboard.press('ArrowDown')
-    await expect(target).toBeFocused({ timeout: 200 })
-  }).toPass()
+  // Radix abre la lista con el foco en la opción elegida; Inicio lleva a la primera del catálogo.
+  await expect(page.getByRole('option', { name: 'Servicios en general' })).toBeFocused()
+  // Radix ignora las teclas de los primeros milisegundos mientras posiciona la lista: se presiona la
+  // tecla hasta que la opción buscada tenga el foco (revisando antes de cada pulsación).
+  async function pressUntilFocused(key: string, name: string) {
+    const target = page.getByRole('option', { name })
+    await expect(async () => {
+      const isFocused = await expect(target)
+        .toBeFocused({ timeout: 50 })
+        .then(
+          () => true,
+          () => false,
+        )
+      if (!isFocused) await page.keyboard.press(key)
+      await expect(target).toBeFocused({ timeout: 200 })
+    }).toPass()
+  }
+  await pressUntilFocused('Home', 'Taller automotriz')
+  await pressUntilFocused('ArrowDown', 'Clínica estética')
   await page.keyboard.press('Enter')
-  const sector = page.getByLabel('Sector (opcional)')
-  await expect(sector).toHaveText('Comercio o tienda')
+  await expect(sector).toHaveText('Clínica estética')
   // Al cerrarse la lista, el foco regresa al selector; se espera antes de seguir tabulando.
   await expect(sector).toBeFocused()
+  await expect(stages).toHaveText(
+    'Etapas: Nuevo → Valoración agendada → Valoración realizada → Cotización enviada → Tratamiento agendado → Ganado / Perdido',
+  )
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('Ciudad (opcional)')).toBeFocused()
   await page.keyboard.type('Puebla')
@@ -78,6 +93,10 @@ test('flujo completo de alta, solo con el teclado', async ({ page, request }) =>
   await expect(page).toHaveURL(/\/app\/[0-9a-f-]{36}$/)
   const organizationId = organizationIdFrom(page)
   await expect(page.getByText('¡Listo! Tu negocio está creado.')).toBeVisible()
+  // Se guardó con el giro elegido.
+  expect(localSql(`select sector from public.organizations where id = '${organizationId}';`)).toBe(
+    'aesthetic_clinic',
+  )
   await expect(page.getByRole('heading', { level: 1, name: 'Hola, Persona' })).toBeVisible()
   await expect(page.getByRole('button', { name: `Negocio activo: ${businessName}` })).toBeVisible()
 
