@@ -18,7 +18,7 @@
 | Llave del frontend | La **publicable** (`sb_publishable_…`), que es pública por diseño. Se lee con `supabase projects api-keys`. |
 | Secrets del Worker | **Ninguno.** El Worker solo sirve la app, `/api/v1/health` y el rate limiting; no usa la llave secreta. No se sube hasta que una ruta la necesite (§6). |
 | Modo | **Piloto cerrado** (sesión 9B): `enable_signup = false` en `[auth]` (el proveedor de correo sigue encendido) y la app compilada con `VITE_PILOT_MODE=closed`. Contacto publicado: `cierreflow.contacto@gmail.com`. |
-| Migraciones | 18 de 18 (sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC). |
+| Migraciones | **25 de 25** (2026-11-19: `20261119200000_terms_founder_plan_export` y `20261119210000_terms_version_2`: Términos con aceptación registrada, Plan Fundador, exportación de datos). Antes, sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC. |
 | Seed | **No se cargó.** `db push` no la incluye (`"seeds": []` en el dry-run) y nunca se usa `--include-seed`. |
 
 `supabase/config.toml` solo aplica a Supabase local. Las migraciones viajan con `db push`. La configuración de Auth de la nube está en `deploy/supabase-production/supabase/config.toml` (§3).
@@ -107,6 +107,7 @@ Las cuentas se crean en el panel con "Auto Confirm User" (`OPERACION-PILOTO.md` 
 
 Comprobado con `curl -sI https://cierreflow.cierreflow.workers.dev/` (sesión 9A):
 - `content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dpqcnkhzsamtifyxiaux.supabase.co wss://dpqcnkhzsamtifyxiaux.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`
+- Desplegada después: versión `154d9b2e` (2026-11-19, Términos, Plan Fundador y exportación), con la misma CSP.
 - Desde la preparación del piloto (desplegada el 2026-11-19, versión `abd8a18c`) la CSP agrega `worker-src 'self' blob:`: la lectura de archivos de Excel grandes en la importación de contactos usa Web Workers `blob:` (`SECURITY.md` §7).
 - `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`, `cross-origin-opener-policy: same-origin`.
 - `/app/<id>` devuelve `index.html` (200). `/api/v1/health` → `{"status":"ok"}` con `nosniff`. `/api/x` → 404 con `nosniff`.
@@ -159,6 +160,8 @@ Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan grat
 | `change_member_role`, `transfer_ownership` | `authenticated` | Cambian `role`, que nadie puede actualizar directamente, y validan que quien llama sea owner de ese negocio. |
 
 Justificación completa en `SECURITY.md` §3. Revocar `EXECUTE` rompería las invitaciones y la creación de negocios, así que se aceptan. El linter local no tiene estas dos reglas (en sesiones anteriores daba "No issues found"). Rendimiento: "No issues found".
+
+**2026-11-19:** 0 errores y 10 avisos: los 6 de arriba, `import_contacts` y `start_data_export` (justificadas en `SECURITY.md` §3) y los 2 de Auth de abajo.
 
 **Sesión 9B:** además aparecen 2 avisos de Auth, sin errores:
 - `auth_leaked_password_protection`: la revisión de contraseñas filtradas es una función de los planes de pago;

@@ -1391,3 +1391,16 @@ Confirmó el límite de 12 meses (§10), el aviso de 15 días (§11) y la cobran
 **Hecho:** versión 2 de los Términos (`2026-11-19.2`) con una migración nueva (`20261119210000_terms_version_2.sql`, que también permite `.2`–`.9` para más de una versión el mismo día). La página dice "Versión 2 del 19 de noviembre de 2026". `OPERACION-PILOTO.md` alineado (lo que prometen los Términos, cobranza, garantía, §7B "Si hay una vulneración de seguridad"). pgTAP 994 (48) y 995, unitarias y E2E actualizadas.
 
 **Verificación local** (base recién reiniciada): typecheck, lint y format:check sin errores; `pnpm test` 649/649; `supabase test db` 1531/1531; `pnpm build` y `check:secrets` sin secretos (184 archivos); `pnpm test:e2e` 127/127, "Seed intacta"; `pnpm audit --prod`, `db advisors` y `db lint` sin problemas.
+
+**GitHub Actions** sobre `3f030df`: ✅ Pruebas (Vitest 50 archivos, pgTAP 1531, E2E 127, sin intermitentes) y ✅ Secretos.
+
+**Producción (autorizado por el usuario con la suite en verde):**
+- `db push --remote --dry-run`: solo `20261119200000_terms_founder_plan_export.sql` y `20261119210000_terms_version_2.sql`, `"seeds": []`. Aplicadas con `--yes`; `migration list --remote`: 25 de 25 coinciden.
+- Solo lectura: planes `free` y `fundador` (699/990/12/799, límites 3-500-200-1 los dos); versión vigente `2026-11-19.2` (2 versiones, 0 aceptaciones todavía); la bitácora de suscripciones sigue con 1 entrada (el relleno no agregó nada); `admin_find_organizations` funciona como `supabase_read_only_user`.
+- Advisors de seguridad: 0 errores, 10 avisos conocidos (8 funciones `security definer` justificadas, más 2 de Auth del plan gratuito).
+- Build con el piloto: sin secretos (184 archivos), `connect-src` al Supabase de producción, 0 referencias a local.
+- `pnpm deploy:worker`: versión `154d9b2e`; Observability 4 OK (Logs encendidos, invocation logs apagados).
+- `pnpm check:prod-auth` 4 de 4; `/api/v1/health` 200 `{"status":"ok"}`; `/terminos`, `/privacidad`, `/exportar/…` y `/login` 200.
+- Sin sesión: `accept_terms`, `get_terms_status`, `start_data_export`, `export_contacts` y `export_activities` responden `401 42501 permission denied`; `terms_acceptances` `42501`; las funciones `private.admin_*` no están expuestas (`PGRST106`).
+- `pnpm admin:set-plan --produccion --buscar "Taller"` (solo lectura) encontró el negocio de demostración, en plan Gratis y con los términos sin aceptar todavía.
+
