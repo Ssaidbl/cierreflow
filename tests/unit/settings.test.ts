@@ -141,6 +141,57 @@ describe('bitácora en palabras', () => {
     expect(actorText({ actor_id: null, actor_label: null })).toBe('El sistema')
   })
 
+  it('plan: asignar, registrar un pago y cancelar (autor "CierreFlow", fechas sin cambio de zona)', () => {
+    const plan = {
+      table_name: 'organization_subscriptions',
+      actor_id: null,
+      actor_label: 'CierreFlow',
+      subject_label: 'Fundador',
+    }
+    const assign = entry({
+      ...plan,
+      action: 'plan_assign',
+      changes: {
+        plan: ['Gratis', 'Fundador'],
+        status: ['active', 'active'],
+        paid_until: [null, '2026-12-19'],
+      },
+    })
+    expect(describeAuditEntry(assign)).toBe(
+      'Asignó el plan Fundador (pagado hasta el 19 de diciembre de 2026)',
+    )
+    expect(actorText(assign)).toBe('CierreFlow')
+    expect(
+      describeAuditEntry(
+        entry({
+          ...plan,
+          action: 'plan_assign',
+          subject_label: 'Gratis',
+          changes: { plan: ['Fundador', 'Gratis'], paid_until: ['2026-12-19', null] },
+        }),
+      ),
+    ).toBe('Asignó el plan Gratis')
+    expect(
+      describeAuditEntry(
+        entry({
+          ...plan,
+          action: 'plan_renew',
+          changes: { paid_until: ['2026-12-19', '2027-01-19'] },
+        }),
+      ),
+    ).toBe('Registró un pago: el plan Fundador queda pagado hasta el 19 de enero de 2027')
+    // El 1 de enero no se recorre al 31 de diciembre aunque la zona del negocio esté detrás de UTC.
+    expect(
+      describeAuditEntry(
+        entry({
+          ...plan,
+          action: 'plan_cancel',
+          changes: { status: ['active', 'canceled'], paid_until: ['2027-01-01', '2027-01-01'] },
+        }),
+      ),
+    ).toBe('Canceló el plan Fundador; el servicio termina el 1 de enero de 2027')
+  })
+
   it('reordenar varias etapas a la vez se muestra como un solo renglón', () => {
     const at = '2026-11-17T19:00:00Z'
     const moves = [1, 2, 3].map((n) =>

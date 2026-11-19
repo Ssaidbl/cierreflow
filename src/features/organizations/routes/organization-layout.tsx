@@ -15,6 +15,7 @@ import {
 import { NoAccessPage } from '@/features/organizations/routes/no-access-page'
 import { FollowUpNotifier } from '@/features/follow-ups/components/follow-up-notifier'
 import { QuickAddButton } from '@/features/quick-add/components/quick-add-sheet'
+import { BillingNotice } from '@/features/settings/components/billing-notice'
 import { useOrganizationPreferences } from '@/features/settings/hooks'
 import { PendingWhatsAppPrompt } from '@/features/whatsapp/components/pending-whatsapp-prompt'
 import { setBusinessTimeZone } from '@/lib/datetime'
@@ -87,6 +88,7 @@ export function OrganizationLayout() {
           />
         </header>
         <div key={timeZone} className="flex-1 p-4 md:p-8">
+          <BillingNotice organizationId={organization.id} role={organization.role} />
           <FollowUpNotifier organizationId={organization.id} />
           <PendingWhatsAppPrompt organizationId={organization.id} />
           <Outlet context={context} />

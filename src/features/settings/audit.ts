@@ -1,5 +1,5 @@
 import { ROLE_LABELS, type OrganizationRole } from '@/features/organizations/catalogs'
-import { formatCountOf } from '@/lib/format'
+import { formatCalendarDate, formatCountOf } from '@/lib/format'
 
 // Bitácora (audit_logs) en palabras para personas. Los registros los escribe la base con triggers
 // (private.audit_row_change); aquí solo se describen. La pantalla muestra equipo, invitaciones, embudo y
@@ -91,6 +91,7 @@ const FIELD_LABELS: Record<string, string> = {
   timezone: 'zona horaria',
   follow_up_default_days: 'días para el próximo seguimiento',
   plan_id: 'plan',
+  paid_until: 'pagado hasta',
   status: 'estado',
   color: 'color',
   position: 'orden',
@@ -134,6 +135,12 @@ function importSummary(changes: AuditEntry['changes']): string {
   return skipped.length > 0 ? `${imported} (${skipped.join(', ')})` : imported
 }
 
+/** "19 de diciembre de 2026": el "pagado hasta" nuevo de un cambio de plan (`changes.paid_until[1]`), o null. */
+function newPaidUntil(changes: AuditEntry['changes']): string | null {
+  const value = change(changes, 'paid_until')?.[1]
+  return typeof value === 'string' && value !== '' ? formatCalendarDate(value) : null
+}
+
 /** Frase que describe el registro, sin el autor (se muestra aparte). */
 export function describeAuditEntry(entry: AuditEntry): string {
   const subject = entry.subject_label ?? 'alguien'
@@ -158,6 +165,17 @@ export function describeAuditEntry(entry: AuditEntry): string {
       return `${subject} aceptó su invitación`
     case 'contacts_import':
       return importSummary(changes)
+    // Plan: lo cambia solo el administrador de CierreFlow (private.admin_*), con autor "CierreFlow".
+    case 'plan_assign': {
+      const paidUntil = newPaidUntil(changes)
+      return paidUntil
+        ? `Asignó el plan ${subject} (pagado hasta el ${paidUntil})`
+        : `Asignó el plan ${subject}`
+    }
+    case 'plan_renew':
+      return `Registró un pago: el plan ${subject} queda pagado hasta el ${newPaidUntil(changes) ?? '—'}`
+    case 'plan_cancel':
+      return `Canceló el plan ${subject}; el servicio termina el ${newPaidUntil(changes) ?? '—'}`
     default:
       break
   }

@@ -8,6 +8,7 @@ import {
   AUDIT_PAGE_SIZE,
   type AuditEntry,
 } from '@/features/settings/audit'
+import type { SubscriptionDates } from '@/features/settings/billing'
 import type { BusinessUpdate } from '@/features/settings/schemas'
 import { NotAvailableError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
@@ -151,15 +152,26 @@ export async function countLeadsByStage(
 
 export type PlanUsage = {
   plan: {
+    code: string
     name: string
     description: string | null
+    /** MXN al mes, sin IVA. */
     priceMonthly: number
+    /** Puesta en marcha (pago único, MXN sin IVA); 0 si no tiene. */
+    setupFee: number
+    /** Meses de precio fijo desde planStartedOn; null si no tiene. */
+    priceLockMonths: number | null
+    priceMonthlyAfterLock: number | null
     maxMembers: number | null
     maxContacts: number | null
     maxActiveLeads: number | null
     maxPipelines: number | null
   }
   status: string
+  /** Días de calendario ("2026-12-19"), en la zona del negocio. */
+  paidUntil: string | null
+  planStartedOn: string
+  cancelAt: string | null
   members: number
   pendingInvitations: number
   contacts: number
@@ -180,7 +192,7 @@ export async function getPlanUsage(organizationId: string): Promise<PlanUsage | 
     supabase
       .from('organization_subscriptions')
       .select(
-        'status, plan:plans(name, description, price_monthly, max_members, max_contacts, max_active_leads, max_pipelines)',
+        'status, paid_until, plan_started_on, cancel_at, plan:plans(code, name, description, price_monthly, setup_fee, price_lock_months, price_monthly_after_lock, max_members, max_contacts, max_active_leads, max_pipelines)',
       )
       .eq('organization_id', organizationId)
       .maybeSingle(),
@@ -213,21 +225,46 @@ export async function getPlanUsage(organizationId: string): Promise<PlanUsage | 
   const plan = subscription.data.plan
   return {
     plan: {
+      code: plan.code,
       name: plan.name,
       description: plan.description,
       priceMonthly: Number(plan.price_monthly),
+      setupFee: Number(plan.setup_fee),
+      priceLockMonths: plan.price_lock_months,
+      priceMonthlyAfterLock:
+        plan.price_monthly_after_lock === null ? null : Number(plan.price_monthly_after_lock),
       maxMembers: plan.max_members,
       maxContacts: plan.max_contacts,
       maxActiveLeads: plan.max_active_leads,
       maxPipelines: plan.max_pipelines,
     },
     status: subscription.data.status,
+    paidUntil: subscription.data.paid_until,
+    planStartedOn: subscription.data.plan_started_on,
+    cancelAt: subscription.data.cancel_at,
     members: headCount(members),
     pendingInvitations: headCount(pending),
     contacts: headCount(contacts),
     activeLeads: headCount(leads),
     pipelines: headCount(pipelines),
   }
+}
+
+/**
+ * Estado y fechas del plan para el aviso de pago vencido (BillingNotice). Solo Owner y Admin lo ven
+ * (organization_subscriptions_select); el aviso ni lo pide para un member. null si no hay suscripción visible.
+ */
+export async function getSubscriptionDates(
+  organizationId: string,
+): Promise<SubscriptionDates | null> {
+  const { data, error } = await supabase
+    .from('organization_subscriptions')
+    .select('status, paid_until, cancel_at')
+    .eq('organization_id', organizationId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  return { status: data.status, paidUntil: data.paid_until, cancelAt: data.cancel_at }
 }
 
 // ── Bitácora ────────────────────────────────────────────────────────────────

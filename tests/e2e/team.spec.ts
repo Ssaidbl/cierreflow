@@ -314,7 +314,9 @@ test('editar el embudo (renombrar, agregar, reordenar y eliminar) se ve en el Ka
   ).toBeVisible()
 })
 
-test('integraciones y plan: todo lo que no existe dice "Próximamente"', async ({ page }) => {
+test('integraciones dicen "Próximamente"; el plan ya es real y explica cómo cambiarlo', async ({
+  page,
+}) => {
   await signIn(page, 'owner.a@example.com')
   const orgA = ORG_ID_IN_URL.exec(new URL(page.url()).pathname)?.[1] ?? ''
   await page.goto(`/app/${orgA}/configuracion/integraciones`)
@@ -327,9 +329,17 @@ test('integraciones y plan: todo lo que no existe dice "Próximamente"', async (
     await expect(card.getByRole('link')).toHaveCount(0)
   }
 
+  // Plan Fundador (2026-11-19): el plan lo asigna CierreFlow; ya no hay un botón deshabilitado ni "Próximamente".
   await page.getByRole('link', { name: 'Plan y uso' }).click()
-  await expect(page.getByRole('button', { name: 'Cambiar plan' })).toBeDisabled()
-  await expect(page.getByText('Próximamente')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Plan actual: Gratis' })).toBeVisible()
+  await expect(page.getByTestId('plan-status')).toHaveText('Activo')
+  await expect(page.getByTestId('plan-price')).toHaveText('Sin costo.')
+  await expect(page.getByRole('link', { name: 'cierreflow.contacto@gmail.com' })).toHaveAttribute(
+    'href',
+    'mailto:cierreflow.contacto@gmail.com',
+  )
+  await expect(page.getByText('Próximamente')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Cambiar plan' })).toHaveCount(0)
   const members = page.getByRole('meter', { name: 'Personas en el equipo' })
   await expect(members).toHaveAttribute('aria-valuenow', '3')
   await expect(members).toHaveAttribute('aria-valuemax', '3')
