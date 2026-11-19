@@ -3,6 +3,7 @@
 import { businessTimeZone } from '@/lib/datetime'
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>()
+const longDateFormats = new Map<string, Intl.DateTimeFormat>()
 const dateTimeFormats = new Map<string, Intl.DateTimeFormat>()
 
 function cached(
@@ -21,6 +22,11 @@ function cached(
 /** "17 nov 2026" */
 export function formatDate(value: string | Date, timeZone = businessTimeZone()): string {
   return cached(dateFormats, timeZone, { dateStyle: 'medium' }).format(new Date(value))
+}
+
+/** "17 de noviembre de 2026" (textos legales y fechas que se leen dentro de una frase). */
+export function formatLongDate(value: string | Date, timeZone = businessTimeZone()): string {
+  return cached(longDateFormats, timeZone, { dateStyle: 'long' }).format(new Date(value))
 }
 
 /** "17 nov 2026, 10:30 a.m." */

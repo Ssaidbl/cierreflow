@@ -33,6 +33,7 @@ test('pantallas públicas', async ({ page }) => {
     ['/registro', /cuenta/i],
     ['/recuperar', /contraseña/i],
     ['/privacidad', /privacidad/i],
+    ['/terminos', 'Términos y condiciones'],
     ['/invitacion', /invitaci/i],
     ['/no-existe', /No encontramos/],
   ] as const) {

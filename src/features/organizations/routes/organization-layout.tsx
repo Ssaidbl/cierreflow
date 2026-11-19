@@ -3,6 +3,7 @@ import { Outlet, useParams } from 'react-router'
 
 import { AppSidebar } from '@/components/layout/app-sidebar'
 import { ErrorState } from '@/components/shared/error-state'
+import { LegalLinks } from '@/components/shared/legal-links'
 import { Separator } from '@/components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -91,6 +92,9 @@ export function OrganizationLayout() {
           <PendingWhatsAppPrompt organizationId={organization.id} />
           <Outlet context={context} />
         </div>
+        <footer className="border-t px-4 py-4 md:px-8">
+          <LegalLinks newTab className="justify-start text-xs" />
+        </footer>
       </SidebarInset>
     </SidebarProvider>
   )

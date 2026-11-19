@@ -33,11 +33,17 @@ export const router = createBrowserRouter([
         : []),
       // Enlaces de los correos (confirmación y recuperación): con o sin sesión.
       { path: '/auth/confirmar', element: <AuthCallbackPage /> },
-      // Aviso de privacidad: público, con o sin sesión.
+      // Aviso de privacidad y Términos y condiciones: públicos, con o sin sesión.
       {
         path: '/privacidad',
         lazy: async () => ({
           Component: (await import('@/features/legal/routes/privacy-page')).PrivacyPage,
+        }),
+      },
+      {
+        path: '/terminos',
+        lazy: async () => ({
+          Component: (await import('@/features/legal/routes/terms-page')).TermsPage,
         }),
       },
       // "Te invitaron a…": con o sin sesión (sin sesión pide iniciar sesión o crear la cuenta).
