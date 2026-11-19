@@ -14,8 +14,8 @@ import { businessTimeZone } from '@/lib/datetime'
 import { downloadBlob } from '@/lib/download'
 
 /**
- * Una descarga a la vez. Primero start_data_export (conteos + bitácora), después los lotes de cada entidad y al
- * final el archivo. Todo o nada: si algo falla, no se descarga ningún archivo y se avisa con un toast.
+ * Una descarga a la vez. Primero los lotes de cada entidad, después start_data_export (la entrada de la bitácora,
+ * solo si todo llegó) y al final el archivo. Todo o nada: si algo falla, no se descarga ningún archivo y se avisa con un toast.
  */
 export function useDataExport(organization: { id: string; name: string }) {
   const [job, setJob] = useState<ExportJob | null>(null)
@@ -27,13 +27,13 @@ export function useDataExport(organization: { id: string; name: string }) {
     running.current = true
     const format = id === 'xlsx' ? 'xlsx' : 'csv'
     const entities = id === 'xlsx' ? EXPORT_ENTITIES : [id]
-    setJob({ id, phase: 'counting', done: 0, total: 0 })
+    setJob({ id, phase: 'fetching', done: 0 })
     try {
       const { rows } = await exportData({
         organizationId: organization.id,
         format,
         entities,
-        onProgress: ({ done, total }) => setJob({ id, phase: 'fetching', done, total }),
+        onProgress: ({ done }) => setJob({ id, phase: 'fetching', done }),
       })
       setJob((current) => current && { ...current, phase: 'building' })
       const timeZone = businessTimeZone()

@@ -142,14 +142,14 @@ test('el owner descarga el Excel con 4 hojas y el CSV de contactos; la bitácora
     counts.activities,
   ])
 
-  // Un contacto conocido, con las etiquetas en español. Los textos que empiezan con + llevan apóstrofo
-  // (protección contra fórmulas, docs/SECURITY.md §7).
+  // Un contacto conocido, con las etiquetas en español. En Excel los textos van en celdas de texto, sin el apóstrofo
+  // del CSV (docs/SECURITY.md §7): el teléfono se lee tal cual.
   const lucia = contacts?.find((row) => row[2] === 'lucia.demo@example.com')
   expect(lucia?.slice(0, 9)).toEqual([
     'Lucía',
     'Demo Hernández',
     'lucia.demo@example.com',
-    "'+52 55 1111 0001",
+    '+52 55 1111 0001',
     'Transportes Demo',
     'Gerente de flota',
     'Recomendación',
@@ -161,7 +161,7 @@ test('el owner descarga el Excel con 4 hojas y el CSV de contactos; la bitácora
   const won = leads?.find((row) => row[0] === 'Servicio de suspensión (demo)')
   expect(won?.slice(1, 6)).toEqual([
     'Lucía Demo Hernández',
-    "'+52 55 1111 0001",
+    '+52 55 1111 0001',
     'Ganado',
     'Ganada',
     8000,

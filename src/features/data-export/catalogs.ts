@@ -1,4 +1,4 @@
-import { formatCount, formatCountOf } from '@/lib/format'
+import { formatCountOf } from '@/lib/format'
 
 // Qué se puede exportar (Configuración → Exportar datos). Los valores coinciden con los que acepta
 // public.start_data_export (p_entities) y con las funciones public.export_<entidad>.
@@ -68,16 +68,17 @@ export type ExportJobId = 'xlsx' | ExportEntity
 
 export type ExportJob = {
   id: ExportJobId
-  /** counting: start_data_export; fetching: lotes; building: armando el archivo. */
-  phase: 'counting' | 'fetching' | 'building'
+  /** fetching: pidiendo los lotes (y al final el registro en la bitácora); building: armando el archivo. */
+  phase: 'fetching' | 'building'
   done: number
-  total: number
 }
 
-/** "Preparando… 400 de 1,250" (texto del botón mientras se descarga). */
-export function exportProgressText(job: Pick<ExportJob, 'phase' | 'done' | 'total'>): string {
+/**
+ * Texto del botón mientras se descarga: "Preparando…", luego "Preparando… 400 registros" y "Armando el archivo…".
+ * Sin total: la bitácora se escribe al terminar de pedir los lotes (solo si todo llegó), y es ella la que cuenta.
+ */
+export function exportProgressText(job: Pick<ExportJob, 'phase' | 'done'>): string {
   if (job.phase === 'building') return 'Armando el archivo…'
-  if (job.phase === 'counting') return 'Preparando…'
-  // Si alguien agrega registros mientras tanto, lo recibido puede pasar del conteo inicial.
-  return `Preparando… ${formatCount(job.done)} de ${formatCount(Math.max(job.total, job.done))}`
+  if (job.done === 0) return 'Preparando…'
+  return `Preparando… ${formatCountOf(job.done, 'registro', 'registros')}`
 }

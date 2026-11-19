@@ -528,7 +528,7 @@ Errores:
 - `22023` `Cada lote es de 1 a 1,000 filas.`
 
 **`start_data_export(p_organization_id uuid, p_format text, p_entities text[]) → jsonb`**
-Se llama una vez antes de pedir los lotes: devuelve los conteos (`{"contacts": 120, "leads": 45, …}`) y deja una entrada `data_export` en la bitácora con el formato y esos conteos.
+La SPA la llama una vez, **después** de recibir todos los lotes (si alguno falla, no la llama y no queda registro): devuelve los conteos (`{"contacts": 120, "leads": 45, …}`) y deja una entrada `data_export` en la bitácora con el formato y esos conteos.
 - `42501` el mismo de arriba.
 - `22023` `El formato debe ser xlsx o csv.` / `Elige qué exportar: contactos, oportunidades, tareas o actividades.`
 

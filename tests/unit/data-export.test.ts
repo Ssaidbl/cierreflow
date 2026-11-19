@@ -390,7 +390,7 @@ describe('CSV', () => {
 })
 
 describe('Excel', () => {
-  it('títulos en negritas, fila fija, anchos, montos con formato y textos protegidos', () => {
+  it('títulos en negritas, fila fija, anchos, montos con formato y textos tal cual (celdas de texto)', () => {
     const tables = buildExportTables(
       { contacts: [{ ...contact, notes: '-10 de descuento', email: null }], leads: [lead] },
       CDMX,
@@ -402,7 +402,8 @@ describe('Excel', () => {
     expect(contacts?.columns?.[8]).toEqual({ width: 50 })
     expect(contacts?.data[0]?.[0]).toEqual({ value: 'Nombre', type: String, fontWeight: 'bold' })
     expect(contacts?.data[1]?.[2]).toBeNull() // correo vacío → celda vacía
-    expect(contacts?.data[1]?.[8]).toEqual({ value: "'-10 de descuento", type: String })
+    // Celda de texto: Excel no la evalúa como fórmula, así que no lleva el apóstrofo del CSV (se vería).
+    expect(contacts?.data[1]?.[8]).toEqual({ value: '-10 de descuento', type: String })
     expect(leads?.data[1]?.[5]).toEqual({ value: 12500, type: Number, format: MONEY_FORMAT })
   })
 
@@ -420,7 +421,7 @@ describe('Excel', () => {
       'Lucía',
       'Demo Hernández',
       'lucia.demo@example.com',
-      "'+52 55 1111 0001",
+      '+52 55 1111 0001',
     ])
     const leads = await readSheet(buffer, 'Oportunidades')
     expect(leads[1]?.[5]).toBe(12500)
@@ -441,17 +442,12 @@ describe('textos', () => {
   })
 
   it('avance en el botón', () => {
-    expect(exportProgressText({ phase: 'counting', done: 0, total: 0 })).toBe('Preparando…')
-    expect(exportProgressText({ phase: 'fetching', done: 400, total: 1250 })).toBe(
-      'Preparando… 400 de 1,250',
+    expect(exportProgressText({ phase: 'fetching', done: 0 })).toBe('Preparando…')
+    expect(exportProgressText({ phase: 'fetching', done: 1 })).toBe('Preparando… 1 registro')
+    expect(exportProgressText({ phase: 'fetching', done: 1260 })).toBe(
+      'Preparando… 1,260 registros',
     )
-    // Si llegaron más filas que las contadas al empezar, el total no queda por debajo.
-    expect(exportProgressText({ phase: 'fetching', done: 1260, total: 1250 })).toBe(
-      'Preparando… 1,260 de 1,260',
-    )
-    expect(exportProgressText({ phase: 'building', done: 10, total: 10 })).toBe(
-      'Armando el archivo…',
-    )
+    expect(exportProgressText({ phase: 'building', done: 10 })).toBe('Armando el archivo…')
   })
 
   it('error: no se descargó nada, por qué y si conviene intentar de nuevo', () => {
@@ -548,7 +544,7 @@ describe('exportación completa (base simulada)', () => {
     rpc.mockReset()
   })
 
-  it('primero registra la exportación y después pide cada entidad por lotes, en orden', async () => {
+  it('pide cada entidad por lotes, en orden, y al final registra la exportación', async () => {
     rpc.mockImplementation((name: string, args: Record<string, unknown>) => {
       if (name === 'start_data_export') {
         return Promise.resolve({ data: { contacts: 3, tasks: 1 }, error: null })
@@ -561,31 +557,31 @@ describe('exportación completa (base simulada)', () => {
         error: null,
       })
     })
-    const progress: string[] = []
+    const progress: number[] = []
     const result = await exportData({
       organizationId: ORG,
       format: 'csv',
       entities: ['tasks', 'contacts'],
       batchSize: 2,
-      onProgress: ({ done, total }) => progress.push(`${done}/${total}`),
+      onProgress: ({ done }) => progress.push(done),
     })
     expect(rpc.mock.calls as unknown[][]).toEqual([
+      ['export_contacts', { p_organization_id: ORG, p_limit: 2 }],
+      ['export_contacts', { p_organization_id: ORG, p_limit: 2, p_after: 'id-002' }],
+      ['export_tasks', { p_organization_id: ORG, p_limit: 2 }],
       [
         'start_data_export',
         { p_organization_id: ORG, p_format: 'csv', p_entities: ['contacts', 'tasks'] },
       ],
-      ['export_contacts', { p_organization_id: ORG, p_limit: 2 }],
-      ['export_contacts', { p_organization_id: ORG, p_limit: 2, p_after: 'id-002' }],
-      ['export_tasks', { p_organization_id: ORG, p_limit: 2 }],
     ])
     expect(result.counts).toEqual({ contacts: 3, tasks: 1 })
     expect(result.rows.contacts).toHaveLength(3)
     expect(result.rows.tasks).toHaveLength(1)
     expect(result.rows.leads).toBeUndefined()
-    expect(progress).toEqual(['0/4', '2/4', '3/4', '4/4'])
+    expect(progress).toEqual([0, 2, 3, 4])
   })
 
-  it('sin permiso no pide ningún lote', async () => {
+  it('sin permiso, el primer lote falla y no se registra nada', async () => {
     const forbidden = { code: '42501', message: EXPORT_FORBIDDEN_MESSAGE }
     rpc.mockResolvedValue({ data: null, error: forbidden })
     await expect(
@@ -594,7 +590,7 @@ describe('exportación completa (base simulada)', () => {
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 
-  it('si falla un lote de la segunda entidad, no devuelve nada', async () => {
+  it('si falla un lote de la segunda entidad, no devuelve nada ni registra la exportación', async () => {
     const failure = { code: '', message: 'TypeError: Failed to fetch' }
     rpc.mockImplementation((name: string) => {
       if (name === 'start_data_export') {
@@ -606,5 +602,6 @@ describe('exportación completa (base simulada)', () => {
     await expect(
       exportData({ organizationId: ORG, format: 'xlsx', entities: ['contacts', 'leads'] }),
     ).rejects.toBe(failure)
+    expect(rpc.mock.calls.map(([name]) => name as string)).not.toContain('start_data_export')
   })
 })

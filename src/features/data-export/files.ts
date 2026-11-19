@@ -6,7 +6,7 @@ import {
   type ExportFormat,
 } from '@/features/data-export/catalogs'
 import type { ExportCell, ExportTable } from '@/features/data-export/rows'
-import { escapeFormula, toCsv } from '@/lib/csv'
+import { toCsv } from '@/lib/csv'
 import { businessTimeZone, dayKeyInZone } from '@/lib/datetime'
 
 // Tablas → archivos (Excel con una hoja por entidad, o un CSV por entidad), armados en el navegador. Nada pasa por
@@ -79,10 +79,10 @@ export function csvBlob(table: ExportTable): Blob {
 type XlsxCell = Sheet<Blob>['data'][number][number]
 
 /**
- * Celda de Excel. Los textos van como celdas de texto, que Excel nunca evalúa como fórmula; aun así se les aplica
- * la misma protección que al CSV (apóstrofo antes de = + - @, docs/SECURITY.md §7), por consistencia entre los
- * dos formatos y para que el texto siga siendo inofensivo si la persona guarda la hoja como CSV o lo copia a otra
- * hoja. Los montos van como número con formato #,##0.00.
+ * Celda de Excel. Los textos van como celdas de TEXTO (tipo string del .xlsx), que Excel muestra tal cual y nunca
+ * evalúa como fórmula al abrir el archivo; por eso NO llevan el apóstrofo del CSV (docs/SECURITY.md §7), que en un
+ * .xlsx se vería como parte del texto (cada teléfono saldría como '+52 55 …). El CSV sí lo lleva, porque Excel
+ * interpreta sus celdas al abrirlo. Los montos van como número con formato #,##0.00.
  */
 function xlsxCell(cell: ExportCell, money: boolean): XlsxCell {
   if (cell === null || cell === '') return null
@@ -91,7 +91,7 @@ function xlsxCell(cell: ExportCell, money: boolean): XlsxCell {
       ? { value: cell, type: Number, format: MONEY_FORMAT }
       : { value: cell, type: Number }
   }
-  return { value: escapeFormula(cell), type: String }
+  return { value: cell, type: String }
 }
 
 /** Tablas → hojas de write-excel-file: títulos en negritas, fila de títulos fija y anchos por columna. */

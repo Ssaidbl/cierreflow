@@ -103,13 +103,13 @@ afterAll(() => {
 describe('exportar datos', () => {
   it('el owner exporta todo por lotes chicos y recibe cada registro exactamente una vez', async () => {
     as('owner')
-    const progress: { done: number; total: number }[] = []
+    const progress: number[] = []
     const result = await exportData({
       organizationId: tenantA.organizationId,
       format: 'xlsx',
       entities: EXPORT_ENTITIES,
       batchSize: 2,
-      onProgress: (step) => progress.push(step),
+      onProgress: ({ done }) => progress.push(done),
     })
     let total = 0
     for (const entity of EXPORT_ENTITIES) {
@@ -122,9 +122,10 @@ describe('exportar datos', () => {
       expect(result.counts[entity], `conteo de ${entity}`).toBe(expected.length)
       total += expected.length
     }
-    // Avance: empieza en 0 y termina con el total.
-    expect(progress[0]).toEqual({ done: 0, total })
-    expect(progress.at(-1)).toEqual({ done: total, total })
+    // Avance: empieza en 0, nunca baja y termina con el total.
+    expect(progress[0]).toBe(0)
+    expect(progress).toEqual([...progress].sort((a, b) => a - b))
+    expect(progress.at(-1)).toBe(total)
 
     // Con datos reales, las tablas llevan las etiquetas en español.
     const [contacts, leads, tasks, activities] = buildExportTables(

@@ -15,6 +15,8 @@ export default defineConfig([
     '.wrangler',
     'worker-configuration.d.ts',
     'supabase',
+    // Copias de trabajo de los agentes (git worktree, con su propio node_modules): revisarlas agota la memoria.
+    '.claude',
     // Generado con `pnpm db:types`; no se edita a mano.
     'src/types/database.ts',
   ]),

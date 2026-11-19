@@ -185,19 +185,19 @@ export async function startDataExport(
 export type ExportProgress = {
   /** Filas recibidas hasta ahora, de todas las entidades. */
   done: number
-  /** Total según start_data_export (puede cambiar si alguien agrega o borra algo mientras tanto). */
-  total: number
 }
 
 export type ExportResult = {
-  /** Lo que registró la bitácora al empezar. */
+  /** Lo que registró la bitácora al terminar de pedir los lotes. */
   counts: ExportCounts
   rows: Partial<ExportRows>
 }
 
 /**
- * Exportación completa: primero start_data_export (conteos + bitácora) y después cada entidad por lotes, en el
- * orden de EXPORT_ENTITIES. Todo o nada: si un lote falla, el error sube y no se devuelve ninguna fila.
+ * Exportación completa: cada entidad por lotes, en el orden de EXPORT_ENTITIES, y al final start_data_export, que
+ * deja la entrada en la bitácora (conteos, nunca datos). Así la bitácora solo dice "Exportó" cuando todas las filas
+ * llegaron. Todo o nada: si un lote falla, el error sube, no se devuelve ninguna fila y no queda registro. Un
+ * negocio ajeno o un Member reciben 42501 en el primer lote (las funciones export_* exigen Owner/Admin).
  */
 export async function exportData({
   organizationId,
@@ -213,9 +213,7 @@ export async function exportData({
   onProgress?: (progress: ExportProgress) => void
 }): Promise<ExportResult> {
   const ordered = EXPORT_ENTITIES.filter((entity) => entities.includes(entity))
-  const counts = await startDataExport(organizationId, format, ordered)
-  const total = ordered.reduce((sum, entity) => sum + (counts[entity] ?? 0), 0)
-  onProgress?.({ done: 0, total })
+  onProgress?.({ done: 0 })
 
   // Una entidad a la vez: así el avance es claro y nunca hay más de un lote en vuelo.
   let previous = 0
@@ -224,7 +222,7 @@ export async function exportData({
   ): Promise<Row[]> {
     const entityRows = await fetchAllInBatches<Row>(
       (after, limit) => fetchEntity(organizationId, after, limit),
-      { batchSize, onBatch: (fetched) => onProgress?.({ done: previous + fetched, total }) },
+      { batchSize, onBatch: (fetched) => onProgress?.({ done: previous + fetched }) },
     )
     previous += entityRows.length
     return entityRows
@@ -236,6 +234,7 @@ export async function exportData({
   if (ordered.includes('activities')) {
     rows.activities = await collect(exportBatchFetchers.activities)
   }
+  const counts = await startDataExport(organizationId, format, ordered)
   return { counts, rows }
 }
 
