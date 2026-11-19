@@ -243,7 +243,7 @@ test('mientras se prepara, el avance está en el botón y los demás esperan; si
   )
 
   await page.getByRole('button', { name: 'Descargar Excel (.xlsx)' }).click()
-  const busy = page.getByRole('button', { name: /^Preparando… 0 de \d+$/ })
+  const busy = page.getByRole('button', { name: 'Preparando…', exact: true })
   await expect(busy).toBeVisible()
   await expect(busy).toHaveAttribute('aria-busy', 'true')
   await expect(
@@ -259,6 +259,12 @@ test('mientras se prepara, el avance está en el botón y los demás esperan; si
   await expect(page.getByRole('button', { name: 'Descargar Excel (.xlsx)' })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Descargar CSV de contactos' })).toBeEnabled()
   expect(downloads).toBe(0)
+  // Como no se descargó nada, la bitácora no dice que se exportó.
+  expect(
+    localSql(
+      `select count(*) from public.audit_logs where organization_id = '${tenant.organizationId}' and action = 'data_export';`,
+    ),
+  ).toBe('0')
 })
 
 test('un member no tiene acceso: sin enlace y, por URL, la explicación de Configuración', async ({
