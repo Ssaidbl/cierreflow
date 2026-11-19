@@ -105,10 +105,14 @@ for (const size of SIZES) {
       await expect(page.getByRole('heading', { name: 'Crea tu negocio' })).toBeVisible()
     } finally {
       deleteUser(userId)
+      // Sesión limpia para la segunda parte (la de la cuenta borrada seguiría en el navegador).
+      await context.close()
     }
 
     // ── Plan Fundador en un negocio de prueba ──
     const tenant = createTenant()
+    const ownerContext = await newContext(browser, size)
+    const ownerPage = await ownerContext.newPage()
     try {
       localSql(
         `update public.organizations set name = '${BUSINESS}' where id = '${tenant.organizationId}';`,
@@ -118,28 +122,28 @@ for (const size of SIZES) {
            ((now() at time zone 'America/Mexico_City')::date + 30), 'Transferencia folio 1234');`,
       )
       const base = `/app/${tenant.organizationId}`
-      await signIn(page, tenant.owner.email)
-      await dismissFollowUpToast(page)
+      await signIn(ownerPage, tenant.owner.email)
+      await dismissFollowUpToast(ownerPage)
 
-      await page.goto(`${base}/configuracion/plan`)
-      await expect(page.getByText('Fundador').first()).toBeVisible()
-      await shot(page, size, '04-plan-y-uso', {
+      await ownerPage.goto(`${base}/configuracion/plan`)
+      await expect(ownerPage.getByText('Fundador').first()).toBeVisible()
+      await shot(ownerPage, size, '04-plan-y-uso', {
         guideName: desktop ? '23-plan-y-uso' : undefined,
       })
-      await shot(page, size, '04-plan-y-uso-completa', { fullPage: true })
+      await shot(ownerPage, size, '04-plan-y-uso-completa', { fullPage: true })
 
       // ── Exportar datos ──
-      await page.goto(`${base}/configuracion/exportar`)
-      await expect(page.getByRole('heading', { name: 'Exportar datos' }).first()).toBeVisible()
-      await shot(page, size, '05-exportar-datos', {
+      await ownerPage.goto(`${base}/configuracion/exportar`)
+      await expect(ownerPage.getByRole('heading', { name: 'Exportar datos' }).first()).toBeVisible()
+      await shot(ownerPage, size, '05-exportar-datos', {
         guideName: desktop ? '24-exportar-datos' : undefined,
       })
-      await shot(page, size, '05-exportar-datos-completa', { fullPage: true })
-      const download = page.waitForEvent('download')
-      await page.getByRole('button', { name: 'Descargar Excel (.xlsx)' }).click()
+      await shot(ownerPage, size, '05-exportar-datos-completa', { fullPage: true })
+      const download = ownerPage.waitForEvent('download')
+      await ownerPage.getByRole('button', { name: 'Descargar Excel (.xlsx)' }).click()
       await download
-      await expect(page.getByText(/^Listo: descargaste/)).toBeVisible()
-      await shot(page, size, '06-exportar-listo')
+      await expect(ownerPage.getByText(/^Listo: descargaste/)).toBeVisible()
+      await shot(ownerPage, size, '06-exportar-listo')
 
       // ── Pago vencido: aviso para Owner y Admin, sin bloquear ──
       localSql(
@@ -147,22 +151,22 @@ for (const size of SIZES) {
            set paid_until = (now() at time zone 'America/Mexico_City')::date - 3
          where organization_id = '${tenant.organizationId}';`,
       )
-      await page.goto(base)
-      await expect(page.getByText(/venció/).first()).toBeVisible()
-      await shot(page, size, '07-aviso-pago-vencido', {
+      await ownerPage.goto(base)
+      await expect(ownerPage.getByText(/venció/).first()).toBeVisible()
+      await shot(ownerPage, size, '07-aviso-pago-vencido', {
         guideName: desktop ? '25-aviso-pago-vencido' : undefined,
       })
-      await page.goto(`${base}/configuracion/plan`)
-      await expect(page.getByText(/venció/).first()).toBeVisible()
-      await shot(page, size, '08-plan-pago-vencido')
+      await ownerPage.goto(`${base}/configuracion/plan`)
+      await expect(ownerPage.getByText(/venció/).first()).toBeVisible()
+      await shot(ownerPage, size, '08-plan-pago-vencido')
 
       // ── Bitácora con la asignación del plan y la exportación ──
-      await page.goto(`${base}/configuracion/bitacora`)
-      await expect(page.getByText(/Exportó datos a Excel/).first()).toBeVisible()
-      await shot(page, size, '09-bitacora')
+      await ownerPage.goto(`${base}/configuracion/bitacora`)
+      await expect(ownerPage.getByText(/Exportó datos a Excel/).first()).toBeVisible()
+      await shot(ownerPage, size, '09-bitacora')
     } finally {
       tenant.cleanup()
-      await context.close()
+      await ownerContext.close()
     }
   })
 }
