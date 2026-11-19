@@ -122,8 +122,8 @@ function CurrentPlanCard({ data, organizationId }: { data: PlanUsage; organizati
         )}
         {state.kind === 'overdue' && (
           <BillingAlert>
-            Tu pago venció el {formatCalendarDate(state.paidUntil)}. Puedes seguir usando
-            CierreFlow; para renovarlo, escríbenos a <ContactLink />.
+            Tu plan venció el {formatCalendarDate(state.paidUntil)}. Para renovarlo y seguir sin
+            interrupciones, escríbenos a <ContactLink />.
           </BillingAlert>
         )}
         {state.kind === 'canceled' && (

@@ -516,7 +516,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 
 | Columna | Tipo | Restricciones |
 | --- | --- | --- |
-| `version` | text | PK, `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` (fecha en que entra en vigor). La vigente es la mayor. Debe ser igual a `TERMS_VERSION` en `src/features/legal/terms-content.tsx` |
+| `version` | text | PK, `^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[2-9])?$`: fecha en que entra en vigor y, si hay más de una ese día, `.2` a `.9` (migración `20261119210000`). La vigente es la mayor como texto. Debe ser igual a `TERMS_VERSION` en `src/features/legal/terms-content.tsx`. Vigente: `2026-11-19.2` |
 | `summary` | text | NN, 1..500. Qué cambió; la app lo muestra al pedir aceptar una versión nueva |
 | `published_at` | timestamptz | NN |
 

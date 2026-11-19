@@ -77,7 +77,7 @@ test('Plan Fundador: precio y "pagado hasta"; con el pago vencido avisa a owner 
   const overdue = localSql(
     `select paid_until::text from public.organization_subscriptions where organization_id = ${org}`,
   )
-  const notice = `El pago de tu plan venció el ${spanish(overdue)}. Puedes seguir usando CierreFlow sin problema; para renovarlo, escríbenos a ${CONTACT}.`
+  const notice = `Tu plan venció el ${spanish(overdue)}. Para renovarlo y seguir sin interrupciones, escríbenos a ${CONTACT}.`
 
   await openHome(page, organizationId)
   const ownerNotice = page.getByTestId('billing-notice')
@@ -91,9 +91,7 @@ test('Plan Fundador: precio y "pagado hasta"; con el pago vencido avisa a owner 
   await ownerNotice.getByRole('link', { name: 'Ver Plan y uso' }).click()
   await expect(page).toHaveURL(new RegExp(`/app/${organizationId}/configuracion/plan$`))
   await expect(page.getByTestId('plan-status')).toHaveText('Pago vencido')
-  await expect(page.getByTestId('plan-billing-alert')).toHaveText(
-    `Tu pago venció el ${spanish(overdue)}. Puedes seguir usando CierreFlow; para renovarlo, escríbenos a ${CONTACT}.`,
-  )
+  await expect(page.getByTestId('plan-billing-alert')).toHaveText(notice)
   await expect(page.getByTestId('billing-notice')).toHaveCount(0)
   await expectAccessible(page, 'Plan y uso (pago vencido), 1280×800')
 
@@ -104,6 +102,12 @@ test('Plan Fundador: precio y "pagado hasta"; con el pago vencido avisa a owner 
     .filter({ hasText: `Asignó el plan Fundador (pagado hasta el ${spanish(paidUntil)})` })
   await expect(assigned).toBeVisible()
   await expect(assigned).toContainText('CierreFlow')
+  // El cambio de fecha hecho a mano (como en el Editor de SQL) se lee completo.
+  await expect(
+    page
+      .getByTestId('audit-entry')
+      .filter({ hasText: `Cambió la fecha de pago: pagado hasta el ${spanish(overdue)}` }),
+  ).toBeVisible()
 
   // ── El admin también ve el aviso ──
   const adminContext = await browser.newContext()

@@ -227,9 +227,24 @@ export function describeAuditEntry(entry: AuditEntry): string {
     case 'organization_settings':
       if (entry.action === 'insert') return 'Se preparó la configuración del negocio'
       return `Cambió la configuración: ${fieldList(changes)}`
-    case 'organization_subscriptions':
+    case 'organization_subscriptions': {
       if (entry.action === 'insert') return 'Se activó el plan del negocio'
+      // Un cambio de la fecha de pago fuera de admin:set-plan (p. ej. en el Editor de SQL) se lee completo:
+      // "Cambió la fecha de pago: pagado hasta el 16 de noviembre de 2026".
+      if ('paid_until' in changes) {
+        const paidUntil = newPaidUntil(changes)
+        const date = paidUntil
+          ? `Cambió la fecha de pago: pagado hasta el ${paidUntil}`
+          : 'Quitó la fecha de pago (sin "pagado hasta")'
+        const others = Object.fromEntries(
+          Object.entries(changes).filter(([key]) => key !== 'paid_until'),
+        ) as AuditEntry['changes']
+        return Object.keys(others).length > 0
+          ? `${date}; también cambió: ${fieldList(others)}`
+          : date
+      }
       return `Cambió el plan: ${fieldList(changes)}`
+    }
     // Plantillas de mensaje: el texto no se guarda en la bitácora (redact_audit_changes), solo el nombre.
     case 'message_templates':
       if (entry.action === 'insert') {

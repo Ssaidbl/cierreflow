@@ -1374,3 +1374,20 @@ Objetivo del usuario: dejar CierreFlow listo para cobrar a los primeros clientes
 - `pnpm audit --prod` "No known vulnerabilities found"; `db advisors` "No issues found"; `db lint` "No schema errors found".
 
 **Pendiente (requiere al usuario):** aprobar el texto de /terminos y las pantallas; después, aplicar la migración en producción, desplegar y probar `pnpm admin:set-plan --produccion --buscar "a"` (solo lectura). Revisión legal de /terminos y /privacidad.
+
+### Cambios del usuario a los Términos antes de desplegar (2026-11-19)
+
+El usuario revisó el texto y pidió, antes de desplegar:
+- puesta en marcha en máximo 2 días hábiles (§1);
+- cobranza con plazos concretos: aviso, recordatorio a los 7 días, posible cancelación a los 15 y desde ahí 30 días para exportar; y factura al recibir cada pago (§2);
+- devolución de la garantía por transferencia en máximo 10 días hábiles (§3);
+- aviso sin demora de una vulneración de seguridad (§6);
+- respuesta en máximo 1 día hábil (§9);
+- aviso de pago vencido sin "sin problema": "Tu plan venció el … Para renovarlo y seguir sin interrupciones, escríbenos a …";
+- en la bitácora, "Cambió la fecha de pago: pagado hasta el …".
+
+Confirmó el límite de 12 meses (§10), el aviso de 15 días (§11) y la cobranza a 7 y 15 días.
+
+**Hecho:** versión 2 de los Términos (`2026-11-19.2`) con una migración nueva (`20261119210000_terms_version_2.sql`, que también permite `.2`–`.9` para más de una versión el mismo día). La página dice "Versión 2 del 19 de noviembre de 2026". `OPERACION-PILOTO.md` alineado (lo que prometen los Términos, cobranza, garantía, §7B "Si hay una vulneración de seguridad"). pgTAP 994 (48) y 995, unitarias y E2E actualizadas.
+
+**Verificación local** (base recién reiniciada): typecheck, lint y format:check sin errores; `pnpm test` 649/649; `supabase test db` 1531/1531; `pnpm build` y `check:secrets` sin secretos (184 archivos); `pnpm test:e2e` 127/127, "Seed intacta"; `pnpm audit --prod`, `db advisors` y `db lint` sin problemas.

@@ -18,7 +18,7 @@ import { useAuth } from '@/features/auth/use-auth'
 import { useSignOut } from '@/features/auth/use-sign-out'
 import { acceptTerms, type TermsStatus } from '@/features/legal/api'
 import { TermsDraftNotice } from '@/features/legal/components/legal-layout'
-import { formatLegalDate } from '@/features/legal/dates'
+import { describeTermsVersion } from '@/features/legal/dates'
 import { termsStatusQueryKey } from '@/features/legal/hooks'
 import { acceptTermsSchema, type AcceptTermsValues } from '@/features/legal/schemas'
 import { TERMS_REVIEWED, TERMS_VERSION, TermsContent } from '@/features/legal/terms-content'
@@ -102,9 +102,9 @@ export function TermsAcceptanceScreen({ status }: { status: TermsStatus }) {
           </p>
         )}
         <p className="text-pretty text-muted-foreground">
-          Para usar CierreFlow, lee y acepta los Términos y condiciones (versión del{' '}
-          {formatLegalDate(TERMS_VERSION)}). Si eres propietario de un negocio, también los aceptas
-          en nombre de tu negocio.
+          Para usar CierreFlow, lee y acepta los Términos y condiciones (
+          {describeTermsVersion(TERMS_VERSION)}). Si eres propietario de un negocio, también los
+          aceptas en nombre de tu negocio.
         </p>
       </div>
 

@@ -9,7 +9,7 @@ import { createConfirmedUser, createTenant, deleteUser, localSql } from './suppo
 // Términos y condiciones: página pública (/terminos), enlaces legales y la pantalla de aceptación que se muestra
 // antes de entrar a la app a quien no ha aceptado la versión vigente.
 
-const VERSION = '2026-11-19'
+const VERSION = '2026-11-19.2'
 const PASSWORD = 'Prueba1234'
 const createdUsers: string[] = []
 
@@ -54,7 +54,7 @@ test('/terminos sin sesión: texto completo, versión, franja de borrador y cont
   await expect(
     page.getByRole('heading', { level: 1, name: 'Términos y condiciones' }),
   ).toBeVisible()
-  await expect(page.getByText('Versión del 19 de noviembre de 2026')).toBeVisible()
+  await expect(page.getByText('Versión 2 del 19 de noviembre de 2026')).toBeVisible()
   const draft = page.getByTestId('terms-draft')
   await expect(draft).toContainText('Borrador pendiente de revisión legal')
   await expect(draft).toContainText('todavía no revisa un abogado')
@@ -148,7 +148,7 @@ test('cuenta nueva: no entra a la app hasta aceptar los términos, solo con el t
   await expect(page).toHaveTitle('Términos y condiciones · CierreFlow')
   await expect(
     page.getByText(
-      'Para usar CierreFlow, lee y acepta los Términos y condiciones (versión del 19 de noviembre de 2026). Si eres propietario de un negocio, también los aceptas en nombre de tu negocio.',
+      'Para usar CierreFlow, lee y acepta los Términos y condiciones (versión 2 del 19 de noviembre de 2026). Si eres propietario de un negocio, también los aceptas en nombre de tu negocio.',
     ),
   ).toBeVisible()
   await expect(page.getByTestId('terms-draft')).toContainText(

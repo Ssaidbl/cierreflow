@@ -49,8 +49,8 @@ function BillingNoticeContent({ organizationId }: { organizationId: string }) {
   if (state.kind === 'overdue') {
     message = (
       <>
-        El pago de tu plan venció el {formatCalendarDate(state.paidUntil)}. Puedes seguir usando
-        CierreFlow sin problema; para renovarlo, escríbenos a {contact}.
+        Tu plan venció el {formatCalendarDate(state.paidUntil)}. Para renovarlo y seguir sin
+        interrupciones, escríbenos a {contact}.
       </>
     )
     action = (

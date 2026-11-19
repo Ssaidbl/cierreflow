@@ -6,15 +6,20 @@
 begin;
 \ir _fixtures.psql
 
-select plan(45);
+select plan(48);
 
-\set v1 '2026-11-19'
+\set v1 '2026-11-19.2'
+\set v0 '2026-11-19'
 \set v2 '2026-12-01'
 
 -- ── 1. Estructura y privilegios ─────────────────────────────────────────────
 select has_table('public', 'terms_versions', '1.1 existe el catálogo de versiones');
 select has_table('public', 'terms_acceptances', '1.2 existe el registro de aceptaciones');
-select is((select max(version) from public.terms_versions), :'v1', '1.3 la versión vigente es la del 2026-11-19');
+select is((select max(version) from public.terms_versions), :'v1', '1.3 la versión vigente es la 2 del 2026-11-19');
+select is((select array_agg(version order by version) from public.terms_versions), array[:'v0', :'v1']::text[],
+  '1.3b el catálogo conserva la primera versión (nadie la aceptó en producción) y la 2');
+select throws_ok($$insert into public.terms_versions (version, summary) values ('2026-11-19.10', 'x')$$, '23514', null,
+  '1.3c una versión es un día con ".2" a ".9", para que la mayor como texto sea siempre la vigente');
 select ok(not has_table_privilege('anon', 'public.terms_acceptances', 'SELECT')
           and not has_table_privilege('anon', 'public.terms_versions', 'SELECT'),
   '1.4 anon no lee versiones ni aceptaciones');
@@ -53,6 +58,8 @@ select is((select count(*)::int from public.terms_acceptances), 1, '2.5 … y no
 select ok((select accepted_at is not null from public.get_terms_status()), '2.6 el estado ya muestra la fecha');
 select throws_ok(format('select public.accept_terms(%L)', '2026-01-01'), '22023', null,
   '2.7 no se acepta una versión que no es la vigente');
+select throws_ok(format('select public.accept_terms(%L)', :'v0'), '22023', null,
+  '2.7b ni la primera versión, que ya no es la vigente');
 select throws_ok(format('select public.accept_terms(%L)', '2099-01-01'), '22023', null,
   '2.8 ni una versión inventada del futuro');
 

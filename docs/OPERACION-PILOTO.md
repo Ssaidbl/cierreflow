@@ -181,6 +181,11 @@ Como en la sección 1. Al entrar, la persona **acepta los Términos y condicione
 
 Mándale los datos para la transferencia por WhatsApp o correo: $990 + $699, más IVA. Cuando el dinero esté en tu cuenta, anota el **folio** de la transferencia.
 
+**Lo que prometen los Términos (versión 2) y tienes que cumplir:**
+- **Puesta en marcha en máximo 2 días hábiles** después de recibir el pago (§1): su cuenta y las de su equipo, su negocio con su giro, la importación de su lista de clientes si te la comparte y la sesión para enseñarle.
+- **Factura** (§2): si la pide, que te mande sus datos fiscales; la emites al recibir cada pago (fuera de CierreFlow).
+- **Respuesta en máximo 1 día hábil** (§9) a cualquier mensaje, de lunes a viernes, excepto días festivos.
+
 **"Pagado hasta"** es el último día que cubre el pago. La regla más simple: el **mismo día del mes siguiente**. Si paga el 19 de noviembre, queda pagado hasta el 19 de diciembre; su siguiente pago es para esa fecha.
 
 ### Paso 3. Asígnale el Plan Fundador
@@ -230,11 +235,11 @@ pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID
 
 ### Si no paga
 
-Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el abogado revise que coincida con los Términos (§2: *"te avisamos… podemos cancelar el servicio avisándote antes"*):
+Son los plazos de los Términos (§2), confirmados por ti el 2026-11-19. Si los cambias, hay que cambiar también los Términos (sección 7A):
 
-1. **Al día siguiente del "pagado hasta":** la app ya le muestra al propietario y a los administradores el aviso *"El pago de tu plan venció…"*. Mándale un recordatorio amable por WhatsApp.
-2. **A los 7 días:** segundo recordatorio. Pregúntale si quiere seguir.
-3. **A los 15 días sin pago ni respuesta:** avísale por WhatsApp y correo que el servicio se cancela y que tiene **30 días para exportar sus datos**. Después cancela el plan. Como su pago ya venció, el servicio termina **ese mismo día** y sus 30 días cuentan desde el día siguiente (su "pagado hasta" no cambia):
+1. **Si el pago no llega en su "pagado hasta":** avísale por WhatsApp. Desde el día siguiente, la app ya le muestra al propietario y a los administradores *"Tu plan venció el … Para renovarlo y seguir sin interrupciones, escríbenos a …"*; no se bloquea nada.
+2. **Con 7 días de atraso:** mándale un recordatorio. Pregúntale si quiere seguir.
+3. **Con 15 días de atraso:** puedes cancelar el servicio. Avísale por WhatsApp y correo que se cancela y que tiene **30 días para exportar sus datos**. Después cancela el plan. Como su pago ya venció, el servicio termina **ese mismo día** y sus 30 días cuentan desde el día siguiente (su "pagado hasta" no cambia):
 
    ```bash
    pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar
@@ -245,7 +250,7 @@ Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el ab
 ### Si cancela (o pide la garantía)
 
 - **Cancelación:** cuando te lo pida, cancela el plan con `--cancelar`. El servicio sigue normal hasta su "pagado hasta"; desde el día siguiente tiene **30 días para exportar sus datos**. El comando te dice las dos fechas y "Plan y uso" se las muestra al cliente. Mándaselas también por escrito.
-- **Garantía (primeros 30 días desde el alta):** devuélvele por transferencia la mensualidad (**no** la puesta en marcha) y cancela con el servicio terminando **hoy**, así sus 30 días para exportar empiezan mañana:
+- **Garantía (primeros 30 días desde el alta):** devuélvele por transferencia la mensualidad (**no** la puesta en marcha) en **máximo 10 días hábiles** (§3), y cancela con el servicio terminando **hoy**, así sus 30 días para exportar empiezan mañana:
 
   ```bash
   pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar --termina 2026-11-25
@@ -388,12 +393,7 @@ Si quien escribe es **cliente de un negocio**, el responsable de sus datos es es
 
 ## 7A. Términos y condiciones
 
-La página https://cierreflow.cierreflow.workers.dev/terminos también es un **borrador pendiente de revisión legal** (franja amarilla). El texto está en `src/features/legal/terms-content.tsx`. Puntos que conviene que el abogado revise o que tú confirmes:
-- qué incluye la **puesta en marcha** (§1);
-- el horario de **soporte**: lunes a viernes, de 9:00 a 18:00, hora de Monterrey (§9);
-- el **límite de responsabilidad** (lo pagado en los últimos 12 meses, §10);
-- el **aviso previo** de 15 días naturales para cambiar los términos (§11);
-- la **jurisdicción** en Monterrey, Nuevo León (§12).
+La página https://cierreflow.cierreflow.workers.dev/terminos también es un **borrador pendiente de revisión legal** (franja amarilla). El texto está en `src/features/legal/terms-content.tsx`. Vigente: **versión 2 del 19 de noviembre de 2026** (`2026-11-19.2`), con los cambios que pediste antes del primer despliegue. Confirmaste el límite de responsabilidad (12 meses, §10), el aviso previo de 15 días (§11) y la cobranza a 7 y 15 días (§2). Falta que el abogado revise todo el texto, en especial la jurisdicción en Monterrey (§12).
 
 Cuando lo revise, se quita la marca de borrador (`TERMS_REVIEWED = true`) y se vuelve a desplegar.
 
@@ -404,9 +404,18 @@ select * from private.organization_terms_status('PEGA-AQUI-EL-ID');
 ```
 
 **Cambiar los términos** (siempre en una sesión de trabajo):
-1. Se edita el texto y la versión (`TERMS_VERSION`, con la fecha en que entra en vigor) en `terms-content.tsx`, y se crea una migración que inserta esa misma versión en `public.terms_versions` con un resumen de qué cambió (la app se lo muestra a cada persona).
+1. Se edita el texto y la versión (`TERMS_VERSION`, con la fecha en que entra en vigor; si ya hay una versión ese día, `.2`, `.3`…) en `terms-content.tsx`, y se crea una migración que inserta esa misma versión en `public.terms_versions` con un resumen de qué cambió (la app se lo muestra a cada persona). Ejemplo: `supabase/migrations/20261119210000_terms_version_2.sql`.
 2. **Avisa a cada cliente con al menos 15 días naturales de anticipación** (§11 de los términos), por WhatsApp o correo, con el resumen del cambio.
 3. El día que entra en vigor se aplica la migración y se despliega la app, en ese orden y seguidos. La próxima vez que cada persona entre, la app le pide aceptar la versión nueva.
+
+## 7B. Si hay una vulneración de seguridad
+
+Los Términos (§6) prometen avisar **sin demora** a cada negocio afectado si una vulneración de seguridad afecta los datos de sus clientes, explicando qué pasó y qué hicimos, para que pueda informar a sus clientes. Si sospechas una (por ejemplo, alguien entró con una cuenta que no era suya, un aviso de Supabase, Cloudflare o GitHub, o una llave expuesta):
+
+1. **Contén primero:** cambia la contraseña de la cuenta afectada (sección 3), cierra sus sesiones y, si se expuso una llave, rótala en el panel del proveedor. Pide ayuda en una sesión de trabajo si no sabes cómo.
+2. **Averigua el alcance:** qué negocios y qué datos (en la bitácora de cada negocio se ve quién cambió qué y cuándo).
+3. **Avisa a cada propietario afectado** por WhatsApp y correo, el mismo día si es posible: qué pasó, qué datos, desde cuándo, qué hiciste y qué le recomiendas decirle a sus clientes.
+4. **Guarda constancia** fuera de CierreFlow: fecha, qué pasó, a quién avisaste y cuándo.
 
 ## 8. Monitoreo: alertas y revisión de errores
 

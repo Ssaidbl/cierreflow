@@ -214,6 +214,22 @@ describe('bitácora en palabras', () => {
         }),
       ),
     ).toBe('Canceló el plan Fundador; el servicio termina el 1 de enero de 2027')
+    // Un cambio de fecha hecho a mano (Editor de SQL): registro genérico, sin autor.
+    const manual = (changes: AuditEntry['changes']) =>
+      describeAuditEntry(
+        entry({ table_name: 'organization_subscriptions', action: 'update', changes }),
+      )
+    expect(manual({ paid_until: ['2026-12-19', '2026-11-16'] })).toBe(
+      'Cambió la fecha de pago: pagado hasta el 16 de noviembre de 2026',
+    )
+    expect(manual({ paid_until: ['2026-12-19', null] })).toBe(
+      'Quitó la fecha de pago (sin "pagado hasta")',
+    )
+    expect(
+      manual({ paid_until: ['2026-12-19', '2026-11-16'], status: ['active', 'past_due'] }),
+    ).toBe(
+      'Cambió la fecha de pago: pagado hasta el 16 de noviembre de 2026; también cambió: estado',
+    )
     // Por falta de pago: el último día de servicio es el de la cancelación, no el "pagado hasta" vencido.
     expect(
       describeAuditEntry(

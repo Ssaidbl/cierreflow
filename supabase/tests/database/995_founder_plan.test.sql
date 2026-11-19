@@ -106,7 +106,7 @@ select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', '
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L, %L)', :'org_a', 'fundador', :'paid_1', repeat('x', 201)),
   '22023', null, '4.6 la referencia del pago tiene máximo 200 caracteres');
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', 'fundador', :'paid_1'),
-  'P0001', 'El propietario de este negocio todavía no acepta los Términos y condiciones vigentes (versión 2026-11-19). Pídele que entre a CierreFlow y los acepte; después repite el comando.',
+  'P0001', 'El propietario de este negocio todavía no acepta los Términos y condiciones vigentes (versión 2026-11-19.2). Pídele que entre a CierreFlow y los acepte; después repite el comando.',
   '4.7 el owner tiene que haber aceptado los términos vigentes (su aceptación es la del negocio)');
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', 'free', :'paid_1'),
   '22023', null, '4.8 el plan gratuito no lleva "pagado hasta"');
@@ -114,7 +114,7 @@ select is(pg_temp.plan_log(:'org_a'), '{}'::text[], '4.9 los intentos rechazados
 
 -- ── 5. Asignar el Plan Fundador ─────────────────────────────────────────────
 select pg_temp.login_as(:'owner_a');
-select public.accept_terms('2026-11-19');
+select public.accept_terms('2026-11-19.2');
 select pg_temp.logout();
 
 select is(

@@ -9,8 +9,12 @@ import { CIERREFLOW_CONTACT_EMAIL, CIERREFLOW_CONTACT_URL } from '@/lib/contact'
 // versión en public.terms_versions, desplegadas juntas (docs/OPERACION-PILOTO.md §7A). Al entrar, cada persona
 // acepta la versión vigente (public.accept_terms).
 
-/** Versión vigente del texto. Debe coincidir con la más reciente de public.terms_versions. */
-export const TERMS_VERSION = '2026-11-19'
+/**
+ * Versión vigente del texto: el día en que entra en vigor, con ".N" si hay más de una versión ese día (la 2 se
+ * publicó el mismo 2026-11-19, antes de desplegarse, con los cambios pedidos por el usuario). Debe coincidir con la
+ * más reciente de public.terms_versions.
+ */
+export const TERMS_VERSION = '2026-11-19.2'
 
 /** false mientras sea un BORRADOR. Cambiarlo a true solo cuando el usuario confirme la revisión legal. */
 export const TERMS_REVIEWED = false
@@ -90,7 +94,8 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
         <p>
           La <strong>puesta en marcha</strong> es la preparación inicial: creamos tu cuenta y las de
           tu equipo, dejamos listo tu negocio con las etapas y los mensajes de tu giro, importamos
-          tu lista de clientes si nos la compartes y te damos una sesión para aprender a usarlo.
+          tu lista de clientes si nos la compartes y te damos una sesión para aprender a usarlo. La
+          entregamos en un máximo de 2 días hábiles después de recibir tu pago.
         </p>
       </Section>
 
@@ -113,11 +118,16 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
           Cada pago cubre un mes de servicio. En Configuración → Plan y uso ves hasta qué fecha está
           pagado tu plan.
         </p>
-        <p>
-          Si un pago no llega a tiempo, te avisamos y puedes seguir usando CierreFlow mientras lo
-          resolvemos. Si no se paga, podemos cancelar el servicio avisándote antes; en ese caso
-          tienes los mismos 30 días para exportar tus datos (sección 5).
-        </p>
+        <p>Si un pago no llega a tiempo:</p>
+        <List>
+          <li>te avisamos;</li>
+          <li>con 7 días de atraso, te mandamos un recordatorio;</li>
+          <li>
+            con 15 días de atraso, podemos cancelar el servicio avisándote, y desde la cancelación
+            tienes 30 días para exportar tus datos (sección 5).
+          </li>
+        </List>
+        <p>Si necesitas factura, envíanos tus datos fiscales; la emitimos al recibir cada pago.</p>
         <p>
           Si tu negocio usa CierreFlow sin costo (por ejemplo, durante un piloto), los pagos y la
           garantía no aplican hasta que contrates un plan de pago.
@@ -127,9 +137,10 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
       <Section id={id('garantia')} title="3. Garantía de 30 días">
         <p>
           Si en los primeros 30 días naturales desde tu alta decides que CierreFlow no te sirve,
-          escríbenos y te devolvemos la mensualidad que pagaste. La puesta en marcha no se devuelve,
-          porque es un trabajo que ya se te entregó. Al usar la garantía, el servicio se cancela y
-          tienes 30 días para exportar tus datos (sección 5).
+          escríbenos y te devolvemos la mensualidad que pagaste, por transferencia, en un máximo de
+          10 días hábiles. La puesta en marcha no se devuelve, porque es un trabajo que ya se te
+          entregó. Al usar la garantía, el servicio se cancela y tienes 30 días para exportar tus
+          datos (sección 5).
         </p>
       </Section>
 
@@ -184,6 +195,10 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
           <li>
             Apoyarte cuando uno de tus clientes te pida ver sus datos, corregirlos o borrarlos.
           </li>
+          <li>
+            Avisarte sin demora si ocurre una vulneración de seguridad que afecte sus datos,
+            explicándote qué pasó y qué hicimos, para que puedas informar a tus clientes.
+          </li>
           <li>Borrarlos al terminar el servicio, como dice la sección 5.</li>
         </List>
         <p>
@@ -232,8 +247,8 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
 
       <Section id={id('soporte')} title="9. Soporte">
         <p>
-          Te atendemos por WhatsApp y por correo (<ContactLink />) en horario hábil: de lunes a
-          viernes, de 9:00 a 18:00, hora de Monterrey, excepto días festivos.
+          Respondemos por WhatsApp o correo (<ContactLink />) en máximo 1 día hábil (lunes a
+          viernes, excepto días festivos).
         </p>
       </Section>
 
