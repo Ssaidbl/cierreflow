@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 
 import { BrandMark } from '@/components/shared/brand'
 import { Landscape, PixelEdge, type SceneName } from '@/components/shared/landscape'
+import { LegalLinks } from '@/components/shared/legal-links'
 
 /**
  * Pantallas de acceso y "Crea tu negocio": paisaje grande con la marca y una frase sobre el cielo libre
@@ -42,11 +43,7 @@ export function SceneShell({
       </header>
       <main className="flex flex-col items-center justify-center gap-6 px-4 pt-4 pb-12 sm:px-6 lg:py-12">
         {children}
-        <p className="text-sm text-muted-foreground">
-          <Link to="/privacidad" className="link">
-            Aviso de privacidad
-          </Link>
-        </p>
+        <LegalLinks />
       </main>
     </div>
   )

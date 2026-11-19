@@ -8,7 +8,7 @@
 export const PRIVACY_NOTICE_REVIEWED = false
 
 /** Fecha de la versión vigente del texto (cambia con cada modificación del aviso). */
-export const PRIVACY_NOTICE_UPDATED_AT = '2026-11-18'
+export const PRIVACY_NOTICE_UPDATED_AT = '2026-11-19'
 
 /**
  * Responsable del tratamiento: persona física o moral que ofrece CierreFlow. Datos dados por el usuario

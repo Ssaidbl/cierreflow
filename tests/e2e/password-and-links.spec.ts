@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { signIn, signUp, uniqueEmail, waitForEmailLink } from './support/helpers'
+import { acceptTerms, signIn, signUp, uniqueEmail, waitForEmailLink } from './support/helpers'
 import { deleteUserByEmail } from './support/local-db'
 
 // Las cuentas que se registran por la interfaz se borran al terminar cada prueba (con su negocio).
@@ -16,6 +16,8 @@ test('recuperar la contraseña con el enlace del correo', async ({ browser, requ
   const signupPage = await contextSignup.newPage()
   await signUp(signupPage, { name: 'Recupera Prueba', email, password: 'Original123' })
   await signupPage.goto(await waitForEmailLink(request, email, 'Confirma tu correo'))
+  // Cuenta nueva: acepta los Términos y condiciones antes de entrar.
+  await acceptTerms(signupPage)
   await expect(signupPage).toHaveURL(/\/app\/nuevo$/)
   await contextSignup.close()
 
@@ -67,7 +69,12 @@ test('el enlace de confirmación abierto en otro navegador explica qué hacer (P
   await page.goto(link)
   await expect(page.getByRole('heading', { name: 'Tu correo quedó confirmado' })).toBeVisible()
   await page.getByRole('link', { name: 'Iniciar sesión' }).click()
-  await signIn(page, email, 'Prueba1234')
+  await expect(page.getByRole('heading', { name: 'Inicia sesión' })).toBeVisible()
+  await page.getByLabel('Correo').fill(email)
+  await page.getByLabel('Contraseña').fill('Prueba1234')
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+  // Cuenta nueva: acepta los Términos y condiciones antes de entrar.
+  await acceptTerms(page)
   await expect(page).toHaveURL(/\/app\/nuevo$/)
   await context.close()
 })

@@ -182,8 +182,8 @@ export function AcceptInvitationPage() {
             </Button>
             {pilot.closed ? (
               <p className="text-center text-sm text-muted-foreground">
-                Entra con la cuenta que te dieron. Si todavía no tienes una, escríbenos a{' '}
-                <PilotContactLink />.
+                El acceso a CierreFlow es por invitación: entra con la cuenta que te dieron. Si
+                todavía no tienes una, escríbenos a <PilotContactLink />.
               </p>
             ) : (
               <Button asChild variant="outline" className="w-full">

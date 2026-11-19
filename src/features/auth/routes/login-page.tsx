@@ -41,7 +41,8 @@ export function LoginPage() {
       footer={
         pilot.closed ? (
           <p>
-            ¿Quieres probar CierreFlow? Escríbenos a <PilotContactLink />.
+            Acceso por invitación. ¿Quieres usar CierreFlow en tu negocio? Escríbenos a{' '}
+            <PilotContactLink />.
           </p>
         ) : (
           <p>

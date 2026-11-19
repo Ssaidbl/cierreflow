@@ -23,7 +23,7 @@ function PilotPasswordHelpPage() {
   return (
     <AuthCard
       title="Recupera tu contraseña"
-      description="Durante el piloto, restablecemos las contraseñas a mano."
+      description="Por ahora, restablecemos las contraseñas a mano."
       footer={
         <p>
           ¿Ya la recordaste? <TextLink to="/login">Inicia sesión</TextLink>
