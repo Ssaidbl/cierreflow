@@ -72,8 +72,17 @@ export const router = createBrowserRouter([
                 .ResetPasswordPage,
             }),
           },
+          // Exportar los datos de un negocio sin aceptar los términos (Owner y Admin): quien rechaza una
+          // versión nueva puede llevarse sus datos y cancelar (Términos, secciones 5 y 11).
+          {
+            path: '/exportar/:orgId',
+            lazy: async () => ({
+              Component: (await import('@/features/data-export/routes/standalone-export-page'))
+                .StandaloneExportPage,
+            }),
+          },
           // Antes de entrar a la app hay que aceptar la versión vigente de los Términos y condiciones
-          // (no en /restablecer ni en /invitacion).
+          // (no en /restablecer, /exportar ni /invitacion).
           {
             lazy: async () => ({
               Component: (await import('@/features/legal/components/require-terms-accepted'))

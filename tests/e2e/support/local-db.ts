@@ -105,8 +105,12 @@ export type Tenant = {
  * Negocio propio para una prueba que modifica datos: tres cuentas nuevas (owner, admin y member, con los
  * mismos nombres visibles que la seed y su contraseña) y una copia de los contactos, oportunidades, tareas y
  * notas de prueba de "Taller Demo A". Así ninguna prueba toca la seed y cada una puede borrar lo suyo.
+ *
+ * Por defecto las tres cuentas ya aceptaron los Términos y condiciones vigentes. Con `{ acceptTerms: false }`
+ * ninguna los ha aceptado (create_organization no lo exige): sirve para probar lo que se puede hacer antes de
+ * aceptarlos (tests/e2e/terms.spec.ts). Se omite el insert porque una aceptación ya no se puede borrar.
  */
-export function createTenant(): Tenant {
+export function createTenant({ acceptTerms = true }: { acceptTerms?: boolean } = {}): Tenant {
   const tag = `${Date.now().toString(36)}${randomUUID().slice(0, 6)}`
   const person = (role: string, name: string): TenantUser => ({
     id: randomUUID(),
@@ -142,7 +146,7 @@ export function createTenant(): Tenant {
       jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true, 'phone_verified', false),
       now(), now(), now()
     from auth.users u where u.id in (${o}, ${a}, ${m});
-    ${acceptCurrentTermsSql([owner.id, admin.id, member.id])}
+    ${acceptTerms ? acceptCurrentTermsSql([owner.id, admin.id, member.id]) : ''}
 
     ${claims(owner.id)}
     select public.create_organization(${sqlLiteral(organizationName)});

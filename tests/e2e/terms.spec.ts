@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
+
 import { expect, test, type Page } from '@playwright/test'
 
 import { expectAccessible } from './support/axe'
 import { SEED_PASSWORD, signIn, tabUntilFocused, uniqueEmail } from './support/helpers'
-import { createConfirmedUser, deleteUser, localSql } from './support/local-db'
+import { createConfirmedUser, createTenant, deleteUser, localSql } from './support/local-db'
 
 // Términos y condiciones: página pública (/terminos), enlaces legales y la pantalla de aceptación que se muestra
 // antes de entrar a la app a quien no ha aceptado la versión vigente.
@@ -23,10 +25,10 @@ function newUserWithoutTerms(prefix: string): { id: string; email: string } {
   return { id, email }
 }
 
-async function logIn(page: Page, email: string) {
+async function logIn(page: Page, email: string, password = PASSWORD) {
   await page.goto('/login')
   await page.getByLabel('Correo').fill(email)
-  await page.getByLabel('Contraseña').fill(PASSWORD)
+  await page.getByLabel('Contraseña').fill(password)
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
 }
 
@@ -324,3 +326,179 @@ async function signInToGate(page: Page) {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click()
   await expect(page).toHaveURL(/\/app$/)
 }
+
+// ── Exportar los datos sin aceptar los términos (/exportar/:orgId) ─────────────────────────────────────────────
+// Los términos (secciones 5 y 11) prometen que el negocio puede llevarse sus datos cuando quiera, también si rechaza
+// una versión nueva y cancela. Cada prueba usa un negocio propio cuyas tres cuentas NO han aceptado los términos.
+
+const exportSection = (page: Page) => page.getByRole('region', { name: '¿No estás de acuerdo?' })
+const exportHeading = (page: Page) =>
+  page.getByRole('heading', { level: 1, name: 'Exportar datos' })
+const NOT_ALLOWED = 'Solo el propietario o un administrador del negocio pueden exportar sus datos.'
+
+/** Fecha de hoy en la zona del negocio (America/Mexico_City por omisión), AAAA-MM-DD. */
+const today = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+
+const acceptancesOf = (userId: string) =>
+  localSql(`select count(*) from public.terms_acceptances where user_id = '${userId}';`)
+
+test('el owner que no acepta los términos descarga los datos de su negocio sin aceptarlos', async ({
+  page,
+}) => {
+  const tenant = createTenant({ acceptTerms: false })
+  try {
+    const contacts = localSql(
+      `select count(*) from public.contacts where organization_id = '${tenant.organizationId}';`,
+    )
+    await logIn(page, tenant.owner.email, SEED_PASSWORD)
+    await expect(gateHeading(page)).toBeVisible()
+
+    // Debajo de los botones: "¿No estás de acuerdo?", el contacto para cancelar y un enlace por negocio.
+    const section = exportSection(page)
+    await expect(section).toBeVisible()
+    await expect(section).toContainText(
+      'No necesitas aceptarlos para llevarte tus datos: descarga una copia de tu negocio. Para cancelar, escríbenos a cierreflow.contacto@gmail.com.',
+    )
+    await expect(
+      section.getByRole('link', { name: 'cierreflow.contacto@gmail.com' }),
+    ).toHaveAttribute('href', 'mailto:cierreflow.contacto@gmail.com')
+    await expectAccessible(page, 'Aceptación de los términos con "¿No estás de acuerdo?"')
+    const link = section.getByRole('link', {
+      name: `Descargar los datos de ${tenant.organizationName}`,
+    })
+    await expect(link).toHaveAttribute('href', `/exportar/${tenant.organizationId}`)
+    await link.click()
+
+    // La página de exportación, fuera de la aceptación.
+    await expect(page).toHaveURL(new RegExp(`/exportar/${tenant.organizationId}$`))
+    await expect(exportHeading(page)).toBeVisible()
+    await expect(page).toHaveTitle(`Exportar datos · ${tenant.organizationName} · CierreFlow`)
+    await expect(acceptButton(page)).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Volver' })).toHaveAttribute('href', '/app')
+    await expect(
+      page.getByText('Para cancelar tu plan, escríbenos a cierreflow.contacto@gmail.com.'),
+    ).toBeVisible()
+
+    const [csv] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Descargar CSV de contactos' }).click(),
+    ])
+    const slug = tenant.organizationName.toLowerCase().replaceAll(' ', '-')
+    expect(csv.suggestedFilename()).toBe(`cierreflow-${slug}-contactos-${today()}.csv`)
+    await expect(
+      page
+        .locator('[data-sonner-toast]')
+        .filter({ hasText: `Listo: descargaste ${contacts} contactos.` }),
+    ).toBeVisible()
+    const lines = readFileSync(await csv.path(), 'utf8')
+      .slice(1)
+      .split('\r\n')
+      .filter(Boolean)
+    expect(lines[0]).toBe(
+      'Nombre,Apellidos,Correo,Teléfono,Empresa,Puesto,Origen,Responsable,Notas,Creado,Actualizado',
+    )
+    expect(lines).toHaveLength(Number(contacts) + 1)
+    expect(lines.some((line) => line.startsWith('Lucía,Demo Hernández,'))).toBe(true)
+
+    // No se aceptó nada. La bitácora sí registra la exportación (la base verificó el rol).
+    expect(acceptancesOf(tenant.owner.id)).toBe('0')
+    expect(
+      localSql(
+        `select count(*) from public.audit_logs where organization_id = '${tenant.organizationId}' and action = 'data_export';`,
+      ),
+    ).toBe('1')
+
+    // "Volver" lleva otra vez a la aceptación.
+    await page.getByRole('link', { name: 'Volver' }).click()
+    await expect(page).toHaveURL(/\/app$/)
+    await expect(gateHeading(page)).toBeVisible()
+    expect(acceptancesOf(tenant.owner.id)).toBe('0')
+  } finally {
+    tenant.cleanup()
+  }
+})
+
+test('un member que no acepta los términos no ve la sección y /exportar le explica que no puede', async ({
+  page,
+}) => {
+  const tenant = createTenant({ acceptTerms: false })
+  try {
+    // Se espera a que lleguen sus membresías para comprobar que, ya cargadas, la sección no aparece.
+    const memberships = page.waitForResponse((response) =>
+      response.url().includes('/rest/v1/organization_members'),
+    )
+    await logIn(page, tenant.member.email, SEED_PASSWORD)
+    await expect(gateHeading(page)).toBeVisible()
+    await memberships
+    await expect(acceptButton(page)).toBeVisible()
+    await expect(exportSection(page)).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Descargar los datos/ })).toHaveCount(0)
+
+    // Su negocio (es member) y uno que no existe: la misma explicación, sin botones de descarga.
+    for (const organizationId of [tenant.organizationId, '00000000-0000-4000-8000-000000000000']) {
+      await page.goto(`/exportar/${organizationId}`)
+      await expect(page.getByText(NOT_ALLOWED)).toBeVisible()
+      await expect(exportHeading(page)).toBeVisible()
+      await expect(page.getByRole('button', { name: /Descargar/ })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: 'Volver' })).toHaveAttribute('href', '/app')
+    }
+    await expectAccessible(page, 'Exportar datos: sin permiso')
+
+    // De vuelta en la aceptación (con las membresías ya cargadas), la sección sigue sin aparecer.
+    await page.getByRole('link', { name: 'Volver' }).click()
+    await expect(gateHeading(page)).toBeVisible()
+    await expect(exportSection(page)).toHaveCount(0)
+    expect(acceptancesOf(tenant.member.id)).toBe('0')
+    expect(
+      localSql(
+        `select count(*) from public.audit_logs where organization_id = '${tenant.organizationId}' and action = 'data_export';`,
+      ),
+    ).toBe('0')
+  } finally {
+    tenant.cleanup()
+  }
+})
+
+test('/exportar/:orgId pasa el escaneo de accesibilidad (axe) a 1280 y 390 px (admin sin aceptar)', async ({
+  page,
+}) => {
+  const tenant = createTenant({ acceptTerms: false })
+  try {
+    await logIn(page, tenant.admin.email, SEED_PASSWORD)
+    await expect(gateHeading(page)).toBeVisible()
+    // Un admin también ve el enlace.
+    await expect(
+      exportSection(page).getByRole('link', {
+        name: `Descargar los datos de ${tenant.organizationName}`,
+      }),
+    ).toBeVisible()
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport)
+      await page.goto(`/exportar/${tenant.organizationId}`)
+      await expect(exportHeading(page)).toBeVisible()
+      for (const name of [
+        'Descargar Excel (.xlsx)',
+        'Descargar CSV de contactos',
+        'Descargar CSV de oportunidades',
+        'Descargar CSV de tareas',
+        'Descargar CSV de actividades',
+      ]) {
+        await expect(page.getByRole('button', { name })).toBeVisible()
+      }
+      await expectAccessible(page, `Exportar datos sin aceptar los términos (${viewport.width} px)`)
+      expect(await horizontalOverflow(page)).toBe(0)
+    }
+    expect(acceptancesOf(tenant.admin.id)).toBe('0')
+  } finally {
+    tenant.cleanup()
+  }
+})
