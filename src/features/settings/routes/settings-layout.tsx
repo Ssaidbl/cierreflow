@@ -3,6 +3,7 @@ import {
   GaugeIcon,
   HistoryIcon,
   KanbanIcon,
+  MessageSquareTextIcon,
   PlugIcon,
   ShieldXIcon,
   SlidersHorizontalIcon,
@@ -22,6 +23,7 @@ import { canManageSettings } from '@/features/team/permissions'
 const SECTIONS: { path: string; label: string; icon: LucideIcon }[] = [
   { path: 'negocio', label: 'Negocio', icon: BuildingIcon },
   { path: 'embudo', label: 'Embudo', icon: KanbanIcon },
+  { path: 'mensajes', label: 'Mensajes', icon: MessageSquareTextIcon },
   { path: 'preferencias', label: 'Preferencias', icon: SlidersHorizontalIcon },
   { path: 'plan', label: 'Plan y uso', icon: GaugeIcon },
   { path: 'bitacora', label: 'Bitácora', icon: HistoryIcon },
@@ -51,8 +53,8 @@ export function SettingsLayout() {
           Solo para el propietario y los administradores
         </h1>
         <p className="text-muted-foreground">
-          La configuración del negocio (datos, embudo, preferencias, plan y bitácora) la ven el
-          propietario y los administradores. Si necesitas cambiar algo, pídeselo a ellos.
+          La configuración del negocio (datos, embudo, mensajes, preferencias, plan y bitácora) la
+          ven el propietario y los administradores. Si necesitas cambiar algo, pídeselo a ellos.
         </p>
         <Button asChild>
           <Link to={`/app/${organization.id}`}>Volver al inicio</Link>
@@ -66,8 +68,8 @@ export function SettingsLayout() {
       <div className="space-y-1">
         <PageTitle detail={organization.name}>Configuración</PageTitle>
         <p className="text-muted-foreground">
-          Los datos de {organization.name}, tu embudo de ventas, las preferencias, el plan y el
-          registro de cambios.
+          Los datos de {organization.name}, tu embudo de ventas, los mensajes de WhatsApp, las
+          preferencias, el plan y el registro de cambios.
         </p>
       </div>
       <nav aria-label="Secciones de configuración" className="overflow-x-auto">

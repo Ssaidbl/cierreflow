@@ -18,7 +18,12 @@ export type AuditCategory = keyof typeof AUDIT_CATEGORIES
 export const AUDIT_CATEGORY_TABLES: Record<AuditCategory, string[]> = {
   equipo: ['organization_members', 'organization_invitations'],
   embudo: ['pipelines', 'pipeline_stages'],
-  negocio: ['organizations', 'organization_settings', 'organization_subscriptions'],
+  negocio: [
+    'organizations',
+    'organization_settings',
+    'organization_subscriptions',
+    'message_templates',
+  ],
   todo: [
     'organization_members',
     'organization_invitations',
@@ -27,6 +32,7 @@ export const AUDIT_CATEGORY_TABLES: Record<AuditCategory, string[]> = {
     'organizations',
     'organization_settings',
     'organization_subscriptions',
+    'message_templates',
   ],
 }
 
@@ -150,6 +156,16 @@ export function describeAuditEntry(entry: AuditEntry): string {
     case 'organization_subscriptions':
       if (entry.action === 'insert') return 'Se activó el plan del negocio'
       return `Cambió el plan: ${fieldList(changes)}`
+    // Plantillas de mensaje: el texto no se guarda en la bitácora (redact_audit_changes), solo el nombre.
+    case 'message_templates':
+      if (entry.action === 'insert') {
+        return `Creó la plantilla de mensaje ${quote(entry.subject_label)}`
+      }
+      if (entry.action === 'delete') return `Eliminó la plantilla ${quote(entry.subject_label)}`
+      if (renamed) {
+        return `Cambió el nombre de la plantilla ${quote(renamed[0])} a ${quote(renamed[1])}`
+      }
+      return `Editó la plantilla ${quote(entry.subject_label)}`
     default:
       return 'Hizo un cambio'
   }

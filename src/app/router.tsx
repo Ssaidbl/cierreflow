@@ -224,6 +224,14 @@ export const router = createBrowserRouter([
                     }),
                   },
                   {
+                    path: 'mensajes',
+                    lazy: async () => ({
+                      Component: (
+                        await import('@/features/message-templates/routes/message-templates-page')
+                      ).MessageTemplatesPage,
+                    }),
+                  },
+                  {
                     path: 'preferencias',
                     lazy: async () => ({
                       Component: (await import('@/features/settings/routes/preferences-page'))
