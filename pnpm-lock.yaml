@@ -176,6 +176,9 @@ overrides:
   graceful-fs: 4.2.11
   worker-f: 0.1.21
 
+patchedDependencies:
+  write-excel-file@4.1.1: 1bb4be85241d8a2c79a8d075cfa4ce5719f0920eac8fcf6424525b1d3145eb2b
+
 importers:
 
   .:
@@ -239,7 +242,7 @@ importers:
         version: 1.4.0
       write-excel-file:
         specifier: 4.1.1
-        version: 4.1.1
+        version: 4.1.1(patch_hash=1bb4be85241d8a2c79a8d075cfa4ce5719f0920eac8fcf6424525b1d3145eb2b)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -7080,7 +7083,7 @@ snapshots:
       - kerberos
       - utf-8-validate
 
-  write-excel-file@4.1.1:
+  write-excel-file@4.1.1(patch_hash=1bb4be85241d8a2c79a8d075cfa4ce5719f0920eac8fcf6424525b1d3145eb2b):
     dependencies:
       fflate: 0.8.3
 

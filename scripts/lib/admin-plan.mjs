@@ -334,8 +334,10 @@ export function cancelSql({ organizationId, serviceEndsOn }) {
 }
 
 /**
- * Argumentos de `supabase db query`. Lecturas con --read-only (en producción no piden confirmación); escrituras
- * en producción con --yes, porque la confirmación ya la dio la persona en este comando.
+ * Argumentos de `supabase db query`. Lecturas con --read-only (en producción no piden confirmación y corren como
+ * supabase_read_only_user, que puede ejecutar private.admin_find_organizations por un grant de la migración);
+ * escrituras en producción con --yes, porque la confirmación ya la dio la persona en este comando (corren como
+ * postgres, comprobado el 2026-11-19).
  */
 export function supabaseQueryArgs({ target, sql, write = false }) {
   const args = ['db', 'query']
@@ -359,12 +361,25 @@ function parseJson(text) {
   return undefined
 }
 
-/** Mensaje de la base sin el prefijo técnico de la CLI ("failed to execute query: error: …"). */
+/**
+ * Mensaje de la base sin el prefijo técnico de la CLI. En local: "failed to execute query: error: …". En producción
+ * (la CLI usa la API de Supabase; comprobado el 2026-11-19): 'unexpected status 400: {"message":"Failed to run sql
+ * query: ERROR:  P0001: …\n"}'. Se queda solo la primera línea (sin el CONTEXT de PL/pgSQL).
+ */
 export function cleanErrorMessage(message) {
-  return String(message ?? '')
-    .replace(/^failed to execute query:\s*/i, '')
-    .replace(/^error:\s*/i, '')
-    .trim()
+  let text = String(message ?? '').trim()
+  const remote = /^unexpected status \d+:\s*([\s\S]*)$/i.exec(text)
+  if (remote) {
+    const body = parseJson(remote[1])
+    text = body && typeof body.message === 'string' ? body.message : remote[1]
+  }
+  return (
+    text
+      .replace(/^failed to run sql query:\s*/i, '')
+      .replace(/^failed to execute query:\s*/i, '')
+      .replace(/^error:\s*(?:[0-9A-Z]{5}:\s*)?/i, '')
+      .split('\n')[0] ?? ''
+  ).trim()
 }
 
 /** Filas de la respuesta de la CLI (un arreglo JSON) o AdminPlanError con el mensaje en limpio. */

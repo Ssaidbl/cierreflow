@@ -65,7 +65,7 @@ pnpm backup:verify ~/respaldos-cierreflow/<carpeta>/<archivo>.tar.gz.age ~/cierr
 **Respaldos de antes del 2026-11-19** (cuando eran semanales) los hizo el workflow anterior, `respaldo-semanal.yml`. Para ver todos los respaldos que siguen guardados, de cualquier workflow, con el número de corrida que pide `gh run download`:
 
 ```bash
-gh api repos/Ssaidbl/cierreflow/actions/artifacts --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.id)  \(.name)"'
+gh api --paginate repos/Ssaidbl/cierreflow/actions/artifacts --jq '.artifacts[] | select(.expired | not) | "\(.workflow_run.id)  \(.name)"'
 ```
 
 ## 3. Restaurar (solo en una emergencia)

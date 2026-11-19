@@ -209,8 +209,18 @@ alter table public.organization_subscriptions
   add column paid_until date,
   add column plan_started_on date;
 
-update public.organization_subscriptions s
-set plan_started_on = (s.created_at at time zone 'America/Mexico_City')::date;
+-- Relleno de los negocios que ya existen. El trigger de la bitácora registraría un "Cambió el plan" en cada negocio
+-- (sin autor), y su plan no cambió: se quitan esas entradas, como hacen las funciones del administrador.
+do $$
+declare
+  v_audit_mark bigint := coalesce((select max(a.id) from public.audit_logs a), 0);
+begin
+  update public.organization_subscriptions s
+  set plan_started_on = (s.created_at at time zone 'America/Mexico_City')::date;
+  delete from public.audit_logs a
+  where a.id > v_audit_mark and a.table_name = 'organization_subscriptions' and a.action = 'update';
+end;
+$$;
 
 alter table public.organization_subscriptions
   alter column plan_started_on set default ((now() at time zone 'America/Mexico_City')::date),
@@ -449,6 +459,10 @@ $$;
 comment on function private.admin_find_organizations(text) is
   'Solo el administrador. Negocios cuyo nombre o correo del dueño contiene el texto, o con ese id (máximo 20).';
 revoke all on function private.admin_find_organizations(text) from public, anon, authenticated, service_role;
+-- `supabase db query --remote --read-only` (lo que usa `pnpm admin:set-plan --produccion` para leer) corre como
+-- supabase_read_only_user, que ya puede leer todas las tablas (pg_read_all_data) pero no ejecutar esta función. No es
+-- un rol de la API (PostgREST no lo usa) y la función solo lee, así que no da acceso a nada nuevo.
+grant execute on function private.admin_find_organizations(text) to supabase_read_only_user;
 
 -- ════════════════════════════════════════════════════════════════════════════
 -- 3. EXPORTAR DATOS (Owner y Admin)
@@ -618,8 +632,17 @@ begin
   if p_limit is null or p_limit not between 1 and 1000 then
     raise exception 'Cada lote es de 1 a 1,000 filas.' using errcode = '22023';
   end if;
+  -- Un cambio de etapa guarda las etapas en metadata (private.log_stage_change) y en body solo el motivo de pérdida:
+  -- se exporta como "De Nuevo a Ganado" (y el motivo, si lo hay), igual que lo muestra el historial.
   return query
-    select a.id, a.type, a.occurred_at, a.body, coalesce(c.display_name, lc.display_name), l.title,
+    select a.id, a.type, a.occurred_at,
+           case when a.type = 'stage_change' then
+                  concat_ws('. ',
+                            format('De %s a %s', coalesce(a.metadata ->> 'from_stage_name', 'otra etapa'),
+                                   coalesce(a.metadata ->> 'to_stage_name', 'otra etapa')),
+                            'Motivo: ' || nullif(trim(a.body), ''))
+                else a.body end,
+           coalesce(c.display_name, lc.display_name), l.title,
            coalesce(nullif(trim(p.full_name), ''), p.email), a.created_at
     from public.activities a
     left join public.contacts c on c.organization_id = a.organization_id and c.id = a.contact_id

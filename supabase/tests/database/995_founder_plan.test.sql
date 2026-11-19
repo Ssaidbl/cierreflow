@@ -7,7 +7,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(64);
+select plan(66);
 
 select (now() at time zone 'America/Mexico_City')::date as today \gset
 select (:'today'::date + 30) as paid_1 \gset
@@ -74,6 +74,11 @@ select is(
 select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                       where n.nspname = 'private' and p.proname like 'admin\_%' and p.prosecdef),
   '3.3 son security invoker: solo funcionan con los privilegios de quien las ejecuta (el administrador)');
+select ok(has_function_privilege('supabase_read_only_user', 'private.admin_find_organizations(text)', 'EXECUTE'),
+  '3.3b el rol de solo lectura de Supabase (db query --remote --read-only, no es de la API) puede buscar negocios');
+select ok(not has_function_privilege('supabase_read_only_user', 'private.admin_set_plan(uuid, text, date, text)', 'EXECUTE')
+          and not has_function_privilege('supabase_read_only_user', 'private.admin_cancel_plan(uuid, date)', 'EXECUTE'),
+  '3.3c pero no asignar ni cancelar planes');
 
 select pg_temp.login_as(:'owner_a');
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', 'fundador', :'paid_1'),
@@ -168,12 +173,17 @@ select throws_ok(format('select public.create_invitation(%L, %L, %L)', :'org_a',
 select pg_temp.logout();
 
 -- ── 6. Renovar ──────────────────────────────────────────────────────────────
+-- El plan empezó hace 100 días: así se ve que renovar (y reactivar) no reinicia el precio fijo. (El registro genérico
+-- que deja este update en la bitácora se quita para no confundir a plan_log.)
+update public.organization_subscriptions set plan_started_on = :'today'::date - 100 where organization_id = :'org_a';
+delete from public.audit_logs
+where organization_id = :'org_a' and table_name = 'organization_subscriptions' and action = 'update';
 select is(
   (private.admin_set_plan(:'org_a', 'fundador', :'paid_2') ->> 'action'), 'plan_renew',
   '6.1 el mismo plan con otra fecha es una renovación');
 select results_eq(
   format('select paid_until, plan_started_on, provider_reference from public.organization_subscriptions where organization_id = %L', :'org_a'),
-  format('values (%L::date, %L::date, null::text)', :'paid_2', :'today'),
+  format('values (%L::date, %L::date - 100, null::text)', :'paid_2', :'today'),
   '6.2 cambia "pagado hasta"; el inicio del precio fijo no se mueve');
 select is((pg_temp.plan_log(:'org_a'))[2],
   format('plan_renew|CierreFlow|Fundador|{"plan": ["Fundador", "Fundador"], "status": ["active", "active"], "paid_until": ["%s", "%s"]}', :'paid_1', :'paid_2'),
@@ -199,15 +209,15 @@ select is(
   '7.5 si vuelve a pagar, se reactiva (asignación)');
 select results_eq(
   format('select status, cancel_at, plan_started_on from public.organization_subscriptions where organization_id = %L', :'org_a'),
-  format($$values ('active'::text, null::timestamptz, %L::date)$$, :'today'),
+  format($$values ('active'::text, null::timestamptz, %L::date - 100)$$, :'today'),
   '7.6 activa otra vez, sin fecha de cancelación y con el mismo inicio del precio fijo');
 
 -- ── 8. Volver al plan gratuito y buscar negocios ────────────────────────────
 select is((private.admin_set_plan(:'org_a', 'free', null) ->> 'action'), 'plan_assign', '8.1 asignar el plan gratuito');
 select results_eq(
-  format('select plan_id, paid_until, provider from public.organization_subscriptions where organization_id = %L', :'org_a'),
-  format('values (%L::uuid, null::date, null::text)', :'free_plan'),
-  '8.2 sin "pagado hasta" ni proveedor');
+  format('select plan_id, paid_until, provider, plan_started_on from public.organization_subscriptions where organization_id = %L', :'org_a'),
+  format('values (%L::uuid, null::date, null::text, %L::date)', :'free_plan', :'today'),
+  '8.2 sin "pagado hasta" ni proveedor, y como cambió de plan, su plan empieza hoy');
 select results_eq(
   $$select name, owner_email, plan, status, terms_accepted from private.admin_find_organizations('org a')$$,
   $$values ('Org A'::text, 'test.owner.a@example.com'::text, 'Gratis'::text, 'active'::text, true)$$,

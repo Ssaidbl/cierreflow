@@ -313,6 +313,26 @@ describe('SQL', () => {
       'La CLI de Supabase no respondió como se esperaba.\nboom',
     )
     expect(cleanErrorMessage('failed to execute query: ERROR: algo')).toBe('algo')
+
+    // Producción: la CLI usa la API de Supabase y el error llega así (forma real, comprobada el 2026-11-19 con un
+    // `select 1/0` de solo lectura).
+    const remote = JSON.stringify({
+      target: { kind: 'linked', project_ref: 'abcdefghijklmnopqrst', environment: 'production' },
+      _tag: 'Error',
+      error: {
+        code: 'DbQueryUnexpectedStatusError',
+        message:
+          'unexpected status 400: {"message":"Failed to run sql query: ERROR:  P0001: La fecha \\"pagado hasta\\" (2028-12-19) está a más de 13 meses. Revisa que el año sea correcto.\\nCONTEXT:  PL/pgSQL function private.admin_set_plan(uuid,text,date,text) line 40 at RAISE\\n"}',
+      },
+    })
+    expect(errorOf(() => parseQueryOutput({ stdout: remote, stderr: '', status: 1 }))).toBe(
+      'La fecha "pagado hasta" (2028-12-19) está a más de 13 meses. Revisa que el año sea correcto.',
+    )
+    expect(
+      cleanErrorMessage(
+        'unexpected status 400: {"message":"Failed to run sql query: ERROR:  22012: division by zero\\n"}',
+      ),
+    ).toBe('division by zero')
   })
 })
 

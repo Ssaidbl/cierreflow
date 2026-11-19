@@ -428,6 +428,28 @@ describe('Excel', () => {
     expect((await readSheet(buffer, 'Tareas'))[1]?.[0]).toBe('Llamar a Lucía')
     expect((await readSheet(buffer, 'Actividades'))[1]?.[0]).toBe('Cambio de etapa')
   })
+
+  it('textos iguales a nombres de propiedades de JavaScript ("constructor") no dañan el archivo', async () => {
+    // write-excel-file 4.1.1 guardaba los textos repetidos en un objeto normal: "constructor" o "toString"
+    // encontraban la función heredada y la celda quedaba inválida. patches/write-excel-file@4.1.1.patch lo corrige.
+    const words = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']
+    const blob = await buildXlsx(
+      buildExportTables(
+        {
+          contacts: words.map((word, index) => ({
+            ...contact,
+            id: `id-${index}`,
+            job_title: word,
+          })),
+        },
+        CDMX,
+      ),
+    )
+    const sheet = await readSheet(Buffer.from(await blob.arrayBuffer()), 'Contactos')
+    const jobTitle = sheet[0]?.indexOf('Puesto') ?? -1
+    expect(jobTitle).toBeGreaterThan(-1)
+    expect(sheet.slice(1).map((row) => row[jobTitle])).toEqual(words)
+  })
 })
 
 describe('textos', () => {
@@ -603,5 +625,51 @@ describe('exportación completa (base simulada)', () => {
       exportData({ organizationId: ORG, format: 'xlsx', entities: ['contacts', 'leads'] }),
     ).rejects.toBe(failure)
     expect(rpc.mock.calls.map(([name]) => name as string)).not.toContain('start_data_export')
+  })
+
+  it('si falla al armar el archivo, no registra la exportación', async () => {
+    rpc.mockImplementation((name: string) =>
+      Promise.resolve(
+        name === 'start_data_export'
+          ? { data: { contacts: 1 }, error: null }
+          : { data: ids(1), error: null },
+      ),
+    )
+    const failure = new Error('sin memoria')
+    await expect(
+      exportData({
+        organizationId: ORG,
+        format: 'xlsx',
+        entities: ['contacts'],
+        prepare: () => {
+          throw failure
+        },
+      }),
+    ).rejects.toBe(failure)
+    expect(rpc.mock.calls.map(([name]) => name as string)).toEqual(['export_contacts'])
+  })
+
+  it('arma el archivo antes de registrar y devuelve lo que armó', async () => {
+    const order: string[] = []
+    rpc.mockImplementation((name: string) => {
+      order.push(name)
+      return Promise.resolve(
+        name === 'start_data_export'
+          ? { data: { contacts: 1 }, error: null }
+          : { data: ids(1), error: null },
+      )
+    })
+    const result = await exportData({
+      organizationId: ORG,
+      format: 'csv',
+      entities: ['contacts'],
+      prepare: (rows) => {
+        order.push('prepare')
+        return rows.contacts?.length
+      },
+    })
+    expect(order).toEqual(['export_contacts', 'prepare', 'start_data_export'])
+    expect(result.prepared).toBe(1)
+    expect(result.counts).toEqual({ contacts: 1 })
   })
 })

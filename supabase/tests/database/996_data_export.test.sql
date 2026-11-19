@@ -6,7 +6,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(40);
+select plan(41);
 
 -- ── Datos de prueba ─────────────────────────────────────────────────────────
 select pg_temp.login_as(:'owner_a');
@@ -23,7 +23,16 @@ insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, ti
 values (:'org_a', :'c2', :'pipeline_a', :'stage_a_won', 'Frenos (export)', 1200) returning id as l_won \gset
 insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value)
 values (:'org_a', :'c2', :'pipeline_a', :'stage_a_new', 'En la papelera (export)', 10) returning id as l_trash \gset
+-- Una tarea y una nota de la oportunidad que se va a la papelera: tampoco se exportan.
+insert into public.tasks (organization_id, title, lead_id) values (:'org_a', 'Tarea de la oportunidad borrada', :'l_trash')
+returning id as t_lead_trash \gset
+insert into public.activities (organization_id, lead_id, type, body) values (:'org_a', :'l_trash', 'note', 'Oculta también')
+returning id as a_lead_trash \gset
 update public.leads set deleted_at = now() where id = :'l_trash';
+-- Un cambio de etapa (lo registra el trigger, con las etapas en metadata y el motivo de pérdida en body).
+insert into public.leads (organization_id, contact_id, pipeline_id, stage_id, title, value)
+values (:'org_a', :'c2', :'pipeline_a', :'stage_a_new', 'Pintura (export)', 900) returning id as l_lost \gset
+update public.leads set stage_id = :'stage_a_lost', lost_reason = 'Le pareció caro' where id = :'l_lost';
 insert into public.tasks (organization_id, title, priority, contact_id) values (:'org_a', 'Llamar a Ana', 'high', :'c1')
 returning id as t1 \gset
 insert into public.tasks (organization_id, title) values (:'org_a', 'Tarea suelta') returning id as t2 \gset
@@ -110,8 +119,8 @@ select throws_ok(format('select * from public.export_contacts(%L, null, 1001)', 
 
 -- ── 5. Oportunidades ────────────────────────────────────────────────────────
 select set_eq(format('select id from public.export_leads(%L)', :'org_a'),
-  format('values (%L::uuid), (%L::uuid)', :'l1', :'l_won'),
-  '5.1 abiertas y ganadas, sin la de la papelera');
+  format('values (%L::uuid), (%L::uuid), (%L::uuid)', :'l1', :'l_won', :'l_lost'),
+  '5.1 abiertas, ganadas y perdidas, sin la de la papelera');
 select results_eq(
   format($$select title, contact_name, contact_phone, stage_name, status, value, owner_name, closed_at is null
            from public.export_leads(%L) where id = %L$$, :'org_a', :'l1'),
@@ -125,8 +134,8 @@ select results_eq(
 
 -- ── 6. Tareas ───────────────────────────────────────────────────────────────
 select set_eq(format('select id from public.export_tasks(%L)', :'org_a'),
-  format('select id from public.tasks where organization_id = %L and id <> %L', :'org_a', :'t_trash'),
-  '6.1 todas las de A menos la ligada a un contacto en la papelera');
+  format('select id from public.tasks where organization_id = %L and id not in (%L, %L)', :'org_a', :'t_trash', :'t_lead_trash'),
+  '6.1 todas las de A menos las ligadas a un contacto o a una oportunidad en la papelera');
 select results_eq(
   format($$select title, status, priority, contact_name, assignees from public.export_tasks(%L) where id = %L$$, :'org_a', :'t1'),
   $$values ('Llamar a Ana'::text, 'pending'::text, 'high'::text, 'Ana Exporta'::text, 'Admin A, Member A'::text)$$,
@@ -135,17 +144,21 @@ select is((select assignees from public.export_tasks(:'org_a') where id = :'t2')
 
 -- ── 7. Actividades ──────────────────────────────────────────────────────────
 select set_eq(format('select id from public.export_activities(%L)', :'org_a'),
-  format($$select id from public.activities where organization_id = %L and id <> %L$$, :'org_a', :'a_trash'),
-  '7.1 todo el historial de A menos lo de la papelera (incluye los cambios de etapa)');
+  format($$select id from public.activities where organization_id = %L and id not in (%L, %L)$$, :'org_a', :'a_trash', :'a_lead_trash'),
+  '7.1 todo el historial de A menos lo ligado a un contacto o a una oportunidad en la papelera (incluye el cambio de etapa)');
 select results_eq(
   format($$select type, body, contact_name, lead_title, author_name from public.export_activities(%L) where id = %L$$, :'org_a', :'a2'),
   $$values ('call'::text, 'Llamada'::text, 'Ana Exporta'::text, 'Afinación (export)'::text, 'Owner A'::text)$$,
   '7.2 con contacto (de la oportunidad), oportunidad y autor');
+select results_eq(
+  format($$select type, body, contact_name, lead_title from public.export_activities(%L) where lead_title = 'Pintura (export)'$$, :'org_a'),
+  $$values ('stage_change'::text, 'De Nuevo a Perdido. Motivo: Le pareció caro'::text, 'Beto'::text, 'Pintura (export)'::text)$$,
+  '7.3 un cambio de etapa se exporta con las etapas (como en el historial) y el motivo de pérdida');
 
 -- ── 8. El Admin también exporta ─────────────────────────────────────────────
 select pg_temp.login_as(:'admin_a');
 select is((select count(*)::int from public.export_contacts(:'org_a')), 2, '8.1 el admin exporta los contactos');
-select is((select count(*)::int from public.export_leads(:'org_a')), 2, '8.2 y las oportunidades');
+select is((select count(*)::int from public.export_leads(:'org_a')), 3, '8.2 y las oportunidades');
 
 -- ── 9. Registro en la bitácora: solo conteos ────────────────────────────────
 select throws_ok(format('select public.start_data_export(%L, %L, %L)', :'org_a', 'pdf', '{contacts}'), '22023', null,
@@ -155,7 +168,7 @@ select throws_ok(format('select public.start_data_export(%L, %L, %L)', :'org_a',
 select throws_ok(format('select public.start_data_export(%L, %L, %L)', :'org_a', 'csv', '{contacts,passwords}'), '22023', null,
   '9.3 algo que no se exporta');
 select is(public.start_data_export(:'org_a', 'xlsx', '{contacts,leads,tasks,activities}'),
-  jsonb_build_object('contacts', 2, 'leads', 2, 'tasks', 2,
+  jsonb_build_object('contacts', 2, 'leads', 3, 'tasks', 2,
                      'activities', (select count(*)::int from public.export_activities(:'org_a'))),
   '9.4 devuelve cuántas filas tiene cada parte, igual que las funciones de exportación');
 select pg_temp.logout();
@@ -164,7 +177,7 @@ select results_eq(
   format($$select action, actor_id, actor_label, table_name, record_id, changes - 'activities'
            from public.audit_logs where organization_id = %L and action = 'data_export'$$, :'org_a'),
   format($$values ('data_export'::text, %L::uuid, 'Admin A (test.admin.a@example.com)'::text, 'organizations'::text, %L::text,
-                   '{"leads": 2, "tasks": 2, "format": "xlsx", "contacts": 2}'::jsonb)$$, :'admin_a', :'org_a'),
+                   '{"leads": 3, "tasks": 2, "format": "xlsx", "contacts": 2}'::jsonb)$$, :'admin_a', :'org_a'),
   '9.5 la bitácora tiene una entrada con quién exportó, el formato y los conteos');
 select is(
   (select count(*)::int from public.audit_logs

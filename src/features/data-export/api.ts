@@ -187,31 +187,36 @@ export type ExportProgress = {
   done: number
 }
 
-export type ExportResult = {
-  /** Lo que registró la bitácora al terminar de pedir los lotes. */
+export type ExportResult<Prepared = undefined> = {
+  /** Lo que registró la bitácora (después de pedir los lotes y de preparar el archivo). */
   counts: ExportCounts
   rows: Partial<ExportRows>
+  /** Lo que devolvió `prepare` (el archivo ya armado). */
+  prepared: Prepared
 }
 
 /**
- * Exportación completa: cada entidad por lotes, en el orden de EXPORT_ENTITIES, y al final start_data_export, que
- * deja la entrada en la bitácora (conteos, nunca datos). Así la bitácora solo dice "Exportó" cuando todas las filas
- * llegaron. Todo o nada: si un lote falla, el error sube, no se devuelve ninguna fila y no queda registro. Un
- * negocio ajeno o un Member reciben 42501 en el primer lote (las funciones export_* exigen Owner/Admin).
+ * Exportación completa: cada entidad por lotes, en el orden de EXPORT_ENTITIES; luego `prepare` (arma el archivo) y
+ * al final start_data_export, que deja la entrada en la bitácora (conteos, nunca datos). Así la bitácora solo dice
+ * "Exportó" cuando todas las filas llegaron y el archivo quedó listo para descargarse. Todo o nada: si un lote o la
+ * preparación fallan, el error sube y no queda registro. Un negocio ajeno o un Member reciben 42501 en el primer
+ * lote (las funciones export_* exigen Owner/Admin).
  */
-export async function exportData({
+export async function exportData<Prepared = undefined>({
   organizationId,
   format,
   entities,
   batchSize = EXPORT_BATCH_SIZE,
   onProgress,
+  prepare,
 }: {
   organizationId: string
   format: ExportFormat
   entities: readonly ExportEntity[]
   batchSize?: number
   onProgress?: (progress: ExportProgress) => void
-}): Promise<ExportResult> {
+  prepare?: (rows: Partial<ExportRows>) => Promise<Prepared> | Prepared
+}): Promise<ExportResult<Prepared>> {
   const ordered = EXPORT_ENTITIES.filter((entity) => entities.includes(entity))
   onProgress?.({ done: 0 })
 
@@ -234,8 +239,9 @@ export async function exportData({
   if (ordered.includes('activities')) {
     rows.activities = await collect(exportBatchFetchers.activities)
   }
+  const prepared = (prepare ? await prepare(rows) : undefined) as Prepared
   const counts = await startDataExport(organizationId, format, ordered)
-  return { counts, rows }
+  return { counts, rows, prepared }
 }
 
 /**

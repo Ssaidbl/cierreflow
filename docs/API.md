@@ -521,14 +521,14 @@ Un lote ordenado por `id`: la SPA pide de 500 en 500, pasando el último `id` re
 - contactos: `id, first_name, last_name, email, phone, company_name, job_title, source, owner_name, notes, created_at, updated_at`
 - oportunidades: `id, title, contact_name, contact_phone, stage_name, status, value, next_follow_up_at, closed_at, lost_reason, owner_name, created_at, updated_at`
 - tareas: `id, title, description, status, priority, due_at, completed_at, contact_name, lead_title, assignees, created_by_name, created_at`
-- actividades: `id, type, occurred_at, body, contact_name, lead_title, author_name, created_at`
+- actividades: `id, type, occurred_at, body, contact_name, lead_title, author_name, created_at` (en un cambio de etapa, `body` es "De Nuevo a Perdido" más "Motivo: …" si se perdió)
 
 Errores:
 - `42501` `Solo el propietario o un administrador del negocio pueden exportar los datos.` (member, negocio ajeno o inexistente)
 - `22023` `Cada lote es de 1 a 1,000 filas.`
 
 **`start_data_export(p_organization_id uuid, p_format text, p_entities text[]) → jsonb`**
-La SPA la llama una vez, **después** de recibir todos los lotes (si alguno falla, no la llama y no queda registro): devuelve los conteos (`{"contacts": 120, "leads": 45, …}`) y deja una entrada `data_export` en la bitácora con el formato y esos conteos.
+La SPA la llama una vez, **después** de recibir todos los lotes y de armar el archivo, justo antes de descargarlo (si algo falla, no la llama y no queda registro): devuelve los conteos (`{"contacts": 120, "leads": 45, …}`) y deja una entrada `data_export` en la bitácora con el formato y esos conteos.
 - `42501` el mismo de arriba.
 - `22023` `El formato debe ser xlsx o csv.` / `Elige qué exportar: contactos, oportunidades, tareas o actividades.`
 

@@ -8,7 +8,7 @@ Guía paso a paso para quien administra CierreFlow durante el piloto y con los p
 - **Nadie puede crear una cuenta por su cuenta.** El registro público está apagado en Supabase, y la app lo explica ("Acceso por invitación") y muestra tu contacto. Las cuentas las creas tú en el panel.
 - **Términos y condiciones** (`/terminos`): cada persona los acepta la primera vez que entra y cada vez que cambian; la app no la deja pasar sin aceptarlos. La aceptación del propietario cuenta como la del negocio (sección 5C).
 - **La app no envía correos durante el piloto.** No hay proveedor de correo: por eso las cuentas se crean ya confirmadas y las contraseñas olvidadas las restableces tú.
-- El contacto que muestra la app (en el login, la portada, "recuperar contraseña" y el aviso de privacidad) se fija al compilar con `VITE_PILOT_CONTACT` y `VITE_PILOT_CONTACT_URL` (`DEPLOYMENT.md` §2).
+- El contacto que muestra la app en el login, la portada, "recuperar contraseña" y la invitación se fija al compilar con `VITE_PILOT_CONTACT` y `VITE_PILOT_CONTACT_URL` (`DEPLOYMENT.md` §2). Los Términos, el aviso de privacidad y "Plan y uso" usan siempre `cierreflow.contacto@gmail.com` (`src/lib/contact.ts`); si cambia el correo, hay que cambiarlo en los dos lugares.
 
 **Enlaces que vas a usar:**
 - Panel de usuarios: https://supabase.com/dashboard/project/dpqcnkhzsamtifyxiaux/auth/users
@@ -171,7 +171,7 @@ La persona te pide que borres su cuenta y sus datos. Respóndele lo antes posibl
 
 **CierreFlow no cobra solo.** Tú recibes la transferencia y la registras con un comando; la app le muestra al cliente su plan y hasta qué fecha está pagado (Configuración → **Plan y uso**). Si la fecha pasa, el propietario y los administradores ven un aviso, pero **nada se bloquea**.
 
-**Qué necesitas (una sola vez):** esta computadora con el proyecto (`~/cierreflow`) y tu sesión de Supabase iniciada (`pnpm exec supabase login`, `DEPLOYMENT.md` §2). El comando usa **tu** sesión de Supabase, no una llave secreta: nadie puede cambiar un plan desde la app, ni siquiera el propietario del negocio (lo prueba `supabase/tests/database/995_founder_plan.test.sql`).
+**Qué necesitas (una sola vez):** esta computadora con el proyecto (`~/cierreflow`) y tu sesión de Supabase iniciada (`pnpm exec supabase login`, `DEPLOYMENT.md` §2). **La primera vez después del despliegue**, prueba con una búsqueda, que no cambia nada: `pnpm admin:set-plan --produccion --buscar "a"`. Si falla, usa el Editor de SQL (al final de esta sección) y avisa en una sesión de trabajo. El comando usa **tu** sesión de Supabase, no una llave secreta: nadie puede cambiar un plan desde la app, ni siquiera el propietario del negocio (lo prueba `supabase/tests/database/995_founder_plan.test.sql`).
 
 ### Paso 1. Crea su cuenta
 
@@ -240,7 +240,7 @@ Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el ab
    pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar
    ```
 
-4. **30 días después:** borra la cuenta y el negocio con la sección 5, con el motivo `'service_ended'`.
+4. **Cuando pase su último día para exportar** (el comando `--cancelar` te dice la fecha: "Tiene hasta el … para exportar sus datos"; anótala en tu calendario), al día siguiente borra la cuenta y el negocio con la sección 5, con el motivo `'service_ended'`.
 
 ### Si cancela (o pide la garantía)
 
@@ -253,7 +253,7 @@ Una propuesta de calendario; ajústala a tu criterio y, si la cambias, que el ab
 
   (con la fecha de hoy; puede ser cualquier día entre hoy y su "pagado hasta").
 - **Exportar sus datos:** el propietario o un administrador del negocio entra a **Configuración → Exportar datos** y presiona **Descargar Excel (.xlsx)**: sale un archivo con 4 hojas (contactos, oportunidades, tareas y actividades). También hay CSV por separado. Si no puede entrar, restablece su contraseña (sección 3). Si no sabe cómo, háganlo juntos en una videollamada compartiendo su pantalla. **Tú no puedes entrar a su negocio** (está aislado, a propósito).
-- **Al pasar los 30 días:** borra con la sección 5 y el motivo `'service_ended'`. Si la persona lo pidió como solicitud ARCO, usa `'arco_request'` y la sección 5A.
+- **Al día siguiente de su último día para exportar:** borra con la sección 5 y el motivo `'service_ended'`. Si la persona lo pidió como solicitud ARCO, usa `'arco_request'` y la sección 5A.
 - **Guarda** la solicitud de cancelación y tus respuestas fuera de CierreFlow, como en la sección 5A.
 
 ### Si el comando no funciona: el Editor de SQL
