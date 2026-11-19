@@ -272,6 +272,14 @@ export const router = createBrowserRouter([
                         }),
                       },
                       {
+                        path: 'exportar',
+                        lazy: async () => ({
+                          Component: (
+                            await import('@/features/data-export/routes/data-export-page')
+                          ).DataExportPage,
+                        }),
+                      },
+                      {
                         path: 'bitacora',
                         lazy: async () => ({
                           Component: (await import('@/features/settings/routes/audit-log-page'))
