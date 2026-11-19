@@ -1,12 +1,11 @@
-import { DownloadIcon } from 'lucide-react'
+import { DownloadIcon, UploadIcon } from 'lucide-react'
 import { useId, useState, type ChangeEvent, type Ref } from 'react'
 import { toast } from 'sonner'
 
 import { FormAlert } from '@/components/shared/form-alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { ACCEPTED_SOURCES } from '@/features/contacts/import/result'
 import { csvTemplate } from '@/features/contacts/import/csv'
@@ -19,6 +18,7 @@ import {
 import { ImportFileError, type ImportTable } from '@/features/contacts/import/table'
 import { xlsxTemplate } from '@/features/contacts/import/xlsx'
 import { downloadBlob } from '@/lib/download'
+import { cn } from '@/lib/utils'
 
 export type LoadedFile = { name: string; kind: ImportFileKind; table: ImportTable }
 
@@ -100,16 +100,30 @@ export function UploadStep({
         <FormAlert message={error} />
         <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor={inputId}>Archivo de Excel (.xlsx) o CSV</FieldLabel>
-          <Input
-            id={inputId}
-            type="file"
-            accept={ACCEPTED_FILE_TYPES}
-            onChange={(event) => void handleChange(event)}
-            disabled={reading}
-            aria-invalid={Boolean(error)}
-            aria-describedby={`${inputId}-description`}
-            className="h-auto py-2"
-          />
+          {/* El campo nativo dice "Choose File / No file chosen" en el idioma del navegador: queda oculto (pero
+              enfocable y con su etiqueta) y se muestra un botón en español que lo abre. */}
+          <div>
+            <input
+              id={inputId}
+              type="file"
+              accept={ACCEPTED_FILE_TYPES}
+              onChange={(event) => void handleChange(event)}
+              disabled={reading}
+              aria-invalid={Boolean(error)}
+              aria-describedby={`${inputId}-description`}
+              className="peer sr-only"
+            />
+            <label
+              htmlFor={inputId}
+              className={cn(
+                buttonVariants({ variant: 'outline' }),
+                'cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background peer-disabled:pointer-events-none peer-disabled:opacity-50',
+              )}
+            >
+              <UploadIcon aria-hidden="true" />
+              Elegir archivo
+            </label>
+          </div>
           <FieldDescription id={`${inputId}-description`}>
             Hasta 1,000 filas y 5 MB. De un archivo de Excel se lee la primera hoja.
           </FieldDescription>

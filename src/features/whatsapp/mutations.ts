@@ -92,7 +92,11 @@ export function useScheduleWhatsAppFollowUp(organizationId: string) {
       )
     },
     onSuccess: async (_, { record, dueAt }) => {
-      toast.success(`Programamos el próximo seguimiento para ${formatDateTime(dueAt)}.`)
+      // "10:00 a.m." ya termina en punto: no se agrega otro.
+      const when = formatDateTime(dueAt)
+      toast.success(
+        `Programamos el próximo seguimiento para ${when}${when.endsWith('.') ? '' : '.'}`,
+      )
       await queryClient.invalidateQueries({
         queryKey: followUpGoesToLead(record)
           ? leadKeys.all(organizationId)
