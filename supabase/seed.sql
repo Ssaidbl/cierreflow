@@ -35,6 +35,13 @@ select gen_random_uuid(), u.id, u.id::text, 'email',
 from auth.users u
 where u.email like '%@example.com';
 
+-- ── Términos y condiciones: los usuarios de prueba ya aceptaron la versión vigente ──
+-- (en la app, cada persona la acepta al entrar; tests/e2e/terms.spec.ts prueba esa pantalla con cuentas nuevas).
+insert into public.terms_acceptances (user_id, terms_version)
+select u.id, (select max(v.version) from public.terms_versions v)
+from auth.users u
+where u.email like '%@example.com';
+
 -- ── Organizaciones (con la RPC real, como cada owner) ───────────────────────
 select set_config('request.jwt.claims', '{"sub": "aaaaaaaa-0000-4000-8000-000000000001", "role": "authenticated"}', true);
 select public.create_organization('Taller Demo A');

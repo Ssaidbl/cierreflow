@@ -710,7 +710,9 @@ export type Database = {
           current_period_end: string | null
           current_period_start: string
           organization_id: string
+          paid_until: string | null
           plan_id: string
+          plan_started_on: string
           provider: string | null
           provider_reference: string | null
           status: string
@@ -723,7 +725,9 @@ export type Database = {
           current_period_end?: string | null
           current_period_start?: string
           organization_id: string
+          paid_until?: string | null
           plan_id: string
+          plan_started_on?: string
           provider?: string | null
           provider_reference?: string | null
           status?: string
@@ -735,7 +739,9 @@ export type Database = {
           current_period_end?: string | null
           current_period_start?: string
           organization_id?: string
+          paid_until?: string | null
           plan_id?: string
+          plan_started_on?: string
           provider?: string | null
           provider_reference?: string | null
           status?: string
@@ -944,7 +950,10 @@ export type Database = {
           max_members: number | null
           max_pipelines: number | null
           name: string
+          price_lock_months: number | null
           price_monthly: number
+          price_monthly_after_lock: number | null
+          setup_fee: number
           sort_order: number
           updated_at: string
         }
@@ -960,7 +969,10 @@ export type Database = {
           max_members?: number | null
           max_pipelines?: number | null
           name: string
+          price_lock_months?: number | null
           price_monthly?: number
+          price_monthly_after_lock?: number | null
+          setup_fee?: number
           sort_order?: number
           updated_at?: string
         }
@@ -975,7 +987,10 @@ export type Database = {
           max_members?: number | null
           max_pipelines?: number | null
           name?: string
+          price_lock_months?: number | null
           price_monthly?: number
+          price_monthly_after_lock?: number | null
+          setup_fee?: number
           sort_order?: number
           updated_at?: string
         }
@@ -1201,6 +1216,62 @@ export type Database = {
           },
         ]
       }
+      terms_acceptances: {
+        Row: {
+          accepted_at: string
+          id: number
+          terms_version: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string
+          id?: never
+          terms_version: string
+          user_id?: string
+        }
+        Update: {
+          accepted_at?: string
+          id?: never
+          terms_version?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'terms_acceptances_terms_version_fkey'
+            columns: ['terms_version']
+            isOneToOne: false
+            referencedRelation: 'terms_versions'
+            referencedColumns: ['version']
+          },
+          {
+            foreignKeyName: 'terms_acceptances_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      terms_versions: {
+        Row: {
+          published_at: string
+          summary: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          published_at?: string
+          summary: string
+          version: string
+        }
+        Update: {
+          published_at?: string
+          summary?: string
+          version?: string
+        }
+        Relationships: []
+      }
       usage_events: {
         Row: {
           actor_id: string | null
@@ -1421,6 +1492,7 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { p_token: string }; Returns: string }
+      accept_terms: { Args: { p_version: string }; Returns: string }
       add_pipeline_stage: { Args: { p_name: string; p_pipeline_id: string }; Returns: string }
       apply_sector_template: { Args: { p_organization_id: string }; Returns: Json }
       change_member_role: {
@@ -1491,6 +1563,71 @@ export type Database = {
           total_leads: number
         }[]
       }
+      export_activities: {
+        Args: { p_after?: string; p_limit?: number; p_organization_id: string }
+        Returns: {
+          author_name: string
+          body: string
+          contact_name: string
+          created_at: string
+          id: string
+          lead_title: string
+          occurred_at: string
+          type: string
+        }[]
+      }
+      export_contacts: {
+        Args: { p_after?: string; p_limit?: number; p_organization_id: string }
+        Returns: {
+          company_name: string
+          created_at: string
+          email: string
+          first_name: string
+          id: string
+          job_title: string
+          last_name: string
+          notes: string
+          owner_name: string
+          phone: string
+          source: string
+          updated_at: string
+        }[]
+      }
+      export_leads: {
+        Args: { p_after?: string; p_limit?: number; p_organization_id: string }
+        Returns: {
+          closed_at: string
+          contact_name: string
+          contact_phone: string
+          created_at: string
+          id: string
+          lost_reason: string
+          next_follow_up_at: string
+          owner_name: string
+          stage_name: string
+          status: string
+          title: string
+          updated_at: string
+          value: number
+        }[]
+      }
+      export_tasks: {
+        Args: { p_after?: string; p_limit?: number; p_organization_id: string }
+        Returns: {
+          assignees: string
+          completed_at: string
+          contact_name: string
+          created_at: string
+          created_by_name: string
+          description: string
+          due_at: string
+          id: string
+          lead_title: string
+          priority: string
+          status: string
+          title: string
+        }[]
+      }
       find_contact_duplicates: {
         Args: {
           p_display_name?: string
@@ -1513,6 +1650,15 @@ export type Database = {
           expires_at: string
           organization_name: string
           role: string
+        }[]
+      }
+      get_terms_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          accepted_at: string
+          current_version: string
+          previously_accepted: boolean
+          summary: string
         }[]
       }
       import_contacts: {
@@ -1609,6 +1755,10 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      start_data_export: {
+        Args: { p_entities: string[]; p_format: string; p_organization_id: string }
+        Returns: Json
       }
       transfer_ownership: {
         Args: { p_new_owner_id: string; p_organization_id: string }

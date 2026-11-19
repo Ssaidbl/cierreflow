@@ -2,14 +2,15 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(36);
+select plan(38);
 
 -- Tablas del esquema public en esta etapa.
 select tables_are('public', array[
   'profiles', 'plans', 'organizations', 'organization_members', 'organization_invitations',
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
   'tasks', 'task_assignments', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads',
-  'account_deletions', 'business_sectors', 'sector_message_templates', 'message_templates', 'contact_imports'
+  'account_deletions', 'business_sectors', 'sector_message_templates', 'message_templates', 'contact_imports',
+  'terms_versions', 'terms_acceptances'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.
@@ -50,6 +51,8 @@ select policies_are('public', 'sector_message_templates', array['sector_message_
 select policies_are('public', 'message_templates', array[
   'message_templates_select', 'message_templates_insert', 'message_templates_update', 'message_templates_delete']);
 select policies_are('public', 'contact_imports', array['contact_imports_select']);
+select policies_are('public', 'terms_versions', array['terms_versions_select']);
+select policies_are('public', 'terms_acceptances', array['terms_acceptances_select', 'terms_acceptances_insert']);
 
 -- Todas las políticas son solo para `authenticated`.
 select is(
@@ -140,10 +143,11 @@ select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}')
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
-  array['accept_invitation', 'add_pipeline_stage', 'apply_sector_template', 'change_member_role',
+  array['accept_invitation', 'accept_terms', 'add_pipeline_stage', 'apply_sector_template', 'change_member_role',
         'create_invitation', 'create_organization', 'create_task', 'dashboard_pipeline_value',
-        'dashboard_recent_activity', 'dashboard_summary', 'find_contact_duplicates', 'get_invitation',
-        'import_contacts', 'quick_add_lead', 'reorder_pipeline_stages', 'search_contacts', 'search_leads',
+        'dashboard_recent_activity', 'dashboard_summary', 'export_activities', 'export_contacts', 'export_leads',
+        'export_tasks', 'find_contact_duplicates', 'get_invitation', 'get_terms_status', 'import_contacts',
+        'quick_add_lead', 'reorder_pipeline_stages', 'search_contacts', 'search_leads', 'start_data_export',
         'transfer_ownership', 'update_task'],
   'authenticated solo ejecuta las RPC documentadas');
 

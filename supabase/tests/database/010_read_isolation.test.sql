@@ -41,7 +41,7 @@ select is((select count(*)::int from public.tasks), 0, 'outsider: 0 tareas');
 select is((select count(*)::int from public.audit_logs), 0, 'outsider: 0 registros de auditoría');
 select is((select count(*)::int from public.usage_events), 0, 'outsider: 0 eventos de uso');
 select is((select array_agg(id) from public.profiles), array[:'outsider'::uuid], 'outsider: solo ve su perfil');
-select is((select array_agg(code) from public.plans), array['free'], 'outsider: ve el plan free');
+select is((select array_agg(code order by sort_order) from public.plans), array['free', 'fundador'], 'outsider: ve el catálogo de planes (free y fundador)');
 
 -- 9. member_a: nada de la Org B.
 select pg_temp.login_as(:'member_a');
