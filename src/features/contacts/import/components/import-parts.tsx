@@ -10,13 +10,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import type { ImportSummary } from '@/features/contacts/import/batches'
 import type { ImportRowHint } from '@/features/contacts/import/normalize'
-import {
-  describeRowResult,
-  rowTone,
-  type ImportResult,
-  type RowTone,
-} from '@/features/contacts/import/result'
+import { describeRowResult, rowTone, type RowTone } from '@/features/contacts/import/result'
 import { formatCount } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -101,21 +97,33 @@ function ToneIcon({ tone, className }: { tone: RowTone; className?: string }) {
   return <Icon className={cn('shrink-0', toneClass, className)} aria-hidden="true" />
 }
 
+/**
+ * Avance de una revisión o importación por partes ("Importando… lote 2 de 5") para lectores de pantalla. El
+ * texto visible va en el botón; esta región siempre existe para que el cambio se anuncie.
+ */
+export function ProgressAnnouncer({ text }: { text: string | null }) {
+  return (
+    <p role="status" aria-live="polite" className="sr-only">
+      {text ?? ''}
+    </p>
+  )
+}
+
 type RowsFilter = 'todas' | 'problemas'
 
 /**
- * Cada fila del archivo con su estado en palabras. `result.rows` viene en el mismo orden que las filas que se
- * mandaron (así responde la base), igual que `hints`.
+ * Cada fila del archivo con su estado en palabras. `result.rows` va en el orden del archivo (batches.ts junta
+ * las partes así), igual que `hints`.
  */
 export function ImportRowsTable({
   result,
   hints,
 }: {
-  result: ImportResult
+  result: Pick<ImportSummary, 'rows' | 'duplicates' | 'invalid' | 'notImported'>
   hints: readonly ImportRowHint[]
 }) {
   const [filter, setFilter] = useState<RowsFilter>('todas')
-  const problems = result.duplicates + result.invalid
+  const problems = result.duplicates + result.invalid + result.notImported
   const rows = result.rows
     .map((row, index) => ({ row, hint: hints[index], index }))
     .filter(({ row }) => filter === 'todas' || rowTone(row.status) !== 'ok')

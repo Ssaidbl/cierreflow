@@ -8,7 +8,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { createContact } from '@/features/contacts/api'
-import { importContacts, importErrorMessage } from '@/features/contacts/import/api'
+import {
+  importContacts,
+  importErrorMessage,
+  importInBatches,
+  reviewImport,
+} from '@/features/contacts/import/api'
+import { mergeOutcomes, splitIntoBatches } from '@/features/contacts/import/batches'
 import { autoMapColumns } from '@/features/contacts/import/columns'
 import { parseCsvText } from '@/features/contacts/import/csv'
 import { errorRowsCsv } from '@/features/contacts/import/errors-export'
@@ -19,7 +25,13 @@ import { listAuditEntries } from '@/features/settings/api'
 import { toAuditItems } from '@/features/settings/audit'
 import type { Database } from '@/types/database'
 
-import { createConfirmedUser, deleteUser, localSql } from '../../e2e/support/local-db'
+import {
+  createConfirmedUser,
+  createTenant,
+  deleteUser,
+  localSql,
+  type Tenant,
+} from '../../e2e/support/local-db'
 
 type Client = SupabaseClient<Database>
 
@@ -201,4 +213,165 @@ describe('importar contactos', () => {
       'Solo el propietario o un administrador puede importar contactos.',
     )
   })
+})
+
+// ── Por partes ───────────────────────────────────────────────────────────────
+// La pantalla manda el archivo en partes de 200 filas (batches.ts). Negocio propio (createTenant: 5 contactos de
+// prueba) con un plan de prueba de 2,000 contactos, para que quepan 1,450 filas. Todo se borra al final.
+describe('importar por partes', () => {
+  const planCode = `itest_big_${RUN}`
+  let tenant: Tenant | null = null
+  let originalPlan = ''
+
+  const orgCount = (table: string) =>
+    count(
+      `select count(*) from public.${table} where organization_id = '${tenant?.organizationId ?? ''}';`,
+    )
+
+  async function partsOf(csv: string) {
+    const table = await parseCsvText(csv)
+    return splitIntoBatches(prepareImport(table, autoMapColumns(table.headers)).payload)
+  }
+
+  beforeAll(async () => {
+    tenant = createTenant()
+    originalPlan = localSql(
+      `select plan_id from public.organization_subscriptions where organization_id = '${tenant.organizationId}';`,
+    )
+    localSql(`
+      insert into public.plans (code, name, max_members, max_contacts, max_active_leads, max_pipelines, is_active)
+      values ('${planCode}', 'Plan de prueba (itest)', 3, 2000, 200, 1, false);
+      update public.organization_subscriptions
+      set plan_id = (select id from public.plans where code = '${planCode}')
+      where organization_id = '${tenant.organizationId}';
+    `)
+    session.client = await signIn(tenant.owner.email, SEED_PASSWORD)
+  })
+
+  afterAll(() => {
+    try {
+      if (tenant && originalPlan) {
+        localSql(
+          `update public.organization_subscriptions set plan_id = '${originalPlan}' where organization_id = '${tenant.organizationId}';`,
+        )
+      }
+    } finally {
+      tenant?.cleanup()
+      localSql(`delete from public.plans where code = '${planCode}';`)
+    }
+  })
+
+  it('duplicadas entre partes (las busca el navegador) y contra los contactos existentes (la base)', async () => {
+    const organizationId = tenant?.organizationId ?? ''
+    const table = await parseCsvText(
+      [
+        'Nombre,Correo,Teléfono',
+        `Ana,${mail('parte.ana')},`, // 2: parte 1
+        `Beto,,55 3111 0002`, // 3: parte 1
+        `Ana bis,${mail('parte.ana').toUpperCase()},`, // 4: parte 2, igual a la fila 2
+        'Lucía,lucia.demo@example.com,', // 5: parte 2, ya existe
+        'Beto bis,,+52 1 55 3111 0002', // 6: parte 3, igual a la fila 3
+      ].join('\n'),
+    )
+    const { payload, hints } = prepareImport(table, autoMapColumns(table.headers))
+    const parts = splitIntoBatches(payload, 2)
+    // La parte 3 solo traía una duplicada: no se manda.
+    expect(parts.batches.map((batch) => batch.rows.map((row) => row.row))).toEqual([[2, 3], [5]])
+    const review = await reviewImport({ organizationId, parts })
+    expect(
+      review.rows.map((row, index) => `${row.row} ${describeRowResult(row, hints[index])}`),
+    ).toEqual([
+      '2 Lista',
+      '3 Lista',
+      '4 Duplicada en el archivo (igual a la fila 2, por correo)',
+      '5 Ya existe en tus contactos (mismo correo)',
+      '6 Duplicada en el archivo (igual a la fila 3, por teléfono)',
+    ])
+    expect(review).toMatchObject({ ready: 2, duplicates: 3, invalid: 0 })
+    expect(review.plan).toEqual({
+      max_contacts: 2000,
+      active_contacts: 5,
+      new_contacts: 2,
+      exceeds: false,
+    })
+    expect(orgCount('contacts')).toBe(5)
+  })
+
+  it('450 filas en 3 partes; repetir la importación con las mismas filas no crea nada', async () => {
+    const organizationId = tenant?.organizationId ?? ''
+    const csv = [
+      'Nombre,Correo,Teléfono',
+      ...Array.from(
+        { length: 450 },
+        (_, index) =>
+          `Parte ${index},${mail(`parte.${index}`)},55 3${String(index).padStart(7, '0')}`,
+      ),
+    ].join('\n')
+    const parts = await partsOf(csv)
+    expect(parts.batches.map((batch) => batch.rows.length)).toEqual([200, 200, 50])
+
+    const review = await reviewImport({ organizationId, parts })
+    expect(review).toMatchObject({ ready: 450, duplicates: 0, invalid: 0 })
+    expect(review.plan).toEqual({
+      max_contacts: 2000,
+      active_contacts: 5,
+      new_contacts: 450,
+      exceeds: false,
+    })
+
+    const first = await importInBatches({ organizationId, parts })
+    expect(first.map((outcome) => outcome.status)).toEqual(['done', 'done', 'done'])
+    expect(mergeOutcomes(parts, first)).toMatchObject({
+      imported: 450,
+      notImported: 0,
+      failed: [],
+      replayed: [],
+      allReplayed: false,
+    })
+    expect(orgCount('contacts')).toBe(455)
+    expect(orgCount('contact_imports')).toBe(3)
+
+    // Como después de recargar la página y volver a subir el mismo archivo: mismas partes → mismos
+    // identificadores → la base devuelve lo guardado y no importa nada otra vez.
+    const again = await partsOf(csv)
+    const second = await importInBatches({ organizationId, parts: again })
+    const summary = mergeOutcomes(again, second)
+    expect(summary).toMatchObject({ imported: 450, allReplayed: true, failed: [] })
+    expect(summary.replayed).toEqual([{ firstRow: 2, lastRow: 451 }])
+    expect(orgCount('contacts')).toBe(455)
+    expect(orgCount('contact_imports')).toBe(3)
+  })
+
+  it('1,000 filas con notas largas: revisión e importación en 5 partes', async () => {
+    const organizationId = tenant?.organizationId ?? ''
+    const note = 'Nota larga de prueba para medir la importación por partes. '.repeat(70).trim()
+    expect(note.length).toBeGreaterThan(4000)
+    const csv = [
+      'Nombre,Correo,Notas',
+      ...Array.from({ length: 1000 }, (_, index) => `Mil ${index},${mail(`mil.${index}`)},${note}`),
+    ].join('\n')
+    const parts = await partsOf(csv)
+    expect(parts.batches).toHaveLength(5)
+
+    const started = performance.now()
+    const review = await reviewImport({ organizationId, parts })
+    const reviewed = performance.now()
+    const outcomes = await importInBatches({ organizationId, parts })
+    const finished = performance.now()
+    console.info(
+      `1,000 filas con notas de ${note.length} caracteres: revisión ${Math.round(reviewed - started)} ms, ` +
+        `importación ${Math.round(finished - reviewed)} ms`,
+    )
+
+    expect(review).toMatchObject({ ready: 1000, duplicates: 0, invalid: 0 })
+    expect(review.plan).toMatchObject({ active_contacts: 455, new_contacts: 1000, exceeds: false })
+    expect(mergeOutcomes(parts, outcomes)).toMatchObject({ imported: 1000, failed: [] })
+    expect(orgCount('contacts')).toBe(1455)
+    expect(orgCount('contact_imports')).toBe(8)
+    expect(
+      count(
+        `select count(*) from public.contacts where organization_id = '${organizationId}' and char_length(notes) = ${note.length};`,
+      ),
+    ).toBe(1000)
+  }, 120_000)
 })

@@ -7,14 +7,18 @@ import { SubmitButton } from '@/components/shared/submit-button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ImportCounts, ImportRowsTable } from '@/features/contacts/import/components/import-parts'
+import type { ImportReview } from '@/features/contacts/import/batches'
+import {
+  ImportCounts,
+  ImportRowsTable,
+  ProgressAnnouncer,
+} from '@/features/contacts/import/components/import-parts'
 import type { ImportRowHint } from '@/features/contacts/import/normalize'
 import {
   ACCEPTED_SOURCES,
   hasUnknownSource,
   planExceededMessage,
   planSummary,
-  type ImportResult,
 } from '@/features/contacts/import/result'
 import { formatCountOf } from '@/lib/format'
 
@@ -26,15 +30,18 @@ export function ReviewStep({
   onBack,
   onImport,
   isImporting,
+  progressText,
   importError,
 }: {
   headingRef: Ref<HTMLHeadingElement>
   organizationId: string
-  review: ImportResult
+  review: ImportReview
   hints: readonly ImportRowHint[]
   onBack: () => void
   onImport: () => void
   isImporting: boolean
+  /** "Importando…" o "Importando… lote 2 de 5" mientras se importa. */
+  progressText: string | null
   importError: string | null
 }) {
   const ready = review.ready
@@ -125,11 +132,12 @@ export function ReviewStep({
             </Button>
             <SubmitButton
               isLoading={isImporting}
-              loadingText="Importando…"
+              loadingText={progressText ?? 'Importando…'}
               disabled={blocked || isImporting}
             >
               Importar {formatCountOf(ready, 'contacto', 'contactos')}
             </SubmitButton>
+            <ProgressAnnouncer text={isImporting ? progressText : null} />
           </div>
         </form>
       </CardContent>

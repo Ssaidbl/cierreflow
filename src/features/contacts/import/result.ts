@@ -35,14 +35,22 @@ export const importResultSchema = z.object({
 })
 
 export type ImportRowResult = z.infer<typeof rowResultSchema>
-export type ImportRowStatus = ImportRowResult['status']
 export type ImportResult = z.infer<typeof importResultSchema>
+
+/**
+ * Fila de una parte del archivo que no se pudo importar (sin conexión, error del servidor, límite del plan…).
+ * Solo existe en el navegador (batches.ts): la base nunca la devuelve.
+ */
+export type NotImportedRow = { row: number; status: 'not_imported'; reason: string }
+/** Estado de una fila tal como se muestra: lo que dijo la base o, si su parte falló, el motivo. */
+export type ImportRowView = ImportRowResult | NotImportedRow
+export type ImportRowStatus = ImportRowView['status']
 
 export type RowTone = 'ok' | 'duplicate' | 'error'
 
 export function rowTone(status: ImportRowStatus): RowTone {
   if (status === 'ready' || status === 'imported') return 'ok'
-  if (status === 'invalid') return 'error'
+  if (status === 'invalid' || status === 'not_imported') return 'error'
   return 'duplicate'
 }
 
@@ -80,8 +88,13 @@ function invalidText(result: ImportRowResult, hint: ImportRowHint | undefined): 
   }
 }
 
+/** "Tu sesión terminó." → "tu sesión terminó." (para seguir una frase después de dos puntos). */
+export function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1)
+}
+
 /** Estado de una fila en español claro ("Lista", "Ya existe en tus contactos (mismo correo)"…). */
-export function describeRowResult(result: ImportRowResult, hint?: ImportRowHint): string {
+export function describeRowResult(result: ImportRowView, hint?: ImportRowHint): string {
   switch (result.status) {
     case 'ready':
       return 'Lista'
@@ -97,11 +110,13 @@ export function describeRowResult(result: ImportRowResult, hint?: ImportRowHint)
         : 'Ya existe en tus contactos'
     case 'invalid':
       return invalidText(result, hint)
+    case 'not_imported':
+      return `No se importó: ${lowerFirst(result.reason)}`
   }
 }
 
 /** ¿Alguna fila trae un origen que no está en la lista? (para mostrar los valores aceptados). */
-export function hasUnknownSource(result: ImportResult): boolean {
+export function hasUnknownSource(result: { rows: readonly ImportRowView[] }): boolean {
   return result.rows.some((row) => row.status === 'invalid' && row.field === 'source')
 }
 
