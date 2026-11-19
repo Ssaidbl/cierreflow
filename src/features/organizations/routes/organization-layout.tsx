@@ -14,6 +14,7 @@ import {
 } from '@/features/organizations/hooks'
 import { NoAccessPage } from '@/features/organizations/routes/no-access-page'
 import { FollowUpNotifier } from '@/features/follow-ups/components/follow-up-notifier'
+import { QuickAddButton } from '@/features/quick-add/components/quick-add-sheet'
 import { useOrganizationPreferences } from '@/features/settings/hooks'
 import { PendingWhatsAppPrompt } from '@/features/whatsapp/components/pending-whatsapp-prompt'
 import { setBusinessTimeZone } from '@/lib/datetime'
@@ -78,6 +79,12 @@ export function OrganizationLayout() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 h-4" />
           <span className="truncate text-sm text-muted-foreground">{organization.name}</span>
+          {/* key: al cambiar de negocio, el formulario empieza vacío. */}
+          <QuickAddButton
+            key={organization.id}
+            organizationId={organization.id}
+            className="ml-auto"
+          />
         </header>
         <div key={timeZone} className="flex-1 p-4 md:p-8">
           <FollowUpNotifier organizationId={organization.id} />
