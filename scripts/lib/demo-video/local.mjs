@@ -152,16 +152,19 @@ export function replaceStagesSql(org, etapas) {
       $stages$;`
 }
 
-/** Próximo seguimiento de cada oportunidad: vencido ayer, programado en 2 días o sin fecha. */
-const FOLLOW_UP_SQL = {
-  vencido: "now() - interval '1 day'",
-  programado: "now() + interval '2 days'",
-  sin: 'null',
+/**
+ * Próximo seguimiento de cada oportunidad: `seguimientoDias` días desde ahora (negativo = vencido hace N días; por
+ * defecto, vencido ayer o programado en 2 días) o sin fecha.
+ */
+export function followUpSql(op) {
+  if (op.seguimiento === 'sin') return 'null'
+  const days = Number(op.seguimientoDias ?? (op.seguimiento === 'vencido' ? -1 : 2))
+  return `now() + interval '${Math.trunc(days)} days'`
 }
 
 /**
  * Negocio temporal del video: una cuenta owner (correo de example.com, ya aceptó los términos), el negocio con el
- * giro del config, la plantilla de WhatsApp, los 4 clientes con su oportunidad y 6 contactos más. Todo con
+ * giro del config, la plantilla de WhatsApp, los clientes con su oportunidad y 6 contactos más. Todo con
  * nombres "… Demo" y teléfonos del rango ficticio 555-01xx. `cleanup()` lo borra todo (el negocio en cascada y
  * la cuenta).
  */
@@ -182,7 +185,7 @@ export function createDemoBusiness(config) {
   const clients = config.oportunidades.map((op, index) => ({
     ...op,
     ...splitName(op.cliente, op.nombre),
-    age: 9 - index * 2,
+    age: op.creadaHace ?? Math.max(1, 9 - index * 2),
   }))
   const extras = config.extras.map((extra, index) => ({
     ...extra,
@@ -201,7 +204,7 @@ export function createDemoBusiness(config) {
   const leadRows = clients
     .map(
       (c) =>
-        `(${sqlLiteral(c.telefono)}, ${sqlLiteral(c.etapa)}, ${sqlLiteral(c.titulo)}, ${Number(c.valor).toFixed(2)}, ${FOLLOW_UP_SQL[c.seguimiento]}, interval '${c.age} days')`,
+        `(${sqlLiteral(c.telefono)}, ${sqlLiteral(c.etapa)}, ${sqlLiteral(c.titulo)}, ${Number(c.valor).toFixed(2)}, ${followUpSql(c)}, interval '${c.age} days')`,
     )
     .join(',\n      ')
 

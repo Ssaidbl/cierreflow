@@ -29,6 +29,36 @@ import {
 export const FPS = 30
 export const COVER_SECONDS = 3.5
 export const CLOSING_SECONDS = 4.5
+/** Historia "cotizaciones": el problema (chat que se arma en 3 pasos) y el cierre duran 5 s cada uno. */
+export const PROBLEM_SECONDS = 5
+export const QUOTE_CLOSING_SECONDS = 5
+/** Segundo en que aparece cada mensaje del chat del problema (el tercero trae el texto "…lo pienso"). */
+export const PROBLEM_STEPS = [0, 1.4, 2.8]
+const PROBLEM_XFADE = 0.3
+
+/** Duración de la escena inicial y del cierre, y efectos de la inicial, según la historia. */
+export function storyLayout(config) {
+  if (config.historia === 'cotizaciones') {
+    return {
+      intro: PROBLEM_SECONDS,
+      closing: QUOTE_CLOSING_SECONDS,
+      // Fundidos por color (no cruzados): nunca se ven dos pantallas, ni sus textos, encimadas.
+      cut: 'fadeblack',
+      sceneCut: 'fadewhite',
+      introEvents: [
+        { type: 'pop', t: 0.25 },
+        ...PROBLEM_STEPS.slice(1).map((t) => ({ type: 'pop', t })),
+      ],
+    }
+  }
+  return {
+    intro: COVER_SECONDS,
+    closing: CLOSING_SECONDS,
+    introEvents: [],
+    cut: 'fade',
+    sceneCut: 'fade',
+  }
+}
 const FADE_IN = 0.6
 const FADE_OUT = 0.7
 /** Los subtítulos aparecen y se van con un fundido de este largo (segundos). */
@@ -116,7 +146,7 @@ function probeDuration({ ffprobe, path }, file) {
 }
 
 /** Escenas → celular.mp4 (676×1464, 30 fps) con los acercamientos y un fundido de SCENE_FADE entre escenas. */
-function renderPhone(tools, timeline, windows, workDir) {
+function renderPhone(tools, timeline, windows, workDir, transition = 'fade') {
   const framesDir = join(workDir, 'frames')
   writeFileSync(join(framesDir, 'cuadros.txt'), frameList(timeline))
   const n = windows.length
@@ -136,7 +166,7 @@ function renderPhone(tools, timeline, windows, workDir) {
       .slice(1)
       .map(
         (offset, j) =>
-          `[${j === 0 ? 'z0' : `x${j}`}][z${j + 1}]xfade=transition=fade:duration=${SCENE_FADE}:offset=${offset.toFixed(3)}[x${j + 1}]`,
+          `[${j === 0 ? 'z0' : `x${j}`}][z${j + 1}]xfade=transition=${transition}:duration=${SCENE_FADE}:offset=${offset.toFixed(3)}[x${j + 1}]`,
       ),
     `[${n === 1 ? 'z0' : `x${n - 1}`}]${TO_BT709}[phone]`,
   ]
@@ -177,7 +207,10 @@ function renderPhone(tools, timeline, windows, workDir) {
 }
 
 /** Solo video (el audio se agrega después, ya normalizado). */
-function encodeVideo(tools, { cards, phone, phoneSeconds, track, graph, output, crf, maxrate }) {
+function encodeVideo(
+  tools,
+  { cards, layout, phone, phoneSeconds, track, graph, output, crf, maxrate },
+) {
   const still = (path, seconds) => [
     '-loop',
     '1',
@@ -187,16 +220,23 @@ function encodeVideo(tools, { cards, phone, phoneSeconds, track, graph, output, 
     '-i',
     tools.path(path),
   ]
+  // Escena inicial: la portada fija o, en "cotizaciones", el chat que se arma en 3 pasos (fundidos cortos).
+  const steps = cards.problem.length > 0 ? cards.problem : [cards.cover]
+  const changes = cards.problem.length > 0 ? PROBLEM_STEPS.slice(1) : []
+  const ends = [...changes.map((t) => t + PROBLEM_XFADE / 2), layout.intro]
+  const lengths = ends.map((end, i) => end - (i === 0 ? 0 : changes[i - 1] - PROBLEM_XFADE / 2))
   const inputs = [
-    still(cards.cover, COVER_SECONDS), // 0
-    still(cards.closing, CLOSING_SECONDS), // 1
+    still(steps[0], lengths[0]), // 0
+    still(cards.closing, layout.closing), // 1
     still(cards.background), // 2
     ['-i', tools.path(phone)], // 3
     still(cards.mask, phoneSeconds), // 4
     still(cards.frame), // 5
     ...cards.subtitles.map((path) => still(path)), // 6…
+    ...steps.slice(1).map((path, i) => still(path, lengths[i + 1])),
   ]
   const firstSubtitle = 6
+  const firstStep = firstSubtitle + cards.subtitles.length
   const normalize = `${TO_BT709},setsar=1,settb=AVTB,fps=${FPS}`
   const parts = [
     // Pantalla con esquinas redondeadas (máscara) sobre el fondo, y encima el marco del celular.
@@ -223,10 +263,17 @@ function encodeVideo(tools, { cards, phone, phoneSeconds, track, graph, output, 
       ]
     }),
     `[m${track.length + 1}]${normalize}[main]`,
-    `[0:v]${normalize}[cover]`,
+    `[0:v]${normalize}[p0]`,
+    ...steps
+      .slice(1)
+      .flatMap((_, i) => [
+        `[${firstStep + i}:v]${normalize}[q${i + 1}]`,
+        `[p${i}][q${i + 1}]xfade=transition=fade:duration=${PROBLEM_XFADE}:offset=${(changes[i] - PROBLEM_XFADE / 2).toFixed(3)}[p${i + 1}]`,
+      ]),
+    `[p${steps.length - 1}]null[cover]`,
     `[1:v]${normalize}[closing]`,
-    `[cover][main]xfade=transition=fade:duration=${FADE_IN}:offset=${(COVER_SECONDS - FADE_IN).toFixed(3)}[cm]`,
-    `[cm][closing]xfade=transition=fade:duration=${FADE_OUT}:offset=${(COVER_SECONDS - FADE_IN + phoneSeconds - FADE_OUT).toFixed(3)}[v]`,
+    `[cover][main]xfade=transition=${layout.cut}:duration=${FADE_IN}:offset=${(layout.intro - FADE_IN).toFixed(3)}[cm]`,
+    `[cm][closing]xfade=transition=${layout.cut}:duration=${FADE_OUT}:offset=${(layout.intro - FADE_IN + phoneSeconds - FADE_OUT).toFixed(3)}[v]`,
   ]
   writeFileSync(graph, parts.join(';\n'))
   run(tools.ffmpeg, [
@@ -303,19 +350,20 @@ function loudness(tools, inputArgs) {
  */
 function buildMix(
   tools,
-  { timeline, duration, workDir, music, effects, voice, style, effectsDb, boostDb },
+  { timeline, layout, duration, workDir, music, effects, voice, style, effectsDb, boostDb },
 ) {
-  const closingStart = duration - CLOSING_SECONDS
+  const closingStart = duration - layout.closing
   const events = soundEvents(timeline, {
-    mainStart: COVER_SECONDS - FADE_IN,
+    mainStart: layout.intro - FADE_IN,
     closingStart,
     fade: SCENE_FADE,
+    intro: layout.introEvents,
   })
   const musicBus = music
     ? renderMusic(duration, {
         rmsDb: popPeakDb() - effectsDb,
         style,
-        boost: { db: boostDb, coverEnd: COVER_SECONDS - FADE_IN / 2, closingStart },
+        boost: { db: boostDb, coverEnd: layout.intro - FADE_IN / 2, closingStart },
       })
     : null
   const effectsBus = effects ? renderEffects(duration, events) : null
@@ -465,8 +513,12 @@ export async function composeVideo({
   audio = { music: true, effects: true },
 }) {
   const tools = findFfmpeg()
+  const layout = storyLayout(config)
   const windows = sceneWindows(timeline)
   const track = subtitleTrack(windows, config.subtitulos, SCENE_FADE)
+  // El problema trae su propio texto: el primer subtítulo entra cuando termina el fundido, nunca encimado.
+  if (config.historia === 'cotizaciones' && track[0])
+    track[0].from = Math.max(track[0].from, FADE_IN)
   const cardsDir = join(workDir, 'imagenes')
   mkdirSync(cardsDir, { recursive: true })
   const cards = await renderCards({
@@ -476,7 +528,7 @@ export async function composeVideo({
   })
 
   log('   Celular con acercamientos…')
-  const phone = renderPhone(tools, timeline, windows, workDir)
+  const phone = renderPhone(tools, timeline, windows, workDir, layout.sceneCut)
   const phoneSeconds = probeDuration(tools, phone)
 
   log('   Lienzo vertical, subtítulos, portada y cierre…')
@@ -484,6 +536,7 @@ export async function composeVideo({
   const videoOnly = join(workDir, 'video-sin-audio.mp4')
   const common = {
     cards,
+    layout,
     phone,
     phoneSeconds,
     track,
@@ -500,6 +553,7 @@ export async function composeVideo({
   const settings = config.audio ?? {}
   const mix = buildMix(tools, {
     timeline,
+    layout,
     duration,
     workDir,
     ...audio,
@@ -581,14 +635,33 @@ export async function composeVideo({
       0,
       windows.findIndex((scene) => scene.key === key),
     )
-    return COVER_SECONDS - FADE_IN + offsets[index]
+    return layout.intro - FADE_IN + offsets[index]
   }
-  const captures = [
-    grab(tools, video, 1.2, join(capturesDir, '1-portada.jpg')),
-    grab(tools, video, sceneStart('tablero') + 4.3, join(capturesDir, '2-tablero.jpg')),
-    grab(tools, video, sceneStart('seguimientos') + 12.1, join(capturesDir, '3-whatsapp.jpg')),
-    grab(tools, video, duration - 1.2, join(capturesDir, '4-cierre.jpg')),
-  ]
+  const captures =
+    config.historia === 'cotizaciones'
+      ? [
+          grab(tools, video, 4.0, join(capturesDir, '1-problema.jpg')),
+          grab(tools, video, sceneStart('tablero') + 2.5, join(capturesDir, '2-tablero.jpg')),
+          grab(
+            tools,
+            video,
+            sceneStart('seguimientos') + 15.5,
+            join(capturesDir, '3-whatsapp.jpg'),
+          ),
+          grab(tools, video, sceneStart('ganar') + 10.5, join(capturesDir, '4-ganada.jpg')),
+          grab(tools, video, duration - 1.2, join(capturesDir, '5-cierre.jpg')),
+        ]
+      : [
+          grab(tools, video, 1.2, join(capturesDir, '1-portada.jpg')),
+          grab(tools, video, sceneStart('tablero') + 4.3, join(capturesDir, '2-tablero.jpg')),
+          grab(
+            tools,
+            video,
+            sceneStart('seguimientos') + 12.1,
+            join(capturesDir, '3-whatsapp.jpg'),
+          ),
+          grab(tools, video, duration - 1.2, join(capturesDir, '4-cierre.jpg')),
+        ]
   log('   Hoja de contacto…')
   const sheet = await contactSheet(tools, {
     video,

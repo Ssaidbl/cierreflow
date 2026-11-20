@@ -56,12 +56,49 @@ El mismo comando sirve para cualquier giro. `demo/la-esquina.json` (tienda de ab
 Sin esas opciones, los videos de talleres salen como siempre (embudo del giro, vehículo, correo en el cierre,
 música completa a −20 LUFS).
 
+## Historia "cotizaciones" (para cerrar una venta; ejemplo: `demo/automotriz-muro.json`)
+
+Con `"historia": "cotizaciones"` el video cuenta otra historia (≈ 69 s), pensada para cerrar la venta con un taller
+que cotiza por WhatsApp. `demo/automotriz-muro.json` y `demo/automotriz-hernandez.json` usan todas sus opciones.
+
+| Escena | Segundos | Texto en pantalla (por defecto) | Qué se ve |
+| --- | --- | --- | --- |
+| El problema | 5 | "Cotizas por WhatsApp…" → "…y muchas se quedan en 'lo pienso'" | Ilustración de un chat (no es la app ni WhatsApp) que se arma en 3 pasos, con un "pop" por mensaje. |
+| Registrar | ~15 | "Registra una cotización en segundos" | "Agregar rápido" escrito a velocidad humana; corte justo después de "Agregar" y la tarjeta nueva de cerca. |
+| Tablero | 13 | "Cada etapa, con su dinero en juego" | El total en juego y el total de cada etapa abierta, de cerca. |
+| Seguimientos | 7 | "Hoy te dice a quién escribirle" | La cotización más atrasada (`"abrir": true`). |
+| WhatsApp | 10 | "El mensaje ya va escrito" | Plantilla elegida, mensaje listo y "Abrir WhatsApp" resaltado sin abrirse. |
+| Ganada | 18 | "Cierras la venta y el total sube" | El total de la columna ganada, "Mover a…" en la cotización con `"ganar": true`, el total nuevo; luego "Ventas registradas" en Inicio. |
+| Cierre | 5 | nombre del taller + `cierre` | Firma después de " · ". |
+
+Lo que cambia respecto a la historia clásica:
+
+- `oportunidades`: de 4 a 12 (más la de "Agregar rápido"). Exactamente una con `"abrir": true` (seguimiento
+  `"vencido"`) y una con `"ganar": true` (en una etapa abierta, distinta de la que se abre).
+- Fechas: `creadaHace` (días desde que se registró, 0–60) y `seguimientoDias` (de −30 a −1 si está `"vencido"`; de 1 a
+  30 si está `"programado"`). Sin ellos: vencido ayer y programado en 2 días.
+- `problema.chat`: los 3 mensajes del chat (`de`: `"cliente"` o `"taller"`, `texto` de máximo 60 caracteres, `foto`
+  opcional en el primero).
+- `subtitulos`: `problema`, `problemaRemate`, `agregar`, `tablero`, `seguimientos`, `whatsapp`, `ganar`; máximo 8
+  palabras cada uno (el comando falla si no).
+- Un aviso fijo "Ejemplo con datos ficticios" bajo el celular durante todo el video. La portada (`-portada.jpg`) se
+  sigue generando como miniatura, pero no sale en el video.
+- Cambios de escena con fundido por blanco (dentro del celular) y por negro (problema → app → cierre): nunca se ven
+  dos pantallas, ni sus textos, encimadas.
+- Acercamientos con enfoque: solo el elemento acercado (el monto, el total, el botón) tiene que verse completo; lo
+  que lo rodea puede salir del cuadro, como en un acercamiento de cámara. En el tablero, la columna de al lado (que ya
+  se ve cortada) no cuenta.
+- Capturas: problema, tablero, WhatsApp, ganada y cierre.
+
+Los nombres de los clientes son comunes ("Carlos Cantú"), no "… Demo": el usuario lo pidió para que el video sea
+creíble, y el aviso fijo dice que los datos son ficticios. Los teléfonos siguen en el rango ficticio.
+
 ## Reglas del JSON
 
 | Campo                                 | Regla                                                                                              |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `oportunidades`                       | Exactamente 4, con servicio y vehículo distintos.                                                  |
-| `seguimiento`                         | Exactamente una `"vencido"` (la que se abre en Seguimientos). Ganado y Perdido llevan `"sin"`.     |
+| `oportunidades`                       | Exactamente 4 (de 4 a 12 con `"historia": "cotizaciones"`), con servicio y vehículo distintos.     |
+| `seguimiento`                         | Exactamente una `"vencido"` (la que se abre en Seguimientos; en "cotizaciones", la de `"abrir"`). Ganado y Perdido llevan `"sin"`. |
 | `etapa`                               | Debe existir en el embudo del giro. Con `"sector": "general"`: Nuevo, Contactado, Cotización enviada, Negociación, Ganado, Perdido. Al menos una en Ganado (ventas del mes). |
 | Teléfonos                             | Solo del rango ficticio +1 202 555 0101–0199. Si no pones `telefono`, se asigna uno.               |
 | `sector`                              | Código del giro en CierreFlow (`general` por defecto). Ojo: `auto_repair` no tiene "Negociación". |

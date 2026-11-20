@@ -50,12 +50,18 @@ export function subtitleTrack(windows, subtitulos, fade = 0) {
     const offset = offsets[i]
     const from = i === 0 ? 0 : offset + fade / 2
     const to = i === windows.length - 1 ? offset + scene.seconds : offsets[i + 1] + fade / 2
+    const push = (text, a, b) => {
+      // Sin texto propio (o el mismo que la anterior), la escena sigue con el subtítulo de la anterior.
+      const previous = track.at(-1)
+      if (previous && (!text || text === previous.text)) previous.to = b
+      else if (text) track.push({ text, from: a, to: b })
+    }
     if (scene.key === 'seguimientos') {
       const split = offset + (scene.marks?.whatsapp ?? scene.seconds / 2)
-      track.push({ text: subtitulos.seguimientos, from, to: split })
-      track.push({ text: subtitulos.whatsapp, from: split, to })
+      push(subtitulos.seguimientos, from, split)
+      push(subtitulos.whatsapp, split, to)
     } else {
-      track.push({ text: subtitulos[scene.key], from, to })
+      push(subtitulos[scene.key], from, to)
     }
   })
   return track
@@ -108,8 +114,8 @@ const EFFECT_OF = { tap: 'pop', key: 'key', ding: 'ding', coin: 'coin' }
  * en que Playwright los hizo (`timeline.events`, misma hora que el inicio y fin de cada escena); los "whoosh", de los
  * cortes: portada → primera escena (`mainStart`), entre escenas y última escena → cierre (`closingStart`).
  */
-export function soundEvents(timeline, { mainStart, closingStart, fade = 0 }) {
-  const out = []
+export function soundEvents(timeline, { mainStart, closingStart, fade = 0, intro = [] }) {
+  const out = intro.map((event) => ({ ...event }))
   const windows = timeline.scenes.map((scene) => ({ seconds: (scene.end - scene.start) / 1000 }))
   const offsets = sceneOffsets(windows, fade)
   timeline.scenes.forEach((scene, i) => {

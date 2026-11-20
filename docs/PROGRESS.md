@@ -1527,3 +1527,58 @@ anterior del generador).
 
 Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (51 archivos, 673 pruebas), `pnpm build`
 (exit 0). No se tocó SQL de migraciones (las etapas propias se cambian en la base local, dentro del negocio temporal).
+
+### Videos para cerrar la venta: Automotriz Muro y Automotriz Hernández (2026-11-20)
+
+El usuario pidió el mejor video posible para cerrar una venta, con un guion propio (el problema, registrar, tablero
+con el dinero por etapa, seguimientos de hoy, WhatsApp, mover a Ganada y cierre), 8–12 cotizaciones creíbles de
+Monterrey y una revisión obligatoria con hoja de contacto. Aprobó el guion antes de generar. Solo base local; sin
+cambios en la app.
+
+**Hecho (solo en el generador)**
+- `"historia": "cotizaciones"` (`config.mjs`, `record.mjs`, `cards.mjs`, `compose.mjs`, `timeline.mjs`, `local.mjs`):
+  de 4 a 12 oportunidades, `creadaHace` y `seguimientoDias` por oportunidad, `abrir` y `ganar`, escena del problema
+  (chat ilustrado de 5 s en 3 pasos), escena "ganar" (mover con "Mover a…" y ver subir el total de la columna) +
+  ventas en Inicio, cierre de 5 s con el nombre del taller, aviso fijo "Ejemplo con datos ficticios", fundidos por
+  blanco/negro y acercamientos con enfoque (`planZoom` con `focus`, `ignoreOutside` e `include`). Detalle en
+  `DEMO-VIDEOS.md`. La historia clásica no cambia.
+- `demo/automotriz-muro.json` (hojalatería y pintura, Apodaca; embudo Fotos recibidas · Cotización enviada · Lo está
+  pensando · Ganada · Perdida) y `demo/automotriz-hernandez.json` (mecánica y carrocería, Guadalupe; Nueva · Cotización
+  enviada · Lo está pensando · Ganada · Perdida). 10 cotizaciones cargadas + 1 escrita en "Agregar rápido", de $1,800 a
+  $16,500, autos comunes en Monterrey, seguimientos vencidos de hace 1 a 3 días. Música en estilo "fondo" a −22 LUFS.
+- 9 pruebas unitarias nuevas (`tests/unit/demo-video-quotes.test.ts`).
+
+**Revisión con hoja de contacto (un cuadro cada 2 s, más cuadros a tamaño completo en los momentos clave)**
+- Muro: 7 vueltas. Se corrigió: (1) los acercamientos casi no se aplicaban (la regla de no cortar texto medía toda la
+  franja y en el celular casi todo ocupa el ancho) → enfoque al elemento; (2) en 0:16 se veía 0.4 s un aviso "Parece
+  que este contacto ya existe · Ya tienes a Mariana Treviño" con el formulario vacío mientras se cerraba "Agregar
+  rápido" (comportamiento de la app, ver Pendientes) → la escena se corta justo después de tocar "Agregar"; (3)
+  fundidos cruzados que encimaban textos de dos pantallas → fundidos por color, y el primer subtítulo entra al
+  terminar el fundido del problema; (4) "3 oportunidades ganadas" cortado en ventas → el acercamiento incluye esa
+  fila; (5) espacio vacío bajo la tarjeta nueva y texto cortado arriba en el tablero y en ventas → encuadre desde el
+  resumen del tablero y desde la tarjeta de ventas; (6) un acercamiento a la fila de Seguimientos calculado mientras
+  la página se desplazaba, y otro de 0.9 s a la tarjeta de la Tacoma → se calculan al terminar el desplazamiento y
+  duran 1.6 s o más.
+- Hernández: 1 vuelta (ya con las correcciones de Muro), sin fallas.
+- Montos comprobados en el video: Muro 8 activas por $56,900.00 (9,200 + 25,900 + 21,800); Ganada $12,000.00 →
+  $24,800.00; 7 activas por $44,100.00; ventas $24,800.00, 3 ganadas, tasa de cierre 75 %. Hernández 8 activas por
+  $46,200.00 (7,000 + 18,100 + 21,100); Ganada $14,400.00 → $25,900.00; 7 activas por $34,700.00; ventas $25,900.00.
+
+**Resultado**
+| Video | Duración | Tamaño | Audio |
+| --- | --- | --- | --- |
+| `demo/videos/automotriz-muro.mp4` | 69.2 s | 8,674,329 bytes | −22.1 LUFS, pico −1.7 dBTP |
+| `demo/videos/automotriz-hernandez.mp4` | 69.1 s | 8,391,288 bytes | −22.1 LUFS, pico −1.7 dBTP |
+
+Ambos 1080×1920 H.264 30 fps, AAC estéreo 48 kHz; hojas de contacto `demo/videos/<taller>-hoja-de-contacto.jpg`. La
+seed quedó intacta en cada corrida ("Negocio temporal borrado; la seed quedó intacta.").
+
+Comprobación de que la historia clásica no se rompió: `pnpm demo:video` con una copia de `demo/gt-body-shop.json` →
+59.3 s, −20.1 LUFS, pico −2.0 dBTP, las 5 escenas, portada y correo en el cierre (la salida de prueba se borró).
+
+Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 681 pruebas), `pnpm build`
+(exit 0). Sin cambios de SQL ni de la app.
+
+**Pendiente (app, no se tocó):** al guardar en "Agregar rápido", mientras el panel se cierra, el formulario se vacía y
+aparece un instante el aviso de contacto repetido con el nombre recién guardado.
+

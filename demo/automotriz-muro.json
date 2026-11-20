@@ -1,0 +1,133 @@
+{
+  "taller": "Automotriz Muro",
+  "giro": "Hojalatería y pintura en Apodaca, NL",
+  "sector": "auto_repair",
+  "usuario": "Equipo",
+  "historia": "cotizaciones",
+  "etapas": {
+    "abiertas": ["Fotos recibidas", "Cotización enviada", "Lo está pensando"],
+    "ganada": "Ganada",
+    "perdida": "Perdida"
+  },
+  "problema": {
+    "chat": [
+      { "de": "cliente", "texto": "Buenas, ¿cuánto me cobran por este golpe?", "foto": true },
+      { "de": "taller", "texto": "Queda en $4,500 con pintura" },
+      { "de": "cliente", "texto": "Ok, lo pienso y le aviso" }
+    ]
+  },
+  "oportunidades": [
+    {
+      "cliente": "Raúl Garza",
+      "servicio": "Rayón en puerta trasera",
+      "vehiculo": "Nissan Versa gris",
+      "valor": 2400,
+      "etapa": "Fotos recibidas",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 1
+    },
+    {
+      "cliente": "Carlos Cantú",
+      "servicio": "Pintura de cofre",
+      "vehiculo": "VW Jetta rojo",
+      "valor": 5500,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -2,
+      "creadaHace": 4
+    },
+    {
+      "cliente": "Lucía Salinas",
+      "servicio": "Golpe en salpicadera",
+      "vehiculo": "Chevrolet Aveo plata",
+      "valor": 3900,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 3
+    },
+    {
+      "cliente": "Jorge Villarreal",
+      "servicio": "Pintura completa",
+      "vehiculo": "Nissan March azul",
+      "valor": 16500,
+      "etapa": "Cotización enviada",
+      "seguimiento": "programado",
+      "seguimientoDias": 2,
+      "creadaHace": 6
+    },
+    {
+      "cliente": "Ana Martínez",
+      "servicio": "Golpe y pintura de puerta",
+      "vehiculo": "Mazda 3 blanco",
+      "valor": 7200,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -3,
+      "creadaHace": 8,
+      "abrir": true
+    },
+    {
+      "cliente": "Roberto González",
+      "servicio": "Defensa delantera y faro",
+      "vehiculo": "Toyota Tacoma negra",
+      "valor": 12800,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 6,
+      "ganar": true
+    },
+    {
+      "cliente": "Sofía Hernández",
+      "servicio": "Pulido de rayones",
+      "vehiculo": "Kia Rio gris",
+      "valor": 1800,
+      "etapa": "Lo está pensando",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 5
+    },
+    {
+      "cliente": "Miguel Ramírez",
+      "servicio": "Pintura de costado",
+      "vehiculo": "Honda Civic gris",
+      "valor": 9400,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 12
+    },
+    {
+      "cliente": "Daniela Flores",
+      "servicio": "Rayón en defensa",
+      "vehiculo": "Nissan Sentra blanco",
+      "valor": 2600,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 9
+    },
+    {
+      "cliente": "Luis Torres",
+      "servicio": "Golpe en puerta",
+      "vehiculo": "Chevrolet Spark verde",
+      "valor": 4300,
+      "etapa": "Perdida",
+      "seguimiento": "sin",
+      "creadaHace": 10
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mariana Treviño",
+    "telefono": "+1 202 555 0150",
+    "servicio": "Golpe en defensa trasera — CR-V blanca",
+    "valor": 6800
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludo de Automotriz Muro 👋 ¿Pudiste revisar la cotización que te mandamos?\n\n{servicio}: {monto}\n\nSi gustas, te apartamos lugar esta semana. Y recuerda: te cotizamos en línea, solo mándanos fotos."
+  },
+  "cierre": "Ninguna cotización se te vuelve a enfriar · CierreFlow",
+  "cierreContacto": false,
+  "audio": { "lufs": -22, "musica": "fondo", "efectosDb": 20, "realceDb": 3 }
+}

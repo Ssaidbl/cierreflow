@@ -49,6 +49,12 @@ export function zoomExpressions(
 ): { z: string; x: string; y: string }
 export function soundEvents(
   timeline: Pick<DemoTimeline, 'scenes' | 'events'>,
-  options: { mainStart: number; closingStart: number; fade?: number },
+  options: {
+    mainStart: number
+    closingStart: number
+    fade?: number
+    /** Efectos de la escena inicial (antes de la primera escena grabada), en segundos del video. */
+    intro?: { type: 'pop' | 'key' | 'ding' | 'coin' | 'whoosh'; t: number }[]
+  },
 ): { type: 'pop' | 'key' | 'ding' | 'coin' | 'whoosh'; t: number }[]
 export function frameList(timeline: Pick<DemoTimeline, 'frames' | 'endAt'>): string

@@ -25,6 +25,31 @@ export const DEFAULT_SUBTITLES = {
 }
 export const MAX_WORDS_PER_LINE = 8
 
+/**
+ * Historias del video. "clasica": Inicio, tablero, Agregar rápido, Seguimientos y ventas, con 4 oportunidades (los
+ * videos de prospección). "cotizaciones": el problema (chat), registrar, tablero con el dinero por etapa,
+ * seguimientos, WhatsApp y mover una cotización a la ganada, con 4 a 12 oportunidades.
+ */
+export const STORIES = ['clasica', 'cotizaciones']
+
+/** Textos de la historia "cotizaciones" (máximo 8 palabras cada uno). */
+export const QUOTE_SUBTITLES = {
+  problema: 'Cotizas por WhatsApp…',
+  problemaRemate: '…y muchas se quedan en “lo pienso”',
+  agregar: 'Registra una cotización en segundos',
+  tablero: 'Cada etapa, con su dinero en juego',
+  seguimientos: 'Hoy te dice a quién escribirle',
+  whatsapp: 'El mensaje ya va escrito',
+  ganar: 'Cierras la venta y el total sube',
+}
+
+/** El chat de la escena del problema (ilustración, no la app). `de`: "cliente" o "taller". */
+export const DEFAULT_PROBLEM_CHAT = [
+  { de: 'cliente', texto: 'Buenas, ¿cuánto me cobran por este golpe?', foto: true },
+  { de: 'taller', texto: 'Queda en $4,500 con pintura' },
+  { de: 'cliente', texto: 'Ok, lo pienso y le aviso' },
+]
+
 /** Contactos de relleno (sin oportunidades), claramente de prueba. */
 export const EXTRA_CONTACT_NAMES = [
   'Andrea Demo',
@@ -152,8 +177,14 @@ export function parseDemoConfig(raw, slug) {
   const wonStage = etapas?.ganada ?? 'Ganado'
   const closedStages = etapas ? [etapas.ganada, etapas.perdida] : CLOSED_STAGES
 
+  const historia = data.historia ?? 'clasica'
+  need(STORIES.includes(historia), `"historia": ${STORIES.map((s) => `"${s}"`).join(' o ')}.`)
+  const quotes = historia === 'cotizaciones'
   const leads = Array.isArray(data.oportunidades) ? data.oportunidades : []
-  need(leads.length === 4, '"oportunidades": deben ser exactamente 4.')
+  need(
+    quotes ? leads.length >= 4 && leads.length <= 12 : leads.length === 4,
+    quotes ? '"oportunidades": de 4 a 12.' : '"oportunidades": deben ser exactamente 4.',
+  )
   const oportunidades = leads.map((lead, index) => {
     const n = index + 1
     const where = `"oportunidades"[${n}]`
@@ -193,6 +224,28 @@ export function parseDemoConfig(raw, slug) {
       lead?.telefono === undefined || isFictionalPhone(lead.telefono),
       `${where}.telefono: solo teléfonos ficticios +1 202 555 0101–0199.`,
     )
+    need(
+      lead?.creadaHace === undefined ||
+        (Number.isInteger(lead.creadaHace) && lead.creadaHace >= 0 && lead.creadaHace <= 60),
+      `${where}.creadaHace (opcional): hace cuántos días se registró (0 a 60).`,
+    )
+    // Días del próximo seguimiento: negativo = vencido hace N días; positivo = dentro de N días.
+    const dias = lead?.seguimientoDias
+    need(
+      dias === undefined ||
+        (Number.isInteger(dias) &&
+          ((lead?.seguimiento === 'vencido' && dias <= -1 && dias >= -30) ||
+            (lead?.seguimiento === 'programado' && dias >= 1 && dias <= 30))),
+      `${where}.seguimientoDias (opcional): de -30 a -1 si está "vencido", de 1 a 30 si está "programado".`,
+    )
+    need(
+      lead?.abrir === undefined || (quotes && typeof lead.abrir === 'boolean'),
+      `${where}.abrir: solo en "historia": "cotizaciones" (true = la que se abre en Seguimientos).`,
+    )
+    need(
+      lead?.ganar === undefined || (quotes && typeof lead.ganar === 'boolean'),
+      `${where}.ganar: solo en "historia": "cotizaciones" (true = la que se mueve a la ganada).`,
+    )
     const servicio = String(lead?.servicio ?? '').trim()
     const vehiculo = String(lead?.vehiculo ?? '').trim()
     return {
@@ -204,13 +257,36 @@ export function parseDemoConfig(raw, slug) {
       valor: Number(lead?.valor),
       etapa: String(lead?.etapa ?? '').trim(),
       seguimiento: lead?.seguimiento,
+      seguimientoDias:
+        dias ??
+        (lead?.seguimiento === 'vencido' ? -1 : lead?.seguimiento === 'programado' ? 2 : null),
+      creadaHace: lead?.creadaHace ?? null,
+      abrir: lead?.abrir === true || (!quotes && lead?.seguimiento === 'vencido'),
+      ganar: lead?.ganar === true,
       telefono: lead?.telefono ? digitsOnlyPhone(lead.telefono) : fictionalPhone(n),
     }
   })
-  need(
-    oportunidades.filter((lead) => lead.seguimiento === 'vencido').length === 1,
-    'Exactamente una oportunidad lleva "seguimiento": "vencido" (la que se abre en Seguimientos).',
-  )
+  if (quotes) {
+    const toOpen = oportunidades.filter((lead) => lead.abrir)
+    need(
+      toOpen.length === 1 && toOpen[0].seguimiento === 'vencido',
+      'Exactamente una oportunidad lleva "abrir": true y su seguimiento está "vencido" (la que se abre en Seguimientos).',
+    )
+    const toWin = oportunidades.filter((lead) => lead.ganar)
+    need(
+      toWin.length === 1 && !closedStages.includes(toWin[0].etapa) && !toWin[0].abrir,
+      'Exactamente una oportunidad lleva "ganar": true, en una etapa abierta y distinta de la que se abre (la que se mueve a la ganada).',
+    )
+    need(
+      new Set(oportunidades.map((lead) => lead.telefono)).size === oportunidades.length,
+      'Cada cliente necesita un teléfono distinto.',
+    )
+  } else {
+    need(
+      oportunidades.filter((lead) => lead.seguimiento === 'vencido').length === 1,
+      'Exactamente una oportunidad lleva "seguimiento": "vencido" (la que se abre en Seguimientos).',
+    )
+  }
   need(
     oportunidades.some((lead) => lead.etapa === wonStage),
     `Al menos una oportunidad en "${wonStage}", para que Inicio muestre ventas del mes.`,
@@ -277,11 +353,26 @@ export function parseDemoConfig(raw, slug) {
   for (const key of Object.keys(audioRaw)) {
     need(key in DEFAULT_AUDIO, `"audio.${key}": no existe esa opción.`)
   }
-  const subtitulos = { ...DEFAULT_SUBTITLES, ...(data.subtitulos ?? {}) }
+  const baseSubtitles = quotes ? QUOTE_SUBTITLES : DEFAULT_SUBTITLES
+  const subtitulos = { ...baseSubtitles, ...(data.subtitulos ?? {}) }
   for (const [key, text] of Object.entries(subtitulos)) {
-    need(key in DEFAULT_SUBTITLES, `"subtitulos.${key}": no existe esa escena.`)
+    need(key in baseSubtitles, `"subtitulos.${key}": no existe esa escena.`)
     need(isText(text, 90), `"subtitulos.${key}": texto de máximo 90 caracteres.`)
+    if (quotes) {
+      need(
+        String(text).trim().split(/\s+/).length <= MAX_WORDS_PER_LINE,
+        `"subtitulos.${key}": máximo ${MAX_WORDS_PER_LINE} palabras.`,
+      )
+    }
   }
+  const chatRaw = data.problema?.chat ?? DEFAULT_PROBLEM_CHAT
+  need(data.problema === undefined || quotes, '"problema": solo en "historia": "cotizaciones".')
+  need(
+    Array.isArray(chatRaw) &&
+      chatRaw.length === 3 &&
+      chatRaw.every((m) => ['cliente', 'taller'].includes(m?.de) && isText(m?.texto, 60)),
+    '"problema.chat": 3 mensajes { "de": "cliente" | "taller", "texto": máximo 60 caracteres }.',
+  )
   need(
     data.copiarA === undefined ||
       (typeof data.copiarA === 'string' && data.copiarA.endsWith('.mp4')),
@@ -297,7 +388,15 @@ export function parseDemoConfig(raw, slug) {
     giro: data.giro.trim(),
     sector,
     usuario: usuario.trim(),
+    historia,
     oportunidades,
+    problema: {
+      chat: (Array.isArray(chatRaw) ? chatRaw : []).map((m) => ({
+        de: m.de,
+        texto: String(m.texto).trim(),
+        foto: m.foto === true,
+      })),
+    },
     nuevoCliente: {
       nombre: nuevo.nombre.trim(),
       telefono: nuevo.telefono.trim(),

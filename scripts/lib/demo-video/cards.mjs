@@ -46,15 +46,22 @@ function page(body, extraCss = '') {
   </style></head><body>${body}</body></html>`
 }
 
-const backgroundHtml = () =>
+/** Aviso fijo bajo el celular (historia "cotizaciones"): el video usa datos inventados. */
+const FICTION_NOTE = 'Ejemplo con datos ficticios'
+const noteCss = `.fiction { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center;
+  color: rgba(255,255,255,.72); font-size: 26px; font-weight: 550; letter-spacing: .01em; }`
+
+const backgroundHtml = (note) =>
   page(
     `<img class="art" src="${landscape('login')}" alt="">
-     <div class="shade"></div><div class="shadow"></div>`,
+     <div class="shade"></div><div class="shadow"></div>
+     ${note ? `<p class="fiction">${FICTION_NOTE}</p>` : ''}`,
     `.shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,19,17,.9) 0%,
        rgba(20,19,17,.55) 20%, rgba(20,19,17,.45) 60%, rgba(20,19,17,.7) 100%); }
      .shadow { position: absolute; left: ${PHONE.x - BEZEL}px; top: ${PHONE.y - BEZEL}px;
        width: ${PHONE.width + BEZEL * 2}px; height: ${PHONE.height + BEZEL * 2}px; border-radius: ${RADIUS}px;
-       background: #1b1a18; box-shadow: 0 40px 90px rgba(0,0,0,.55), 0 0 0 2px rgba(255,255,255,.08); }`,
+       background: #1b1a18; box-shadow: 0 40px 90px rgba(0,0,0,.55), 0 0 0 2px rgba(255,255,255,.08); }
+     ${noteCss}`,
   )
 
 const frameHtml = () =>
@@ -125,13 +132,13 @@ const coverHtml = (taller) =>
  * Cierre: la frase del JSON. Lo que va después del último " · " sale como firma, en azul ("Ningún pedido se te
  * olvida · CierreFlow"). Con `contact`, abajo va el correo de contacto.
  */
-const closingHtml = (cierre, contact) => {
+const closingHtml = (cierre, contact, taller = null) => {
   const cut = cierre.lastIndexOf(' · ')
   const message = cut > 0 ? cierre.slice(0, cut) : cierre
   const signature = cut > 0 ? cierre.slice(cut + 3) : ''
   return page(
     `<img class="art top" src="${landscape('onboarding')}" alt="">
-     <div class="panel"><div class="words"><p class="message${message.length <= 40 ? ' short' : ''}">${lines(message)}</p>
+     <div class="panel"><div class="words">${taller ? `<p class="taller fit">${escapeHtml(taller)}</p>` : ''}<p class="message${message.length <= 40 ? ' short' : ''}">${lines(message)}</p>
        ${signature ? `<p class="signature">${escapeHtml(signature)}</p>` : ''}</div>
        ${contact ? '<p class="footer">CierreFlow · cierreflow.contacto@gmail.com</p>' : ''}</div>`,
     `body { background: #f5f4f0; }
@@ -141,10 +148,55 @@ const closingHtml = (cierre, contact) => {
      .message { color: #23221f; font-size: 84px; font-weight: 720; line-height: 1.1; letter-spacing: -0.025em;
        text-wrap: balance; }
      .message.short { font-size: 104px; line-height: 1.04; letter-spacing: -0.03em; }
+     .taller { color: #0a62ab; font-size: 76px; font-weight: 780; letter-spacing: -0.025em; margin-bottom: 36px;
+       white-space: nowrap; }
      .signature { margin-top: 44px; color: #0a62ab; font-size: 64px; font-weight: 740; letter-spacing: -0.02em; }
      .footer { color: #0a62ab; font-size: 40px; font-weight: 600; }`,
   )
 }
+
+const CAMERA_SVG = `<svg viewBox="0 0 24 24" width="96" height="96" fill="none" stroke="#fff" stroke-width="1.6"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>`
+const CHAT_TIMES = ['10:41', '10:52', '11:05']
+
+/**
+ * Escena del problema (historia "cotizaciones"): una ilustración de chat, NO la app ni WhatsApp. `shown` mensajes
+ * visibles (los demás ocupan su lugar, invisibles, para que nada se mueva), y arriba el texto de la escena.
+ */
+const problemHtml = (chat, shown, text) =>
+  page(
+    `<img class="art" src="${landscape('login')}" alt="">
+     <div class="shade"></div>
+     <div class="band"><p class="text fit">${subtitleLines(text)}</p></div>
+     <div class="chat">${chat
+       .map(
+         (m, i) => `<div class="msg ${m.de}${i < shown ? '' : ' hidden'}">
+           ${m.foto ? `<div class="photo">${CAMERA_SVG}<span>Foto</span></div>` : ''}
+           <p>${escapeHtml(m.texto)}</p><time>${CHAT_TIMES[i] ?? ''}</time></div>`,
+       )
+       .join('')}</div>
+     <p class="fiction">${FICTION_NOTE}</p>`,
+    `.shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,19,17,.9) 0%,
+       rgba(20,19,17,.6) 25%, rgba(20,19,17,.55) 70%, rgba(20,19,17,.8) 100%); }
+     .band { position: absolute; left: 56px; right: 56px; top: 110px; height: 300px; display: flex;
+       align-items: center; justify-content: center; }
+     .text { color: #fff; font-size: 84px; font-weight: 760; line-height: 1.1; text-align: center;
+       letter-spacing: -0.02em; text-shadow: 0 2px 4px rgba(0,0,0,.55), 0 4px 22px rgba(0,0,0,.7); }
+     .line { display: block; white-space: nowrap; }
+     .chat { position: absolute; left: 90px; right: 90px; top: 520px; bottom: 150px; padding: 56px 44px;
+       border-radius: 48px; background: #f5f4f0; box-shadow: 0 40px 90px rgba(0,0,0,.5);
+       display: flex; flex-direction: column; justify-content: center; gap: 40px; }
+     .msg { max-width: 78%; padding: 26px 32px 18px; border-radius: 34px; font-size: 48px; line-height: 1.22;
+       color: #23221f; box-shadow: 0 3px 10px rgba(0,0,0,.08); }
+     .msg.cliente { align-self: flex-start; background: #fff; border-bottom-left-radius: 10px; }
+     .msg.taller { align-self: flex-end; background: #d6ebfb; border-bottom-right-radius: 10px; }
+     .msg.hidden { visibility: hidden; }
+     .msg time { display: block; margin-top: 8px; text-align: right; font-size: 28px; color: #8a877f; }
+     .photo { width: 420px; height: 260px; margin-bottom: 18px; border-radius: 22px; display: flex;
+       flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+       background: linear-gradient(135deg, #8e9aa6, #5c6773); color: #fff; font-size: 30px; font-weight: 600; }
+     ${noteCss}`,
+  )
 
 /** Hoja de contacto: cuadros en rejilla con su tiempo (m:ss) debajo. */
 const contactSheetHtml = (frames, title) =>
@@ -180,8 +232,9 @@ export async function renderCards({ config, subtitles, dir }) {
       await page_.screenshot({ path, omitBackground: transparent, clip })
       return path
     }
+    const quotes = config.historia === 'cotizaciones'
     const cards = {
-      background: await shot('fondo', backgroundHtml(), false),
+      background: await shot('fondo', backgroundHtml(quotes), false),
       frame: await shot('marco', frameHtml(), true),
       mask: await shot('mascara', maskHtml(), false, {
         x: 0,
@@ -192,10 +245,20 @@ export async function renderCards({ config, subtitles, dir }) {
       cover: await shot('portada', coverHtml(config.taller), false),
       closing: await shot(
         'cierre',
-        closingHtml(config.cierre, config.cierreContacto ?? true),
+        closingHtml(config.cierre, config.cierreContacto ?? true, quotes ? config.taller : null),
         false,
       ),
+      problem: [],
       subtitles: [],
+    }
+    if (quotes) {
+      const { chat } = config.problema
+      const { problema, problemaRemate } = config.subtitulos
+      cards.problem = [
+        await shot('problema-1', problemHtml(chat, 1, problema), false),
+        await shot('problema-2', problemHtml(chat, 2, problema), false),
+        await shot('problema-3', problemHtml(chat, 3, problemaRemate), false),
+      ]
     }
     for (const [index, text] of subtitles.entries()) {
       cards.subtitles.push(await shot(`subtitulo-${index}`, subtitleHtml(text), true))

@@ -1,0 +1,137 @@
+{
+  "taller": "Automotriz Hernández",
+  "giro": "Mecánica y carrocería en Guadalupe, NL",
+  "sector": "auto_repair",
+  "usuario": "Equipo",
+  "historia": "cotizaciones",
+  "etapas": {
+    "abiertas": ["Nueva", "Cotización enviada", "Lo está pensando"],
+    "ganada": "Ganada",
+    "perdida": "Perdida"
+  },
+  "problema": {
+    "chat": [
+      {
+        "de": "cliente",
+        "texto": "Buenas, ¿cuánto por la afinación y este golpe?",
+        "foto": true
+      },
+      { "de": "taller", "texto": "Le queda en $5,900 todo junto" },
+      { "de": "cliente", "texto": "Ok, lo pienso y le aviso" }
+    ]
+  },
+  "oportunidades": [
+    {
+      "cliente": "Patricia Rodríguez",
+      "servicio": "Cambio de aceite y filtros",
+      "vehiculo": "Nissan Versa blanco",
+      "valor": 1800,
+      "etapa": "Nueva",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 1
+    },
+    {
+      "cliente": "Fernando López",
+      "servicio": "Frenos y balatas",
+      "vehiculo": "Chevrolet Aveo rojo",
+      "valor": 2900,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -2,
+      "creadaHace": 4
+    },
+    {
+      "cliente": "Gabriela Sánchez",
+      "servicio": "Pintura de cofre",
+      "vehiculo": "Honda CR-V gris",
+      "valor": 6500,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 3
+    },
+    {
+      "cliente": "Héctor Morales",
+      "servicio": "Afinación mayor y suspensión",
+      "vehiculo": "Toyota Tacoma blanca",
+      "valor": 8700,
+      "etapa": "Cotización enviada",
+      "seguimiento": "programado",
+      "seguimientoDias": 2,
+      "creadaHace": 5
+    },
+    {
+      "cliente": "Alejandra Cavazos",
+      "servicio": "Afinación y golpe en defensa",
+      "vehiculo": "Mazda 3 azul",
+      "valor": 7400,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -3,
+      "creadaHace": 7,
+      "abrir": true
+    },
+    {
+      "cliente": "Javier Elizondo",
+      "servicio": "Clutch completo",
+      "vehiculo": "VW Jetta negro",
+      "valor": 11500,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 6,
+      "ganar": true
+    },
+    {
+      "cliente": "Verónica Leal",
+      "servicio": "Rayón y pulido de puerta",
+      "vehiculo": "Kia Rio plata",
+      "valor": 2200,
+      "etapa": "Lo está pensando",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 5
+    },
+    {
+      "cliente": "Ricardo Salazar",
+      "servicio": "Golpe en salpicadera y pintura",
+      "vehiculo": "Nissan Sentra gris",
+      "valor": 9800,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 12
+    },
+    {
+      "cliente": "Mónica Ibarra",
+      "servicio": "Batería y alternador",
+      "vehiculo": "Honda Civic blanco",
+      "valor": 4600,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 9
+    },
+    {
+      "cliente": "Óscar Treviño",
+      "servicio": "Pintura completa",
+      "vehiculo": "Chevrolet Spark azul",
+      "valor": 15800,
+      "etapa": "Perdida",
+      "seguimiento": "sin",
+      "creadaHace": 10
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Eduardo Peña",
+    "telefono": "+1 202 555 0150",
+    "servicio": "Amortiguadores y alineación — Kia Forte",
+    "valor": 5200
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludo de Automotriz Hernández 👋 ¿Pudiste revisar la cotización que te mandamos?\n\n{servicio}: {monto}\n\nEsta semana tenemos lugar para mecánica y carrocería. ¿Te lo agendo?"
+  },
+  "cierre": "Ninguna cotización se te vuelve a enfriar · CierreFlow",
+  "cierreContacto": false,
+  "audio": { "lufs": -22, "musica": "fondo", "efectosDb": 20, "realceDb": 3 }
+}
