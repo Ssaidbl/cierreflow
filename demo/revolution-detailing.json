@@ -1,0 +1,52 @@
+{
+  "taller": "Revolution Detailing",
+  "giro": "Detallado y reparación automotriz",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Mariana Demo",
+      "servicio": "Pulido y protección de pintura",
+      "vehiculo": "BMW Serie 3",
+      "valor": 12000,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Eduardo Demo",
+      "servicio": "Reparación y pintura de defensa",
+      "vehiculo": "Toyota RAV4",
+      "valor": 8500,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Lorena Demo",
+      "servicio": "Detallado interior",
+      "vehiculo": "Honda CR-V",
+      "valor": 2800,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Iván Demo",
+      "servicio": "Pulido de faros",
+      "vehiculo": "Mazda 3",
+      "valor": 1500,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Pulido y protección Mazda CX-30",
+    "valor": 6500
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludamos de Revolution Detailing 👋 ¿Pudiste revisar la cotización de {servicio}? Si quieres, mándanos fotos por WhatsApp y la revisamos sin compromiso. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-revolution-detailing-con-audio.mp4"
+}

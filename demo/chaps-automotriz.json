@@ -1,0 +1,52 @@
+{
+  "taller": "Chap's Automotriz",
+  "giro": "Enderezado y pintura",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Gabriela Demo",
+      "servicio": "Restauración de pintura completa",
+      "vehiculo": "VW Jetta",
+      "valor": 22000,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Roberto Demo",
+      "servicio": "Enderezado y pintura de puerta",
+      "vehiculo": "Nissan March",
+      "valor": 5500,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Claudia Demo",
+      "servicio": "Reparación de golpe en facia",
+      "vehiculo": "Kia Rio",
+      "valor": 3900,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Miguel Demo",
+      "servicio": "Pintura de 2 piezas",
+      "vehiculo": "Chevrolet Onix",
+      "valor": 6400,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Reparación de facia Chevrolet Aveo",
+    "valor": 4500
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludamos de Chap's Automotriz 👋 ¿Pudiste revisar la cotización de {servicio}? Si quieres, mándanos una foto del golpe por WhatsApp y la revisamos. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-chaps-automotriz-con-audio.mp4"
+}

@@ -1435,3 +1435,35 @@ Pedido: un video corto y personalizado para mandar a talleres prospecto, empezan
 - `pnpm demo:video --config demo/gt-body-shop.json` terminó con "Negocio temporal borrado; la seed quedó intacta." y `ffprobe` confirma 1080×1920, 61.1 s y `yuv420p`.
 
 **Cuidado:** después de `pnpm demo:video`, `dist/` queda compilado contra Supabase local (igual que después de `pnpm test:e2e`); antes de desplegar se compila con las variables de producción.
+
+### Videos demo con música y efectos; videos de 4 talleres más (2026-11-20)
+
+Pedido: el video de GT se sentía plano sin audio. Música y efectos generados por código, mezcla para celular, opciones para apagarlos y los videos de los otros 4 talleres con puntaje 10.
+
+**Hecho:**
+- `scripts/lib/demo-video/audio.mjs`: síntesis propia (osciladores cuadrada con PolyBLEP, triángulo de 16 escalones, seno y ruido con filtro). **Original y sin licencias de terceros:** ninguna canción, sample ni banco de sonidos.
+  - Música chiptune en Do mayor a 116 BPM, I–V–vi–IV. Sting de entrada en la portada, loop en secciones de 8 compases (con melodía y solo acompañamiento, alternadas) y cierre IV–V–I que resuelve en la tarjeta final. Dura exactamente lo que el video.
+  - Efectos: "pop" en cada toque, "whoosh" en cada cambio de escena (6), teclitas al escribir en "Agregar rápido", "ding" cuando aparece la vista previa del mensaje y moneda de 8 bits al llegar a la oportunidad ganada y al ver las ventas del mes.
+- Sincronía: `record.mjs` anota la hora real de cada `pointerdown` y `keydown` (binding de Playwright) y de cada "ding" y moneda; los cuadros llevan la hora en que Chromium los pintó (`metadata.timestamp`), así que el sonido coincide con el círculo del toque (revisado cuadro a cuadro: el círculo aparece en el mismo cuadro que el "pop").
+- Mezcla (`compose.mjs`): música 20 dB (RMS) debajo del pico de un "pop", ducking de 8 dB si existe `demo/voz.m4a`, pasa altos de 90 Hz, ganancia a −16 LUFS con limitador a −1.5 dBTP, AAC estéreo 48 kHz 128 kb/s; mide el AAC final y corrige si se desvía.
+- `--musica on|off` y `--efectos on|off` (por defecto, on).
+- La plantilla del JSON reemplaza el texto si el giro ya tiene una con ese nombre (Autowax y los demás usan "Seguimiento de cotización", que ya trae el giro: la primera corrida falló por el índice único y se corrigió con `on conflict`).
+- JSON nuevos: `demo/autowax.json`, `demo/chaps-automotriz.json`, `demo/el-garaje-bodyshop.json`, `demo/revolution-detailing.json` (clientes y montos inventados; mensajes con lo verificado en sus páginas). 7 pruebas unitarias nuevas (música, efectos, ducking, PCM y sincronía).
+
+**Resultados** (copias idénticas en `C:\Users\bns69\Downloads\cierreflow-<taller>-con-audio.mp4`; medidas con ffprobe y loudnorm sobre el MP4 final):
+
+| Taller | Duración | Tamaño | Sonoridad | Pico |
+| --- | --- | --- | --- | --- |
+| GT Body Shop | 61.1 s | 6,518,167 bytes | −16.38 LUFS | −2.24 dBTP |
+| Autowax | 61.1 s | 6,489,565 bytes | −16.31 LUFS | −1.96 dBTP |
+| Chap's Automotriz | 61.1 s | 6,523,708 bytes | −16.25 LUFS | −1.82 dBTP |
+| El Garaje BodyShop | 61.13 s | 6,570,423 bytes | −16.32 LUFS | −1.84 dBTP |
+| Revolution Detailing | 61.1 s | 6,453,485 bytes | −16.32 LUFS | −2.07 dBTP |
+
+Todos: H.264 1080×1920 y AAC 48 kHz estéreo; la seed quedó intacta después de cada uno. Cada video tarda ~3 min 15 s.
+
+**Errores encontrados y resueltos:**
+- El "pop" sonaba ~80 ms antes que el círculo del toque: los cuadros llevaban la hora de llegada a Node y no la de pintado. Ahora usan `metadata.timestamp` del screencast.
+- La primera corrida de los 4 talleres falló al crear la plantilla (índice único `message_templates_org_name_key`); el negocio temporal se borró solo y la base quedó sin restos. Corregido con `on conflict`.
+
+**Pendiente:** el ducking se probó con una voz sintética en las pruebas unitarias; todavía no hay un `demo/voz.m4a` real.

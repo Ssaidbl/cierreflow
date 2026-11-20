@@ -181,8 +181,10 @@ export function createDemoBusiness(config) {
       select public.create_organization(${sqlLiteral(config.taller)}, null, ${sqlLiteral(config.sector)});
       select set_config('request.jwt.claims', '', true);
 
+      -- Si el giro ya trae una plantilla con ese nombre (p. ej. "Seguimiento de cotización"), se usa el texto del JSON.
       insert into public.message_templates (organization_id, name, body, sort_order, created_by)
-      values (${org}, ${sqlLiteral(config.plantilla.nombre)}, ${sqlLiteral(config.plantilla.texto)}, 0, ${o});
+      values (${org}, ${sqlLiteral(config.plantilla.nombre)}, ${sqlLiteral(config.plantilla.texto)}, 0, ${o})
+      on conflict (organization_id, lower(name)) do update set body = excluded.body, sort_order = 0;
 
       insert into public.contacts (organization_id, first_name, last_name, phone, owner_id, created_by, created_at)
       select ${org}, c.first_name, c.last_name, c.phone, ${o}, ${o}, now() - c.age

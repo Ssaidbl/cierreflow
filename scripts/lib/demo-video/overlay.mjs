@@ -95,6 +95,8 @@ export function installDemoOverlay(css) {
   window.addEventListener(
     'pointerdown',
     (event) => {
+      // Para el "pop": la grabación anota la hora de cada toque (record.mjs expone __demoEvent).
+      void window.__demoEvent?.('tap', Date.now())
       const el = dot(event.clientX, event.clientY)
       void animate(650, (p) => {
         el.style.transform = `scale(${0.55 + 0.7 * p})`
@@ -103,6 +105,8 @@ export function installDemoOverlay(css) {
     },
     true,
   )
+  // Para las teclitas de "Agregar rápido".
+  window.addEventListener('keydown', () => void window.__demoEvent?.('key', Date.now()), true)
 
   window.__demo = {
     /** Desliza un contenedor horizontal hasta `left` con un dedo visible. Respeta el snap al terminar. */

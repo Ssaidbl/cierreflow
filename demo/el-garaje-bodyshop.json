@@ -1,0 +1,52 @@
+{
+  "taller": "El Garaje BodyShop",
+  "giro": "Enderezado y pintura",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Valeria Demo",
+      "servicio": "Reparación y pintura de puerta",
+      "vehiculo": "KIA K3",
+      "valor": 7200,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Sergio Demo",
+      "servicio": "Hojalatería y pintura de costado",
+      "vehiculo": "Mazda CX-5",
+      "valor": 16500,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Natalia Demo",
+      "servicio": "Pintura de facia delantera",
+      "vehiculo": "Hyundai Grand i10",
+      "valor": 4500,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Alberto Demo",
+      "servicio": "Pintura de espejo y moldura",
+      "vehiculo": "VW Vento",
+      "valor": 2300,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Pintura de defensa Kia Rio",
+    "valor": 4800
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludamos de El Garaje BodyShop 👋 ¿Pudiste revisar la cotización de {servicio}? Si tienes otro detalle, envíanos tus fotos y te cotizamos. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-el-garaje-bodyshop-con-audio.mp4"
+}

@@ -75,6 +75,11 @@ export async function recordScenes({
       blocked.add(new URL(url).origin)
       return route.abort('blockedbyclient')
     })
+    // Hora (ms, el mismo reloj que las escenas) de cada toque y cada tecla, para sincronizar los efectos.
+    const events = []
+    await context.exposeBinding('__demoEvent', (_source, type, at) => {
+      if (type === 'tap' || type === 'key') events.push({ type, at: Number(at) || Date.now() })
+    })
     const css = DEMO_STYLE + (emojiFont ? emojiFontStyle(`${baseUrl}${EMOJI_PATH}`) : '')
     await context.addInitScript(installDemoOverlay, css)
     await context.addInitScript(() => {
@@ -93,13 +98,20 @@ export async function recordScenes({
     await page.waitForURL(new RegExp(`/app/${organizationId}$`))
     await page.getByTestId('dashboard-sales-amount').waitFor()
 
-    // Screencast: cada cuadro con la hora (ms) en que llegó; el mismo reloj que las marcas de las escenas.
+    // Screencast: cada cuadro con su hora (ms); el mismo reloj que las marcas de las escenas y los eventos.
     const frames = []
     const writes = []
     const cdp = await context.newCDPSession(page)
     let frameSize = null
-    cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
-      const at = Date.now()
+    cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+      // Hora en que Chromium pintó el cuadro (no la de llegada, que va ~80 ms atrás): así un toque, que se anota
+      // con la hora de la página, suena justo cuando aparece su círculo.
+      const swap = (metadata?.timestamp ?? NaN) * 1000
+      const arrived = Date.now()
+      const at = Math.max(
+        frames.at(-1)?.at ?? 0,
+        Number.isFinite(swap) && Math.abs(arrived - swap) < 2000 ? swap : arrived,
+      )
       const file = `f${String(frames.length).padStart(6, '0')}.jpg`
       const bytes = Buffer.from(data, 'base64')
       frameSize ??= jpegSize(bytes)
@@ -149,7 +161,9 @@ export async function recordScenes({
           await sleep(char === ' ' ? 120 + pick() * 90 : 55 + pick() * 70)
         }
       }
-      await act({ at, now, zoom, type, mark: (name) => (scene.marks[name] = now()) })
+      /** Anota un efecto en este instante ("ding", "coin"). */
+      const sound = (kind) => events.push({ type: kind, at: Date.now() })
+      await act({ at, now, zoom, type, sound, mark: (name) => (scene.marks[name] = now()) })
       await at(seconds)
       scene.end = Date.now()
       const extra = (scene.end - scene.start) / 1000 - seconds
@@ -180,7 +194,7 @@ export async function recordScenes({
       await page.getByText(config.oportunidades[0].titulo).first().waitFor()
     }
     const stagesWithLeads = [...new Set(config.oportunidades.map((op) => op.etapa))]
-    await runScene('tablero', 12, boardReady, async ({ at }) => {
+    await runScene('tablero', 12, boardReady, async ({ at, sound }) => {
       const columnLeft = (stage) =>
         page.evaluate((name) => {
           const scroller = document.querySelector('[aria-label="Tablero de oportunidades"]')
@@ -217,6 +231,8 @@ export async function recordScenes({
             ([l]) => window.__demo.swipe('[aria-label="Tablero de oportunidades"]', l, 1300),
             [left],
           )
+          // Moneda al llegar a la oportunidad ganada.
+          if (stage === 'Ganado') sound('coin')
         }
       }
     })
@@ -260,7 +276,7 @@ export async function recordScenes({
         await page.getByRole('list', { name: 'Oportunidades pendientes' }).waitFor()
         await page.getByText(vencida.titulo).first().waitFor()
       },
-      async ({ at, zoom, mark }) => {
+      async ({ at, zoom, mark, sound }) => {
         const row = page.locator('li', { hasText: vencida.titulo }).first()
         await zoom(row, 1.0, 4.4, 1.3)
         await at(4.9)
@@ -282,6 +298,7 @@ export async function recordScenes({
           (selector) => (document.getElementById(selector)?.value ?? '').length > 20,
           await message.getAttribute('id'),
         )
+        sound('ding') // la vista previa del mensaje ya está lista
         await zoom(message, 8.3, 11.6, 1.22)
         const open = sheet.getByRole('link', { name: /^Abrir WhatsApp/ })
         await open.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }))
@@ -299,11 +316,13 @@ export async function recordScenes({
         await page.goto(base)
         await page.getByTestId('dashboard-sales-amount').waitFor()
       },
-      async ({ zoom, at }) => {
+      async ({ zoom, at, sound }) => {
         const sales = page.getByTestId('dashboard-sales')
         await sales.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }))
         await at(1.0)
         await zoom(sales, 1.2, 8.6, 1.3)
+        await at(1.3)
+        sound('coin') // las ventas del mes quedan a la vista (y empieza el acercamiento)
       },
     )
 
@@ -314,7 +333,7 @@ export async function recordScenes({
 
     if (blocked.size > 0) log(`  Peticiones bloqueadas (no locales): ${[...blocked].join(', ')}`)
     if (!frameSize) throw new Error('El screencast no entregó cuadros.')
-    const timeline = { frames, scenes, endAt: Date.now(), frameSize, viewport: VIEWPORT }
+    const timeline = { frames, scenes, events, endAt: Date.now(), frameSize, viewport: VIEWPORT }
     writeFileSync(join(workDir, 'timeline.json'), JSON.stringify(timeline, null, 2))
     return timeline
   } finally {

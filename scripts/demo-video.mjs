@@ -36,10 +36,22 @@ const { values } = parseArgs({
     'copiar-a': { type: 'string' },
     'sin-build': { type: 'boolean', default: false },
     'conservar-cuadros': { type: 'boolean', default: false },
+    musica: { type: 'string', default: 'on' },
+    efectos: { type: 'string', default: 'on' },
   },
 })
+const onOff = (name) => {
+  if (values[name] !== 'on' && values[name] !== 'off') {
+    console.error(`--${name} acepta "on" u "off" (recibió "${values[name]}").`)
+    process.exit(1)
+  }
+  return values[name] === 'on'
+}
+const audio = { music: onOff('musica'), effects: onOff('efectos') }
 if (!values.config) {
-  console.error('Uso: pnpm demo:video --config demo/<taller>.json [--copiar-a <ruta.mp4>]')
+  console.error(
+    'Uso: pnpm demo:video --config demo/<taller>.json [--copiar-a <ruta.mp4>] [--musica on|off] [--efectos on|off]',
+  )
   process.exit(1)
 }
 
@@ -167,7 +179,7 @@ async function main() {
   log('   Negocio temporal borrado; la seed quedó intacta.')
 
   log('5/6 Armando el video con ffmpeg…')
-  const result = await composeVideo({ config, slug, timeline, workDir, outDir, log })
+  const result = await composeVideo({ config, slug, timeline, workDir, outDir, log, audio })
 
   log('6/6 Entregando…')
   const copyTo = values['copiar-a'] ?? config.copiarA
@@ -180,6 +192,11 @@ async function main() {
   const mb = statSync(result.video).size / 1024 / 1024
   log(`\nListo en ${Math.round((Date.now() - started) / 1000)} s:`)
   log(`   Video: ${result.video} (${result.duration.toFixed(1)} s, ${mb.toFixed(2)} MB)`)
+  log(
+    result.sound
+      ? `   Audio: ${result.sound.lufs.toFixed(1)} LUFS, pico ${result.sound.truePeak.toFixed(1)} dBTP, AAC estéreo 48 kHz`
+      : '   Sin audio.',
+  )
   log(`   Portada: ${result.cover}`)
   for (const capture of result.captures) log(`   Captura: ${capture}`)
 }

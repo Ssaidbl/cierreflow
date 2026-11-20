@@ -46,6 +46,13 @@ Si algo del JSON no cumple, el comando lo dice todo junto antes de tocar la base
 | `usuario`                             | Nombre del saludo "Hola, …" de Inicio (por defecto "Equipo").                                      |
 | `subtitulos` (opcional)               | Cambia el texto de una escena: `inicio`, `tablero`, `agregar`, `seguimientos`, `whatsapp`, `ventas`. Máximo 8 palabras por línea (se parten solos). |
 
+Si `plantilla.nombre` ya existe en las plantillas del giro (por ejemplo "Seguimiento de cotización"), se usa con el
+texto del JSON.
+
+Ya hay JSON para los 5 talleres con puntaje 10 de la prospección: `gt-body-shop`, `autowax`, `chaps-automotriz`,
+`el-garaje-bodyshop` y `revolution-detailing`. Sus clientes, vehículos y montos son inventados; los mensajes solo
+usan lo que cada taller dice en sus páginas (por ejemplo, "envíanos tus fotos y te cotizamos").
+
 Además de las 4 oportunidades, el negocio temporal lleva 6 contactos de relleno ("Andrea Demo", "Luis Demo"…), sin
 oportunidades, para que Inicio no se vea vacío.
 
@@ -56,11 +63,50 @@ oportunidades, para que Inicio no se vea vacío.
   local.
 - `--conservar-cuadros`: deja la carpeta de trabajo `demo/videos/.trabajo-<taller>/` (cuadros, línea de tiempo y
   grafos de ffmpeg) para revisar un problema.
+- `--musica on|off` y `--efectos on|off` (las dos en `on` por defecto). Con las dos en `off` y sin voz, el video va sin
+  audio.
 
-## Voz y música
+## Audio: música, efectos y voz
 
-Sin música, para no tener problemas de licencias. Si existe `demo/voz.m4a`, se mezcla como voz en off (se recorta o
-se completa con silencio a la duración del video); si no, el video va sin audio. `demo/voz.m4a` no se sube a Git.
+**Todo el audio es original y se genera con código** (`scripts/lib/demo-video/audio.mjs`): osciladores (onda cuadrada,
+triángulo y seno) y ruido, calculados muestra por muestra en JavaScript. No se descarga ninguna canción, no se usa
+ningún sample ni banco de sonidos y no hay licencias de terceros: cada nota y cada efecto sale de una fórmula de ese
+archivo, con una semilla fija (el mismo video suena igual cada vez).
+
+**Música** (chiptune de 8 bits, como los paisajes pixel de CierreFlow):
+
+- Do mayor, 116 BPM, progresión I–V–vi–IV (Do–Sol–Lam–Fa), sin cambios bruscos.
+- Instrumentos: melodía en onda cuadrada al 25 % con un poco de vibrato, arpegio en cuadrada al 50 %, bajo en
+  triángulo de 16 escalones (como el de las consolas de 8 bits) con su octava muy baja para que se oiga en la bocina
+  de un celular, y batería de ruido (bombo, caja y platillo).
+- Estructura con la duración exacta del video: un _sting_ de entrada en la portada (arpegio ascendente y un brillo),
+  el loop en secciones de 8 compases que alternan melodía y solo acompañamiento (para que no canse), y un cierre IV–V
+  que resuelve en un acorde de Do justo en la tarjeta final.
+- Volumen: su nivel RMS va 20 dB debajo del pico de un "pop" (`MUSIC_BELOW_EFFECTS_DB`).
+
+**Efectos**, sincronizados con lo que Playwright hizo de verdad (`record.mjs` anota la hora de cada evento con el
+mismo reloj que los cuadros):
+
+| Efecto                          | Cuándo                                                             | Cómo se genera                                  |
+| ------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
+| "Pop" suave                     | Cada toque (el `pointerdown` real del navegador)                   | Seno que cae de tono, 70 ms                     |
+| "Whoosh"                        | Cada cambio de escena, de la portada a la app y de la app al cierre | Ruido con un filtro pasabanda que barre         |
+| Teclitas                        | Cada tecla en "Agregar rápido" (el `keydown` real)                 | Clic de ruido de 18 ms con un tono agudo        |
+| "Ding"                          | Cuando aparece la vista previa del mensaje de WhatsApp             | Campana de parciales armónicos (Mi6)            |
+| Moneda de 8 bits                | Al llegar a la oportunidad ganada en el tablero y al ver las ventas del mes | Cuadrada: Si5 corto y Mi6 que se apaga |
+
+**Voz:** si existe `demo/voz.m4a` (no se sube a Git), se mezcla desde el segundo 0 (se recorta o se completa con
+silencio) y la música baja 8 dB mientras se oye la voz (_ducking_), con subida rápida y bajada lenta. Ojo: es el
+mismo archivo para todos los talleres.
+
+**Mezcla final:** se quitan graves que un celular no reproduce (pasa altos de 90 Hz), se lleva a −16 LUFS integrados
+con un limitador para que el pico verdadero no pase de −1.5 dBTP, y se codifica en AAC estéreo de 48 kHz a 128 kb/s.
+El comando mide el audio ya codificado y, si se desvía más de 0.5 LU o el pico se pasa, ajusta y vuelve a codificar.
+El final imprime la medición, por ejemplo `Audio: -16.3 LUFS, pico -1.8 dBTP`.
+
+Para que la mezcla llegue a −16 LUFS (la música suena todo el tiempo y es la que más pesa en la medición), el
+limitador recorta unos 3 dB los picos de los efectos: ya mezclados, el pico de un "pop" queda unos 17 dB arriba del
+nivel de la música, y el comando lo imprime ("pico de un "pop" ~17 dB sobre el RMS de la música").
 
 ## Qué hace por dentro
 

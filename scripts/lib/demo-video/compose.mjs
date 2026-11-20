@@ -1,11 +1,28 @@
 // Edición con ffmpeg: celular con acercamientos → lienzo vertical 1080×1920 con fondo, marco y subtítulos →
-// portada (3 s) + escenas + cierre (4 s), H.264, menos de 15 MB. Sin música; voz opcional (demo/voz.m4a).
-import { execFileSync } from 'node:child_process'
+// portada (3 s) + escenas + cierre (4 s), H.264, menos de 15 MB. Audio: música y efectos originales (audio.mjs),
+// voz opcional (demo/voz.m4a) con ducking, normalizado a −16 LUFS y −1.5 dBTP, AAC estéreo 48 kHz.
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+import {
+  MUSIC_BELOW_EFFECTS_DB,
+  deinterleave,
+  interleave,
+  mixdown,
+  popPeakDb,
+  renderEffects,
+  renderMusic,
+  SAMPLE_RATE,
+} from './audio.mjs'
 import { PHONE, renderCards } from './cards.mjs'
-import { frameList, sceneWindows, subtitleTrack, zoomExpressions } from './timeline.mjs'
+import {
+  frameList,
+  sceneWindows,
+  soundEvents,
+  subtitleTrack,
+  zoomExpressions,
+} from './timeline.mjs'
 
 export const FPS = 30
 export const COVER_SECONDS = 3
@@ -147,10 +164,8 @@ function renderPhone(tools, timeline, windows, workDir) {
   return output
 }
 
-function encodeFinal(
-  tools,
-  { cards, phone, phoneSeconds, track, voice, graph, output, crf, maxrate },
-) {
+/** Solo video (el audio se agrega después, ya normalizado). */
+function encodeVideo(tools, { cards, phone, phoneSeconds, track, graph, output, crf, maxrate }) {
   const still = (path, seconds) => [
     '-loop',
     '1',
@@ -170,9 +185,6 @@ function encodeFinal(
     ...cards.subtitles.map((path) => still(path)), // 6…
   ]
   const firstSubtitle = 6
-  const voiceIndex = inputs.length
-  if (voice) inputs.push(['-i', tools.path(voice)])
-
   const normalize = `${TO_BT709},setsar=1,settb=AVTB,fps=${FPS}`
   const parts = [
     // Pantalla con esquinas redondeadas (máscara) sobre el fondo, y encima el marco del celular.
@@ -191,8 +203,6 @@ function encodeFinal(
     `[cover][main]xfade=transition=fade:duration=${FADE_IN}:offset=${(COVER_SECONDS - FADE_IN).toFixed(3)}[cm]`,
     `[cm][closing]xfade=transition=fade:duration=${FADE_OUT}:offset=${(COVER_SECONDS - FADE_IN + phoneSeconds - FADE_OUT).toFixed(3)}[v]`,
   ]
-  const total = COVER_SECONDS - FADE_IN + phoneSeconds - FADE_OUT + CLOSING_SECONDS
-  if (voice) parts.push(`[${voiceIndex}:a]apad,atrim=0:${total.toFixed(3)}[a]`)
   writeFileSync(graph, parts.join(';\n'))
   run(tools.ffmpeg, [
     '-y',
@@ -203,7 +213,7 @@ function encodeFinal(
     tools.path(graph),
     '-map',
     '[v]',
-    ...(voice ? ['-map', '[a]', '-c:a', 'aac', '-b:a', '96k'] : ['-an']),
+    '-an',
     '-c:v',
     'libx264',
     '-preset',
@@ -227,6 +237,135 @@ function encodeFinal(
   ])
 }
 
+// ——— Audio ———
+
+export const TARGET_LUFS = -16
+export const MAX_TRUE_PEAK = -1.5
+
+/** Sonoridad integrada (LUFS) y pico verdadero (dBTP) medidos por el filtro loudnorm de ffmpeg (EBU R128). */
+function loudness(tools, inputArgs) {
+  const result = spawnSync(
+    tools.ffmpeg,
+    [
+      '-hide_banner',
+      '-nostats',
+      ...inputArgs,
+      '-vn',
+      '-af',
+      `loudnorm=I=${TARGET_LUFS}:TP=${MAX_TRUE_PEAK}:LRA=11:print_format=json`,
+      '-f',
+      'null',
+      '-',
+    ],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  )
+  const text = result.stderr ?? ''
+  const json = text.slice(text.lastIndexOf('{'), text.lastIndexOf('}') + 1)
+  if (result.status !== 0 || !json)
+    throw new Error(`No se pudo medir el audio:\n${text.slice(-600)}`)
+  const data = JSON.parse(json)
+  return {
+    lufs: Number(data.input_i),
+    truePeak: Number(data.input_tp),
+    lra: Number(data.input_lra),
+  }
+}
+
+/**
+ * Música, efectos (sincronizados con lo que hizo Playwright) y voz opcional → mezcla.f32 (PCM float, 48 kHz,
+ * estéreo) de la duración exacta del video. null si no hay nada que sonar.
+ */
+function buildMix(tools, { timeline, duration, workDir, music, effects, voice }) {
+  const events = soundEvents(timeline, {
+    mainStart: COVER_SECONDS - FADE_IN,
+    closingStart: duration - CLOSING_SECONDS,
+  })
+  const musicBus = music
+    ? renderMusic(duration, { rmsDb: popPeakDb() - MUSIC_BELOW_EFFECTS_DB })
+    : null
+  const effectsBus = effects ? renderEffects(duration, events) : null
+  const voiceBus = voice
+    ? deinterleave(
+        execFileSync(
+          tools.ffmpeg,
+          [
+            '-v',
+            'error',
+            '-i',
+            tools.path(voice),
+            '-ac',
+            '2',
+            '-ar',
+            String(SAMPLE_RATE),
+            '-f',
+            'f32le',
+            '-',
+          ],
+          { maxBuffer: 512 * 1024 * 1024 },
+        ),
+        duration,
+      )
+    : null
+  if (!musicBus && !effectsBus && !voiceBus) return null
+  const raw = join(workDir, 'mezcla.f32')
+  writeFileSync(
+    raw,
+    interleave(mixdown(duration, { music: musicBus, effects: effectsBus, voice: voiceBus })),
+  )
+  return { raw, events: effects ? events : [] }
+}
+
+/**
+ * Une video y audio: ganancia para llegar a −16 LUFS y un limitador para no pasar de −1.5 dBTP; mide el AAC ya
+ * codificado y, si se desvía más de 0.5 LU o el pico se pasa, ajusta y repite.
+ */
+function muxAudio(tools, { video, raw, duration, output }) {
+  const rawInput = ['-f', 'f32le', '-ar', String(SAMPLE_RATE), '-ac', '2', '-i', tools.path(raw)]
+  let gain = TARGET_LUFS - loudness(tools, rawInput).lufs
+  let limitDb = -2.2
+  let measured = null
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    run(tools.ffmpeg, [
+      '-y',
+      '-v',
+      'error',
+      '-i',
+      tools.path(video),
+      ...rawInput,
+      '-map',
+      '0:v',
+      '-map',
+      '1:a',
+      '-c:v',
+      'copy',
+      '-af',
+      `volume=${gain.toFixed(2)}dB,alimiter=limit=${(10 ** (limitDb / 20)).toFixed(4)}:attack=1:release=60:level=0:latency=1`,
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      '-ar',
+      String(SAMPLE_RATE),
+      '-ac',
+      '2',
+      '-t',
+      duration.toFixed(3),
+      '-movflags',
+      '+faststart',
+      tools.path(output),
+    ])
+    measured = loudness(tools, ['-i', tools.path(output)])
+    const loudOk = Math.abs(measured.lufs - TARGET_LUFS) <= 0.5
+    const peakOk = measured.truePeak <= MAX_TRUE_PEAK
+    if (loudOk && peakOk) return { ...measured, gainDb: gain, limitDb }
+    if (!loudOk) gain += TARGET_LUFS - measured.lufs
+    if (!peakOk) limitDb -= measured.truePeak - MAX_TRUE_PEAK + 0.2
+  }
+  throw new Error(
+    `No se llegó a ${TARGET_LUFS} LUFS / ${MAX_TRUE_PEAK} dBTP (quedó ${measured.lufs} LUFS, ${measured.truePeak} dBTP).`,
+  )
+}
+
 function grab(tools, video, second, output) {
   run(tools.ffmpeg, [
     '-y',
@@ -245,7 +384,16 @@ function grab(tools, video, second, output) {
   return output
 }
 
-export async function composeVideo({ config, slug, timeline, workDir, outDir, log }) {
+/** `audio`: { music, effects } (true por defecto). La voz se usa si existe demo/voz.m4a. */
+export async function composeVideo({
+  config,
+  slug,
+  timeline,
+  workDir,
+  outDir,
+  log,
+  audio = { music: true, effects: true },
+}) {
   const tools = findFfmpeg()
   const windows = sceneWindows(timeline)
   const track = subtitleTrack(windows, config.subtitulos)
@@ -263,25 +411,66 @@ export async function composeVideo({ config, slug, timeline, workDir, outDir, lo
 
   log('   Lienzo vertical, subtítulos, portada y cierre…')
   const video = join(outDir, `${slug}.mp4`)
-  const voice = existsSync(VOICE) ? VOICE : null
-  if (voice) log(`   Con voz: ${VOICE}`)
+  const videoOnly = join(workDir, 'video-sin-audio.mp4')
   const common = {
     cards,
     phone,
     phoneSeconds,
     track,
-    voice,
     graph: join(workDir, 'grafo-final.txt'),
-    output: video,
+    output: videoOnly,
   }
-  encodeFinal(tools, { ...common, crf: 21, maxrate: '1800k' })
+  encodeVideo(tools, { ...common, crf: 21, maxrate: '1800k' })
+  const duration = probeDuration(tools, videoOnly)
+
+  const voice = existsSync(VOICE) ? VOICE : null
+  log(
+    `   Audio: música ${audio.music ? 'sí' : 'no'}, efectos ${audio.effects ? 'sí' : 'no'}, voz ${voice ? VOICE : 'no'}…`,
+  )
+  const mix = buildMix(tools, { timeline, duration, workDir, ...audio, voice })
+  let sound = null
+  const finish = () => {
+    if (mix) sound = muxAudio(tools, { video: videoOnly, raw: mix.raw, duration, output: video })
+    else
+      run(tools.ffmpeg, [
+        '-y',
+        '-v',
+        'error',
+        '-i',
+        tools.path(videoOnly),
+        '-c',
+        'copy',
+        '-movflags',
+        '+faststart',
+        tools.path(video),
+      ])
+  }
+  finish()
   if (statSync(video).size > MAX_BYTES * 0.97) {
     log('   Pesa demasiado; se vuelve a comprimir…')
-    encodeFinal(tools, { ...common, crf: 25, maxrate: '1300k' })
+    encodeVideo(tools, { ...common, crf: 25, maxrate: '1300k' })
+    finish()
   }
   if (statSync(video).size > MAX_BYTES)
     throw new Error(`El video pesa más de 15 MB (${statSync(video).size} bytes).`)
-  const duration = probeDuration(tools, video)
+  if (sound) {
+    const counts = {}
+    for (const event of mix.events) counts[event.type] = (counts[event.type] ?? 0) + 1
+    // Cuánto del margen de 20 dB entre el "pop" y la música se comió el limitador.
+    const limited = Math.max(0, popPeakDb() + sound.gainDb - sound.limitDb)
+    sound.effectsOverMusicDb = MUSIC_BELOW_EFFECTS_DB - limited
+    log(
+      `   ${sound.lufs.toFixed(1)} LUFS, pico ${sound.truePeak.toFixed(1)} dBTP, ganancia ${sound.gainDb.toFixed(1)} dB${
+        audio.music && audio.effects
+          ? `; pico de un "pop" ~${sound.effectsOverMusicDb.toFixed(0)} dB sobre el RMS de la música`
+          : ''
+      }; efectos: ${
+        Object.entries(counts)
+          .map(([type, n]) => `${n} ${type}`)
+          .join(', ') || 'ninguno'
+      }`,
+    )
+  }
 
   const cover = join(outDir, `${slug}-portada.jpg`)
   run(tools.ffmpeg, [
@@ -312,5 +501,5 @@ export async function composeVideo({ config, slug, timeline, workDir, outDir, lo
     grab(tools, video, sceneStart('seguimientos') + 12.1, join(capturesDir, '3-whatsapp.jpg')),
     grab(tools, video, duration - 1.2, join(capturesDir, '4-cierre.jpg')),
   ]
-  return { video, cover, captures, duration }
+  return { video, cover, captures, duration, sound }
 }

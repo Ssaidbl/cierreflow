@@ -18,6 +18,8 @@ export interface RecordedScene {
 export interface DemoTimeline {
   frames: { file: string; at: number }[]
   scenes: RecordedScene[]
+  /** Toques, teclas, "ding" y monedas, con la hora (ms) en que ocurrieron. */
+  events?: { type: 'tap' | 'key' | 'ding' | 'coin'; at: number }[]
   endAt: number
   frameSize: { width: number; height: number }
   viewport: { width: number; height: number }
@@ -41,4 +43,8 @@ export function zoomExpressions(
   zooms: DemoZoom[],
   seconds: number,
 ): { z: string; x: string; y: string }
+export function soundEvents(
+  timeline: Pick<DemoTimeline, 'scenes' | 'events'>,
+  options: { mainStart: number; closingStart: number },
+): { type: 'pop' | 'key' | 'ding' | 'coin' | 'whoosh'; t: number }[]
 export function frameList(timeline: Pick<DemoTimeline, 'frames' | 'endAt'>): string

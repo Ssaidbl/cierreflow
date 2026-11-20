@@ -1,0 +1,52 @@
+{
+  "taller": "Autowax",
+  "giro": "Enderezado y pintura",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Daniela Demo",
+      "servicio": "Enderezado y pintura de salpicadera",
+      "vehiculo": "Chevrolet Aveo",
+      "valor": 6800,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Arturo Demo",
+      "servicio": "Pintura completa",
+      "vehiculo": "Nissan Sentra",
+      "valor": 18500,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Karla Demo",
+      "servicio": "Reparación de defensa trasera",
+      "vehiculo": "Honda City",
+      "valor": 4200,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Ernesto Demo",
+      "servicio": "Pintura de cofre",
+      "vehiculo": "Ford Figo",
+      "valor": 3900,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Pintura de puerta Chevrolet Spark",
+    "valor": 5000
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludamos de Autowax 👋 ¿Pudiste revisar la cotización de {servicio}? Cualquier duda, te la resolvemos por WhatsApp. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-autowax-con-audio.mp4"
+}

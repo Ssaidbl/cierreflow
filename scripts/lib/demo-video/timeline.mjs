@@ -72,3 +72,28 @@ export function frameList(timeline) {
   lines.push(`file '${frames.at(-1).file}'`)
   return `${lines.join('\n')}\n`
 }
+
+/** Tipo de evento grabado → efecto de sonido. */
+const EFFECT_OF = { tap: 'pop', key: 'key', ding: 'ding', coin: 'coin' }
+
+/**
+ * Efectos de sonido en segundos del video final. Los toques, teclas, el "ding" y las monedas vienen de la hora real
+ * en que Playwright los hizo (`timeline.events`, misma hora que el inicio y fin de cada escena); los "whoosh", de los
+ * cortes: portada → primera escena (`mainStart`), entre escenas y última escena → cierre (`closingStart`).
+ */
+export function soundEvents(timeline, { mainStart, closingStart }) {
+  const out = []
+  let offset = mainStart
+  for (const scene of timeline.scenes) {
+    out.push({ type: 'whoosh', t: offset })
+    for (const event of timeline.events ?? []) {
+      const type = EFFECT_OF[event.type]
+      if (type && event.at >= scene.start && event.at < scene.end) {
+        out.push({ type, t: offset + (event.at - scene.start) / 1000 })
+      }
+    }
+    offset += (scene.end - scene.start) / 1000
+  }
+  out.push({ type: 'whoosh', t: closingStart })
+  return out.sort((a, b) => a.t - b.t)
+}
