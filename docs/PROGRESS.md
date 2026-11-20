@@ -1404,3 +1404,34 @@ Confirmó el límite de 12 meses (§10), el aviso de 15 días (§11) y la cobran
 - Sin sesión: `accept_terms`, `get_terms_status`, `start_data_export`, `export_contacts` y `export_activities` responden `401 42501 permission denied`; `terms_acceptances` `42501`; las funciones `private.admin_*` no están expuestas (`PGRST106`).
 - `pnpm admin:set-plan --produccion --buscar "Taller"` (solo lectura) encontró el negocio de demostración, en plan Gratis y con los términos sin aceptar todavía.
 
+
+### Videos demo personalizados para prospectos (2026-11-20)
+
+Pedido: un video corto y personalizado para mandar a talleres prospecto, empezando hoy por GT Body Shop, generado con un solo comando y sin tocar producción.
+
+**Hecho:**
+- `pnpm demo:video --config demo/<taller>.json` (`scripts/demo-video.mjs` y `scripts/lib/demo-video/`). Guía para hacer el de otro taller en 5 minutos: `DEMO-VIDEOS.md`.
+- `demo/gt-body-shop.json`: las 4 oportunidades que pidió el usuario (Audi Q3 en Cotización enviada con seguimiento vencido, Mazda 3 en Negociación, Nissan Versa en Nuevo, Jetta en Ganado), la plantilla con la promoción de pulida espejo y el cierre "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?". Giro `general` porque `auto_repair` no tiene "Negociación".
+- **Solo local:** compila la app con `supabase status` y se niega a grabar si `dist/` no apunta a `127.0.0.1:54321` o contiene un `*.supabase.co`; el navegador aborta toda petición que no sea a localhost (incluido wa.me); los datos se escriben con `docker exec` en el contenedor local.
+- **Datos:** negocio temporal (cuenta `demo.video.…@example.com`, plantilla, 4 clientes "… Demo" con su oportunidad y 6 contactos de relleno), todos con teléfonos del rango ficticio +1 202 555 0101–0199. Se borra al terminar (también si la grabación falla o se interrumpe) y se compara la huella de la base, como el guardián de la seed de E2E.
+- **Grabación** (Playwright, 390×844, densidad 2): Inicio (8 s), tablero deslizando de columna en columna (12 s), "Agregar rápido" escrito a velocidad humana (12 s), Seguimientos → Audi Q3 → Enviar WhatsApp → plantilla → mensaje listo con "Abrir WhatsApp" resaltado sin abrirlo (15 s) e Inicio con las ventas del mes (8 s). Círculo en cada toque, dedo al deslizar, acercamientos suaves, sin avisos emergentes.
+- **Edición** (ffmpeg): 1080×1920 H.264 BT.709, portada de 3 s ("Así se vería GT Body Shop en CierreFlow", con "Ejemplo con datos ficticios"), celular con marco y esquinas redondeadas sobre el paisaje pixel art, subtítulos de máximo 8 palabras por línea en la franja superior, cierre de 4 s con la frase del JSON y "CierreFlow · cierreflow.contacto@gmail.com". Sin música; si existe `demo/voz.m4a` se mezcla como voz. Imagen de portada y 4 capturas para revisar.
+- Videos en `demo/videos/` y `demo/voz.m4a`, ignorados por Git. 12 pruebas unitarias nuevas (`tests/unit/demo-video.test.ts`: validación del JSON y línea de tiempo).
+
+**Resultado de GT Body Shop:** `demo/videos/gt-body-shop.mp4`, 61.1 s, 5,407,899 bytes (5.16 MB), H.264 High 1080×1920 a 30 fps, sin audio; copia idéntica en `C:\Users\bns69\Downloads\cierreflow-gt-body-shop.mp4`. Tarda ~2 min 15 s de principio a fin.
+
+**Errores encontrados y resueltos:**
+- El screencast de Chromium entregaba cuadros de 390×844 aunque la página tuviera densidad 2: se lanza Chromium con `--force-device-scale-factor=2` (cuadros de 780×1688) y los acercamientos se calculan con el tamaño real del cuadro.
+- El screencast no manda cuadros de las animaciones que corren en el compositor (opacidad): el dedo del tablero se quedaba congelado en pantalla. Las animaciones de la capa del video se hacen cuadro a cuadro y un "latido" invisible de 1 px fuerza ~30 cuadros por segundo.
+- WSL no tiene fuente de emojis (el 👋 salía como un cuadro): se agrega una cara solo para emojis a la familia "Geist Variable", con la fuente de emojis de Windows.
+- Las esquinas de la pantalla se salían del marco: máscara con esquinas redondeadas (`alphamerge`).
+- Los acercamientos sobre elementos anchos cortaban el inicio del texto: el punto fijo es el borde izquierdo cuando el elemento no cabe completo.
+- El video salía como `yuvj420p` (rango completo, por los JPEG/PNG): se convierte y marca como BT.709 de rango limitado.
+
+**Verificación local:**
+- `pnpm typecheck` 0, `pnpm lint` 0, `pnpm format:check` sin problemas;
+- `pnpm test` 661/661 (51 archivos); `pnpm build` 0; `pnpm check:secrets` sin secretos (184 archivos);
+- `pnpm test:e2e` 127/127, "Seed intacta: 24 tablas";
+- `pnpm demo:video --config demo/gt-body-shop.json` terminó con "Negocio temporal borrado; la seed quedó intacta." y `ffprobe` confirma 1080×1920, 61.1 s y `yuv420p`.
+
+**Cuidado:** después de `pnpm demo:video`, `dist/` queda compilado contra Supabase local (igual que después de `pnpm test:e2e`); antes de desplegar se compila con las variables de producción.

@@ -15,6 +15,19 @@ const FADE_OUT = 0.5
 export const MAX_BYTES = 15 * 1024 * 1024
 const VOICE = 'demo/voz.m4a'
 const WINDOWS_USERS = '/mnt/c/Users'
+// Los cuadros (JPEG) y las imágenes (PNG) son de rango completo; los celulares esperan video BT.709 de rango
+// limitado. Se convierte explícitamente y se marca así para que los colores no cambien al reproducirlo.
+const TO_BT709 = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
+const BT709_TAGS = [
+  '-colorspace',
+  'bt709',
+  '-color_primaries',
+  'bt709',
+  '-color_trc',
+  'bt709',
+  '-color_range',
+  'tv',
+]
 
 /** ffmpeg de Linux si existe; si no, el de Windows instalado con winget (desde WSL). FFMPEG lo fija a mano. */
 export function findFfmpeg() {
@@ -96,7 +109,7 @@ function renderPhone(tools, timeline, windows, workDir) {
         `zoompan=z='${z}':x='${x}':y='${y}':d=1:s=${PHONE.width}x${PHONE.height}:fps=${FPS}[z${i}]`
       )
     }),
-    `${windows.map((_, i) => `[z${i}]`).join('')}concat=n=${n}:v=1:a=0,format=yuv420p[phone]`,
+    `${windows.map((_, i) => `[z${i}]`).join('')}concat=n=${n}:v=1:a=0,${TO_BT709}[phone]`,
   ]
   const graph = join(workDir, 'grafo-celular.txt')
   writeFileSync(graph, parts.join(';\n'))
@@ -126,6 +139,7 @@ function renderPhone(tools, timeline, windows, workDir) {
       '12',
       '-r',
       String(FPS),
+      ...BT709_TAGS,
       tools.path(output),
     ],
     framesDir,
@@ -159,11 +173,11 @@ function encodeFinal(
   const voiceIndex = inputs.length
   if (voice) inputs.push(['-i', tools.path(voice)])
 
-  const normalize = `format=yuv420p,setsar=1,settb=AVTB,fps=${FPS}`
+  const normalize = `${TO_BT709},setsar=1,settb=AVTB,fps=${FPS}`
   const parts = [
     // Pantalla con esquinas redondeadas (máscara) sobre el fondo, y encima el marco del celular.
     `[4:v]format=gray[mask]`,
-    `[3:v]format=yuva420p[screen0]`,
+    `[3:v]format=rgba[screen0]`,
     `[screen0][mask]alphamerge[screen]`,
     `[2:v][screen]overlay=x=${PHONE.x}:y=${PHONE.y}:shortest=1[m0]`,
     `[m0][5:v]overlay=0:0:shortest=1[m1]`,
@@ -206,6 +220,7 @@ function encodeFinal(
     'yuv420p',
     '-r',
     String(FPS),
+    ...BT709_TAGS,
     '-movflags',
     '+faststart',
     tools.path(output),
