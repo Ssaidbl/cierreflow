@@ -35,9 +35,13 @@ export interface SceneWindow {
 }
 
 export function sceneWindows(timeline: Pick<DemoTimeline, 'frames' | 'scenes'>): SceneWindow[]
+export const SCENE_FADE: number
+export function sceneOffsets(windows: Pick<SceneWindow, 'seconds'>[], fade?: number): number[]
+export function scenesDuration(windows: Pick<SceneWindow, 'seconds'>[], fade?: number): number
 export function subtitleTrack(
   windows: Pick<SceneWindow, 'key' | 'seconds' | 'marks'>[],
   subtitulos: Record<string, string>,
+  fade?: number,
 ): { text: string; from: number; to: number }[]
 export function zoomExpressions(
   zooms: DemoZoom[],
@@ -45,6 +49,6 @@ export function zoomExpressions(
 ): { z: string; x: string; y: string }
 export function soundEvents(
   timeline: Pick<DemoTimeline, 'scenes' | 'events'>,
-  options: { mainStart: number; closingStart: number },
+  options: { mainStart: number; closingStart: number; fade?: number },
 ): { type: 'pop' | 'key' | 'ding' | 'coin' | 'whoosh'; t: number }[]
 export function frameList(timeline: Pick<DemoTimeline, 'frames' | 'endAt'>): string

@@ -101,9 +101,55 @@ export function fingerprintChanges(before, after) {
   )
 }
 
-function splitName(full) {
-  const [first = full, ...rest] = full.split(' ')
-  return { first, last: rest.join(' ') || null }
+/** "Ana Demo" → Ana / Demo. Con `first` ("Familia Garza"), ese inicio es el nombre y el resto, el apellido. */
+export function splitName(full, first = null) {
+  if (first && full.startsWith(first)) {
+    return { first, last: full.slice(first.length).trim() || null }
+  }
+  const [head = full, ...rest] = full.split(' ')
+  return { first: head, last: rest.join(' ') || null }
+}
+
+/**
+ * Cambia las etapas del embudo por defecto por las del config (`etapas`), como lo haría el dueño en Ajustes: las
+ * abiertas en orden, luego la ganada y la perdida. Corre dentro de la transacción de createDemoBusiness, cuando el
+ * negocio todavía no tiene oportunidades.
+ */
+export function replaceStagesSql(org, etapas) {
+  const open = `array[${etapas.abiertas.map(sqlLiteral).join(', ')}]::text[]`
+  return `
+      do $stages$
+      declare
+        v_org uuid := ${org};
+        v_pipeline uuid := (select id from public.pipelines where organization_id = ${org} and is_default);
+        v_open text[] := ${open};
+        v_have integer;
+      begin
+        -- Sobran abiertas: se borran las últimas (el embudo conserva al menos una).
+        delete from public.pipeline_stages where id in (
+          select id from (
+            select id, row_number() over (order by position) as n
+            from public.pipeline_stages where pipeline_id = v_pipeline and stage_type = 'open') r
+          where r.n > cardinality(v_open));
+        -- Nombres y posiciones temporales para no chocar con los únicos (pipeline, nombre) y (pipeline, posición).
+        update public.pipeline_stages set name = '__demo_' || id, position = position + 1000
+        where pipeline_id = v_pipeline;
+        select count(*) into v_have from public.pipeline_stages
+        where pipeline_id = v_pipeline and stage_type = 'open';
+        insert into public.pipeline_stages (organization_id, pipeline_id, name, stage_type, position)
+        select v_org, v_pipeline, '__demo_new_' || g, 'open', 2000 + g
+        from generate_series(1, cardinality(v_open) - v_have) as g;
+        update public.pipeline_stages s set name = v_open[r.n], position = r.n - 1
+        from (
+          select id, row_number() over (order by position) as n
+          from public.pipeline_stages where pipeline_id = v_pipeline and stage_type = 'open') r
+        where s.id = r.id;
+        update public.pipeline_stages set name = ${sqlLiteral(etapas.ganada)}, position = cardinality(v_open)
+        where pipeline_id = v_pipeline and stage_type = 'won';
+        update public.pipeline_stages set name = ${sqlLiteral(etapas.perdida)}, position = cardinality(v_open) + 1
+        where pipeline_id = v_pipeline and stage_type = 'lost';
+      end
+      $stages$;`
 }
 
 /** Próximo seguimiento de cada oportunidad: vencido ayer, programado en 2 días o sin fecha. */
@@ -135,7 +181,7 @@ export function createDemoBusiness(config) {
 
   const clients = config.oportunidades.map((op, index) => ({
     ...op,
-    ...splitName(op.cliente),
+    ...splitName(op.cliente, op.nombre),
     age: 9 - index * 2,
   }))
   const extras = config.extras.map((extra, index) => ({
@@ -180,6 +226,7 @@ export function createDemoBusiness(config) {
       select set_config('request.jwt.claims', json_build_object('sub', ${o}, 'role', 'authenticated')::text, true);
       select public.create_organization(${sqlLiteral(config.taller)}, null, ${sqlLiteral(config.sector)});
       select set_config('request.jwt.claims', '', true);
+${config.etapas ? replaceStagesSql(org, config.etapas) : ''}
 
       -- Si el giro ya trae una plantilla con ese nombre (p. ej. "Seguimiento de cotización"), se usa el texto del JSON.
       insert into public.message_templates (organization_id, name, body, sort_order, created_by)

@@ -170,11 +170,12 @@ const MELODY = [
   [77, -1, 76, -1, 74, -1, -1, -1],
 ]
 
-function drums(bus, start, beat, seed) {
+function drums(bus, start, beat, seed, level = 1) {
+  const add = (fn, options) => fn(bus, { ...options, gain: options.gain * level })
   for (let b = 0; b < 4; b += 1) {
     const t = start + b * beat
     if (b % 2 === 0) {
-      addTone(bus, {
+      add(addTone, {
         start: t,
         duration: 0.12,
         freq: 150,
@@ -185,8 +186,8 @@ function drums(bus, start, beat, seed) {
         decay: 0.08,
       })
     } else {
-      addNoise(bus, { start: t, duration: 0.12, gain: 0.09, decay: 0.04, seed: seed + b })
-      addTone(bus, {
+      add(addNoise, { start: t, duration: 0.12, gain: 0.09, decay: 0.04, seed: seed + b })
+      add(addTone, {
         start: t,
         duration: 0.05,
         freq: 210,
@@ -197,7 +198,7 @@ function drums(bus, start, beat, seed) {
       })
     }
     for (const half of [0, 0.5]) {
-      addNoise(bus, {
+      add(addNoise, {
         start: t + half * beat,
         duration: 0.035,
         gain: half ? 0.05 : 0.03,
@@ -250,7 +251,7 @@ function arpBar(bus, start, beat, chord, gain) {
   })
 }
 
-function melodyBar(bus, start, beat, notes) {
+function melodyBar(bus, start, beat, notes, gain = 0.12) {
   const eighth = beat / 2
   notes.forEach((note, i) => {
     if (note <= 0) return
@@ -261,7 +262,7 @@ function melodyBar(bus, start, beat, notes) {
       duration: steps * eighth * 0.9,
       freq: midiToHz(note),
       duty: 0.25,
-      gain: 0.12,
+      gain,
       pan: -0.2,
       release: 0.08,
       vibrato: 12,
@@ -288,8 +289,37 @@ export function musicPlan(seconds) {
   }
 }
 
-/** Música completa (duración exacta), normalizada a un nivel RMS de `rmsDb` dBFS. */
-export function renderMusic(seconds, { rmsDb = -25, seed = 116 } = {}) {
+/**
+ * Cuánto suena cada parte de la música según el estilo. "completa": melodía al frente en las secciones A.
+ * "fondo": la melodía casi no se oye, el arpegio va parejo y la batería a la mitad, para que acompañe sin llamar
+ * la atención y no cambie de nivel entre secciones.
+ */
+export const MUSIC_LEVELS = {
+  completa: { melody: 0.12, arpA: 0.045, arpB: 0.065, drums: 1, outro: 1 },
+  fondo: { melody: 0.035, arpA: 0.05, arpB: 0.055, drums: 0.45, outro: 0.55 },
+}
+
+/**
+ * Ganancia de la música en el segundo `t` con un realce de `db` en la portada (hasta `coverEnd`) y el cierre (desde
+ * `closingStart`), con rampas suaves de ~1 s para que no se note el cambio.
+ */
+export function musicBoost(t, { db = 0, coverEnd = 0, closingStart = Infinity, ramp = 1 } = {}) {
+  if (db <= 0) return 1
+  const smooth = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)))
+  const cover = 1 - smooth((t - (coverEnd - ramp / 2)) / ramp)
+  const closing = smooth((t - (closingStart - ramp / 2)) / ramp)
+  return 1 + (dbToGain(db) - 1) * Math.max(cover, closing)
+}
+
+/**
+ * Música completa (duración exacta). El cuerpo queda a un nivel RMS de `rmsDb` dBFS; `boost` la sube en la portada y
+ * el cierre (ver musicBoost).
+ */
+export function renderMusic(
+  seconds,
+  { rmsDb = -25, seed = 116, style = 'completa', boost = null } = {},
+) {
+  const levels = MUSIC_LEVELS[style] ?? MUSIC_LEVELS.completa
   const bus = createBus(seconds)
   const { beat, bar, bars, origin, outroStart, finalStart } = musicPlan(seconds)
 
@@ -329,10 +359,10 @@ export function renderMusic(seconds, { rmsDb = -25, seed = 116 } = {}) {
     const start = origin + k * bar
     const { chord, bass } = PROGRESSION[k % 4]
     const withMelody = Math.floor(k / 8) % 2 === 0
-    drums(bus, start, beat, seed + k * 31)
+    drums(bus, start, beat, seed + k * 31, levels.drums)
     bassBar(bus, start, beat, bass)
-    arpBar(bus, start, beat, chord, withMelody ? 0.045 : 0.065)
-    if (withMelody) melodyBar(bus, start, beat, MELODY[k % 8])
+    arpBar(bus, start, beat, chord, withMelody ? levels.arpA : levels.arpB)
+    if (withMelody) melodyBar(bus, start, beat, MELODY[k % 8], levels.melody)
   }
 
   // Cierre: IV–V y resolución en I.
@@ -366,12 +396,12 @@ export function renderMusic(seconds, { rmsDb = -25, seed = 116 } = {}) {
         duration: beat * 0.85,
         freq: midiToHz(m),
         duty: 0.25,
-        gain: 0.12,
+        gain: 0.12 * levels.outro,
         pan: -0.2,
       })
     })
   })
-  drums(bus, outroStart, beat, seed + 999)
+  drums(bus, outroStart, beat, seed + 999, levels.outro)
   const tail = seconds - finalStart
   for (const n of [60, 64, 67, 72]) {
     addTone(bus, {
@@ -390,7 +420,7 @@ export function renderMusic(seconds, { rmsDb = -25, seed = 116 } = {}) {
       duration: tail - i * 0.07,
       freq: midiToHz(note),
       duty: 0.25,
-      gain: 0.09,
+      gain: 0.09 * levels.outro,
       pan: -0.2,
       decay: 0.9,
       release: 0.01,
@@ -418,6 +448,13 @@ export function renderMusic(seconds, { rmsDb = -25, seed = 116 } = {}) {
   lowpass(bus, 7000)
   fadeOut(bus, 0.25)
   scaleToRms(bus, rmsDb)
+  if (boost?.db > 0) {
+    for (let i = 0; i < bus.left.length; i += 1) {
+      const gain = musicBoost(i / SAMPLE_RATE, boost)
+      bus.left[i] *= gain
+      bus.right[i] *= gain
+    }
+  }
   return bus
 }
 

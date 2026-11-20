@@ -1,4 +1,4 @@
-/* global document, window */
+/* global document, window, NodeFilter */
 // Grabación de las 5 escenas en la app LOCAL con Playwright (celular 390×844, densidad 2). La pantalla se
 // captura cuadro por cuadro con el screencast de Chromium (JPEG de alta calidad, con la hora de cada cuadro) y
 // cada escena deja su inicio, su fin y sus acercamientos en un registro que usa compose.mjs.
@@ -28,6 +28,96 @@ export function jpegSize(bytes) {
     i += 2 + bytes.readUInt16BE(i + 2)
   }
   return null
+}
+
+/**
+ * (En la página.) `window.__demoBusy()`: qué está cargando a la vista (skeleton, indicador girando, aviso emergente,
+ * imagen sin cargar), o null si nada. Una escena no empieza a grabarse mientras haya algo.
+ */
+function installBusyCheck() {
+  window.__demoBusy = () => {
+    const visible = (el) => {
+      const r = el.getBoundingClientRect()
+      return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight
+    }
+    const el = [
+      ...document.querySelectorAll(
+        '[data-slot="skeleton"], .animate-pulse, .animate-spin, [aria-busy="true"], [data-sonner-toast]',
+      ),
+    ].find(visible)
+    if (el) return el.outerHTML.slice(0, 200)
+    const img = [...document.images].find((image) => !image.complete && visible(image))
+    return img ? `imagen sin cargar: ${img.src.slice(0, 80)}` : null
+  }
+}
+
+/**
+ * (En la página, con `locator.evaluate`.) Plan de un acercamiento al elemento: escala y punto fijo (px CSS) para
+ * zoompan. Nunca corta texto a lo ancho: toma el elemento, el texto y los campos que se ven encima (no lo que queda
+ * detrás de un panel) dentro de la franja que se verá acercada, y baja la escala hasta que todo cabe con `margin` px a cada
+ * lado. El elemento queda centrado en lo posible. null si no se puede acercar al menos 4 %.
+ */
+export function planZoom(el, { scale, width, height, margin }) {
+  const box = el.getBoundingClientRect()
+  /** Punto fijo en un eje para que [start, end] quede dentro de [margin, view - margin] y centrado si se puede. */
+  const anchor = (start, end, view, z) => {
+    const lo = (end * z - (view - margin)) / (z - 1)
+    const hi = (start * z - margin) / (z - 1)
+    const centered = (((start + end) / 2) * z - view / 2) / (z - 1)
+    // Si no cabe a lo alto, se muestra desde arriba.
+    const p = lo <= hi ? Math.max(lo, Math.min(hi, centered)) : hi
+    return Math.max(0, Math.min(view, p))
+  }
+  const onTop = (node, x, y) => {
+    const hit = document.elementFromPoint(x, y)
+    const owner = node.nodeType === 1 ? node : node.parentElement
+    return !!hit && !!owner && (owner === hit || owner.contains(hit) || hit.contains(owner))
+  }
+  /** Extremos izquierdo y derecho del texto visible entre y0 y y1. */
+  const extents = (y0, y1) => {
+    let left = Infinity
+    let right = -Infinity
+    const take = (node, rect) => {
+      if (rect.width < 1 || rect.height < 1 || rect.bottom < y0 || rect.top > y1) return
+      const cx = Math.max(1, Math.min(width - 1, rect.left + rect.width / 2))
+      const cy = Math.max(1, Math.min(height - 1, rect.top + rect.height / 2))
+      if (!onTop(node, cx, cy)) return
+      left = Math.min(left, Math.max(0, rect.left))
+      right = Math.max(right, Math.min(width, rect.right))
+    }
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const range = document.createRange()
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim() || node.parentElement?.closest('#__demo-layer')) continue
+      range.selectNodeContents(node)
+      for (const rect of range.getClientRects()) take(node, rect)
+    }
+    for (const field of document.querySelectorAll(
+      'input, textarea, select, button, [role="combobox"]',
+    )) {
+      take(field, field.getBoundingClientRect())
+    }
+    // El elemento acercado cabe completo a lo ancho (con sus bordes), no solo su texto.
+    left = Math.min(left, Math.max(0, box.left))
+    right = Math.max(right, Math.min(width, box.right))
+    return { left, right }
+  }
+  let z = scale
+  let px = width / 2
+  let py = height / 2
+  for (let i = 0; i < 6; i += 1) {
+    py = anchor(box.top, box.bottom, height, z)
+    const y0 = py - py / z
+    const y1 = py + (height - py) / z
+    const { left, right } = extents(y0, y1)
+    if (!(right > left)) break
+    const fit = Math.min(scale, (width - 2 * margin) / (right - left))
+    px = anchor(left, right, width, Math.max(fit, 1.0001))
+    if (fit >= z - 0.001) break
+    z = fit
+  }
+  if (z < 1.04) return null
+  return { scale: Number(z.toFixed(3)), x: Number(px.toFixed(1)), y: Number(py.toFixed(1)) }
 }
 
 /** Pseudoaleatorio con semilla: el ritmo al escribir varía, pero igual en cada corrida. */
@@ -85,6 +175,7 @@ export async function recordScenes({
     await context.addInitScript(() => {
       window.open = () => null
     })
+    await context.addInitScript(installBusyCheck)
 
     const page = await context.newPage()
     page.setDefaultTimeout(15_000)
@@ -129,9 +220,24 @@ export async function recordScenes({
 
     const scenes = []
     const pick = random(20261120)
+    /**
+     * Antes de grabar una escena: nada cargando a la vista (skeletons, indicadores girando, avisos) y las imágenes
+     * y fuentes listas. Si en 10 s no se calma, se avisa y se graba igual (la hoja de contacto lo mostrará).
+     */
+    const settle = async (key) => {
+      try {
+        await page.waitForFunction(() => !window.__demoBusy(), null, { timeout: 10_000 })
+      } catch {
+        log(
+          `  ⚠ La escena "${key}" empezó con algo cargando: ${await page.evaluate(() => window.__demoBusy())}`,
+        )
+      }
+      await page.evaluate(() => document.fonts.ready)
+    }
     const runScene = async (key, seconds, prepare, act) => {
       await prepare()
-      await sleep(400)
+      await settle(key)
+      await sleep(600)
       const scene = { key, seconds, start: Date.now(), zooms: [], marks: {} }
       const at = async (second) => {
         const wait = scene.start + second * 1000 - Date.now()
@@ -139,21 +245,15 @@ export async function recordScenes({
       }
       const now = () => (Date.now() - scene.start) / 1000
       /**
-       * Acercamiento a un elemento, de `from` a `to` segundos. El punto fijo (px CSS) es su centro si cabe
-       * completo a esa escala; si no, su borde izquierdo (o superior), para que el texto no se corte al inicio.
+       * Acercamiento a un elemento, de `from` a `to` segundos, sin cortar texto: la escala baja hasta que todo el
+       * texto visible en la franja acercada (lo que está encima, no lo que queda detrás de un panel) cabe a lo
+       * ancho, con un margen. El elemento queda centrado en lo posible. Si no se puede acercar al menos 4 %, no se
+       * acerca.
        */
       const zoom = async (locator, from, to, scale) => {
-        const box = await locator.boundingBox()
-        if (!box) return
-        const axis = (start, size, view) =>
-          size * scale <= view * 0.9 ? start + size / 2 : Math.max(0, start - 12)
-        scene.zooms.push({
-          from,
-          to,
-          scale,
-          x: axis(box.x, box.width, VIEWPORT.width),
-          y: axis(box.y, box.height, VIEWPORT.height),
-        })
+        const plan = await locator.evaluate(planZoom, { scale, ...VIEWPORT, margin: 8 })
+        if (!plan) return
+        scene.zooms.push({ from, to, ...plan })
       }
       const type = async (text) => {
         for (const char of text) {
@@ -188,9 +288,10 @@ export async function recordScenes({
     )
 
     // 2) Tablero: las 4 oportunidades, deslizando de columna en columna.
+    const firstStage = config.etapas?.abiertas[0] ?? 'Nuevo'
     const boardReady = async () => {
       await page.goto(`${base}/oportunidades`)
-      await page.getByRole('list', { name: 'Oportunidades en Nuevo' }).waitFor()
+      await page.getByRole('list', { name: `Oportunidades en ${firstStage}` }).waitFor()
       await page.getByText(config.oportunidades[0].titulo).first().waitFor()
     }
     const stagesWithLeads = [...new Set(config.oportunidades.map((op) => op.etapa))]
@@ -232,7 +333,7 @@ export async function recordScenes({
             [left],
           )
           // Moneda al llegar a la oportunidad ganada.
-          if (stage === 'Ganado') sound('coin')
+          if (stage === config.etapaGanada) sound('coin')
         }
       }
     })

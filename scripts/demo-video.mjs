@@ -38,11 +38,12 @@ const { values } = parseArgs({
     'conservar-cuadros': { type: 'boolean', default: false },
     musica: { type: 'string', default: 'on' },
     efectos: { type: 'string', default: 'on' },
-    lufs: { type: 'string', default: '-20' },
+    lufs: { type: 'string' },
   },
 })
-const lufs = Number(values.lufs)
-if (!Number.isFinite(lufs) || lufs < -30 || lufs > -10) {
+// Sin --lufs, el del JSON ("audio.lufs", −20 por defecto).
+const lufs = values.lufs === undefined ? undefined : Number(values.lufs)
+if (lufs !== undefined && (!Number.isFinite(lufs) || lufs < -30 || lufs > -10)) {
   console.error(`--lufs acepta un número entre -30 y -10 (recibió "${values.lufs}").`)
   process.exit(1)
 }
@@ -204,6 +205,7 @@ async function main() {
       : '   Sin audio.',
   )
   log(`   Portada: ${result.cover}`)
+  log(`   Hoja de contacto: ${result.sheet.output} (${result.sheet.count} cuadros)`)
   for (const capture of result.captures) log(`   Captura: ${capture}`)
 }
 

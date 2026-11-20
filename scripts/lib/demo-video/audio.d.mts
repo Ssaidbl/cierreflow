@@ -25,7 +25,26 @@ export function musicPlan(seconds: number): {
   outroStart: number
   finalStart: number
 }
-export function renderMusic(seconds: number, options?: { rmsDb?: number; seed?: number }): Bus
+export interface MusicBoost {
+  db?: number
+  coverEnd?: number
+  closingStart?: number
+  ramp?: number
+}
+export const MUSIC_LEVELS: Record<
+  'completa' | 'fondo',
+  { melody: number; arpA: number; arpB: number; drums: number; outro: number }
+>
+export function musicBoost(t: number, boost?: MusicBoost): number
+export function renderMusic(
+  seconds: number,
+  options?: {
+    rmsDb?: number
+    seed?: number
+    style?: 'completa' | 'fondo'
+    boost?: MusicBoost | null
+  },
+): Bus
 export function renderEffects(seconds: number, events: { type: EffectType; t: number }[]): Bus
 export function popPeakDb(): number
 export function peak(bus: Bus): number

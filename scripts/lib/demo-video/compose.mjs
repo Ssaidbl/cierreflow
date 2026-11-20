@@ -15,9 +15,11 @@ import {
   renderMusic,
   SAMPLE_RATE,
 } from './audio.mjs'
-import { PHONE, renderCards } from './cards.mjs'
+import { PHONE, renderCards, renderContactSheet } from './cards.mjs'
 import {
+  SCENE_FADE,
   frameList,
+  sceneOffsets,
   sceneWindows,
   soundEvents,
   subtitleTrack,
@@ -25,10 +27,14 @@ import {
 } from './timeline.mjs'
 
 export const FPS = 30
-export const COVER_SECONDS = 3
-export const CLOSING_SECONDS = 4
-const FADE_IN = 0.4
-const FADE_OUT = 0.5
+export const COVER_SECONDS = 3.5
+export const CLOSING_SECONDS = 4.5
+const FADE_IN = 0.6
+const FADE_OUT = 0.7
+/** Los subtítulos aparecen y se van con un fundido de este largo (segundos). */
+const SUBTITLE_FADE = 0.2
+/** Hoja de contacto: un cuadro cada tantos segundos. */
+const CONTACT_EVERY = 2
 export const MAX_BYTES = 15 * 1024 * 1024
 const VOICE = 'demo/voz.m4a'
 const WINDOWS_USERS = '/mnt/c/Users'
@@ -109,7 +115,7 @@ function probeDuration({ ffprobe, path }, file) {
   return Number(out.trim())
 }
 
-/** Escenas → celular.mp4 (676×1464, 30 fps) con los acercamientos. */
+/** Escenas → celular.mp4 (676×1464, 30 fps) con los acercamientos y un fundido de SCENE_FADE entre escenas. */
 function renderPhone(tools, timeline, windows, workDir) {
   const framesDir = join(workDir, 'frames')
   writeFileSync(join(framesDir, 'cuadros.txt'), frameList(timeline))
@@ -126,7 +132,13 @@ function renderPhone(tools, timeline, windows, workDir) {
         `zoompan=z='${z}':x='${x}':y='${y}':d=1:s=${PHONE.width}x${PHONE.height}:fps=${FPS}[z${i}]`
       )
     }),
-    `${windows.map((_, i) => `[z${i}]`).join('')}concat=n=${n}:v=1:a=0,${TO_BT709}[phone]`,
+    ...sceneOffsets(windows, SCENE_FADE)
+      .slice(1)
+      .map(
+        (offset, j) =>
+          `[${j === 0 ? 'z0' : `x${j}`}][z${j + 1}]xfade=transition=fade:duration=${SCENE_FADE}:offset=${offset.toFixed(3)}[x${j + 1}]`,
+      ),
+    `[${n === 1 ? 'z0' : `x${n - 1}`}]${TO_BT709}[phone]`,
   ]
   const graph = join(workDir, 'grafo-celular.txt')
   writeFileSync(graph, parts.join(';\n'))
@@ -193,9 +205,22 @@ function encodeVideo(tools, { cards, phone, phoneSeconds, track, graph, output, 
     `[screen0][mask]alphamerge[screen]`,
     `[2:v][screen]overlay=x=${PHONE.x}:y=${PHONE.y}:shortest=1[m0]`,
     `[m0][5:v]overlay=0:0:shortest=1[m1]`,
-    ...track.map((item, i) => {
-      const to = i === track.length - 1 ? item.to + 1 : item.to
-      return `[m${i + 1}][${firstSubtitle + i}:v]overlay=0:0:shortest=1:enable='between(t,${item.from.toFixed(3)},${to.toFixed(3)})'[m${i + 2}]`
+    // Cada subtítulo se va con un fundido corto que termina justo en el cambio, y el siguiente entra igual: nunca hay
+    // dos textos encimados. El último sigue mientras el video funde hacia el cierre.
+    ...track.flatMap((item, i) => {
+      const last = i === track.length - 1
+      const from = item.from
+      const to = last ? item.to + 1 : item.to
+      const fades = [
+        `fade=t=in:st=${from.toFixed(3)}:d=${SUBTITLE_FADE}:alpha=1`,
+        ...(last
+          ? []
+          : [`fade=t=out:st=${(to - SUBTITLE_FADE).toFixed(3)}:d=${SUBTITLE_FADE}:alpha=1`]),
+      ]
+      return [
+        `[${firstSubtitle + i}:v]format=rgba,${fades.join(',')}[t${i}]`,
+        `[m${i + 1}][t${i}]overlay=0:0:shortest=1:enable='between(t,${from.toFixed(3)},${to.toFixed(3)})'[m${i + 2}]`,
+      ]
     }),
     `[m${track.length + 1}]${normalize}[main]`,
     `[0:v]${normalize}[cover]`,
@@ -276,13 +301,22 @@ function loudness(tools, inputArgs) {
  * Música, efectos (sincronizados con lo que hizo Playwright) y voz opcional → mezcla.f32 (PCM float, 48 kHz,
  * estéreo) de la duración exacta del video. null si no hay nada que sonar.
  */
-function buildMix(tools, { timeline, duration, workDir, music, effects, voice }) {
+function buildMix(
+  tools,
+  { timeline, duration, workDir, music, effects, voice, style, effectsDb, boostDb },
+) {
+  const closingStart = duration - CLOSING_SECONDS
   const events = soundEvents(timeline, {
     mainStart: COVER_SECONDS - FADE_IN,
-    closingStart: duration - CLOSING_SECONDS,
+    closingStart,
+    fade: SCENE_FADE,
   })
   const musicBus = music
-    ? renderMusic(duration, { rmsDb: popPeakDb() - MUSIC_BELOW_EFFECTS_DB })
+    ? renderMusic(duration, {
+        rmsDb: popPeakDb() - effectsDb,
+        style,
+        boost: { db: boostDb, coverEnd: COVER_SECONDS - FADE_IN / 2, closingStart },
+      })
     : null
   const effectsBus = effects ? renderEffects(duration, events) : null
   const voiceBus = voice
@@ -385,7 +419,42 @@ function grab(tools, video, second, output) {
   return output
 }
 
-/** `audio`: { music, effects } (true por defecto). La voz se usa si existe demo/voz.m4a. */
+/**
+ * Hoja de contacto: un cuadro cada CONTACT_EVERY segundos con su minuto y segundo, para revisar el video completo de
+ * un vistazo (errores en pantalla, texto cortado, cargas a la vista, subtítulos desfasados).
+ */
+async function contactSheet(tools, { video, duration, workDir, output, title }) {
+  const dir = join(workDir, 'hoja')
+  mkdirSync(dir, { recursive: true })
+  const frames = []
+  for (let t = 0; t < duration - 0.05; t += CONTACT_EVERY) {
+    const path = join(dir, `c${String(frames.length).padStart(3, '0')}.jpg`)
+    run(tools.ffmpeg, [
+      '-y',
+      '-v',
+      'error',
+      '-ss',
+      t.toFixed(3),
+      '-i',
+      tools.path(video),
+      '-frames:v',
+      '1',
+      '-vf',
+      'scale=360:640',
+      '-q:v',
+      '3',
+      tools.path(path),
+    ])
+    frames.push({ path, t })
+  }
+  await renderContactSheet({ frames, output, title })
+  return { output, count: frames.length }
+}
+
+/**
+ * `audio`: { music, effects } (true por defecto), `lufs`, y del JSON `musica` (estilo), `efectosDb` y `realceDb`.
+ * La voz se usa si existe demo/voz.m4a.
+ */
 export async function composeVideo({
   config,
   slug,
@@ -397,7 +466,7 @@ export async function composeVideo({
 }) {
   const tools = findFfmpeg()
   const windows = sceneWindows(timeline)
-  const track = subtitleTrack(windows, config.subtitulos)
+  const track = subtitleTrack(windows, config.subtitulos, SCENE_FADE)
   const cardsDir = join(workDir, 'imagenes')
   mkdirSync(cardsDir, { recursive: true })
   const cards = await renderCards({
@@ -428,7 +497,17 @@ export async function composeVideo({
   log(
     `   Audio: música ${audio.music ? 'sí' : 'no'}, efectos ${audio.effects ? 'sí' : 'no'}, voz ${voice ? VOICE : 'no'}…`,
   )
-  const mix = buildMix(tools, { timeline, duration, workDir, ...audio, voice })
+  const settings = config.audio ?? {}
+  const mix = buildMix(tools, {
+    timeline,
+    duration,
+    workDir,
+    ...audio,
+    voice,
+    style: settings.musica ?? 'completa',
+    effectsDb: settings.efectosDb ?? MUSIC_BELOW_EFFECTS_DB,
+    boostDb: settings.realceDb ?? 0,
+  })
   let sound = null
   const finish = () => {
     if (mix)
@@ -437,7 +516,7 @@ export async function composeVideo({
         raw: mix.raw,
         duration,
         output: video,
-        target: audio.lufs ?? TARGET_LUFS,
+        target: audio.lufs ?? settings.lufs ?? TARGET_LUFS,
       })
     else
       run(tools.ffmpeg, [
@@ -464,9 +543,10 @@ export async function composeVideo({
   if (sound) {
     const counts = {}
     for (const event of mix.events) counts[event.type] = (counts[event.type] ?? 0) + 1
-    // Cuánto del margen de 20 dB entre el "pop" y la música se comió el limitador.
+    // Cuánto del margen entre el "pop" y la música se comió el limitador.
+    const margin = settings.efectosDb ?? MUSIC_BELOW_EFFECTS_DB
     const limited = Math.max(0, popPeakDb() + sound.gainDb - sound.limitDb)
-    sound.effectsOverMusicDb = MUSIC_BELOW_EFFECTS_DB - limited
+    sound.effectsOverMusicDb = margin - limited
     log(
       `   ${sound.lufs.toFixed(1)} LUFS, pico ${sound.truePeak.toFixed(1)} dBTP, ganancia ${sound.gainDb.toFixed(1)} dB${
         audio.music && audio.effects
@@ -495,13 +575,13 @@ export async function composeVideo({
   // Capturas: portada, tablero (columna de la cotización), WhatsApp listo y cierre.
   const capturesDir = join(outDir, `${slug}-capturas`)
   mkdirSync(capturesDir, { recursive: true })
+  const offsets = sceneOffsets(windows, SCENE_FADE)
   const sceneStart = (key) => {
-    let offset = COVER_SECONDS - FADE_IN
-    for (const scene of windows) {
-      if (scene.key === key) return offset
-      offset += scene.seconds
-    }
-    return offset
+    const index = Math.max(
+      0,
+      windows.findIndex((scene) => scene.key === key),
+    )
+    return COVER_SECONDS - FADE_IN + offsets[index]
   }
   const captures = [
     grab(tools, video, 1.2, join(capturesDir, '1-portada.jpg')),
@@ -509,5 +589,13 @@ export async function composeVideo({
     grab(tools, video, sceneStart('seguimientos') + 12.1, join(capturesDir, '3-whatsapp.jpg')),
     grab(tools, video, duration - 1.2, join(capturesDir, '4-cierre.jpg')),
   ]
-  return { video, cover, captures, duration, sound }
+  log('   Hoja de contacto…')
+  const sheet = await contactSheet(tools, {
+    video,
+    duration,
+    workDir,
+    output: join(outDir, `${slug}-hoja-de-contacto.jpg`),
+    title: `${config.taller} · un cuadro cada ${CONTACT_EVERY} s · ${duration.toFixed(1)} s`,
+  })
+  return { video, cover, captures, duration, sound, sheet }
 }

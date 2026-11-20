@@ -10,6 +10,9 @@ export const TEMPLATE_VARIABLES = ['nombre', 'negocio', 'servicio', 'monto', 're
 export const FOLLOW_UPS = ['vencido', 'programado', 'sin']
 /** Etapas cerradas del embudo por defecto: no llevan próximo seguimiento. */
 export const CLOSED_STAGES = ['Ganado', 'Perdido']
+export const MUSIC_STYLES = ['completa', 'fondo']
+/** Audio por defecto (los videos de talleres): música completa, efectos 20 dB arriba, −20 LUFS. */
+export const DEFAULT_AUDIO = { lufs: -20, musica: 'completa', efectosDb: 20, realceDb: 0 }
 
 /** Subtítulos por escena (pedido del usuario); el JSON puede cambiarlos con "subtitulos". */
 export const DEFAULT_SUBTITLES = {
@@ -52,13 +55,43 @@ export function isFictionalPhone(value) {
   return /^\+120255501\d\d$/.test(digitsOnlyPhone(value))
 }
 
-/** Palabras por línea: los subtítulos se parten en líneas de máximo 8 palabras. */
-export function splitSubtitle(text, maxWords = MAX_WORDS_PER_LINE) {
+/** Caracteres que caben cómodos en una línea de subtítulo (70 px de alto en un lienzo de 1080). */
+export const MAX_CHARS_PER_LINE = 26
+
+/**
+ * Parte un subtítulo en líneas parejas: las menos posibles (máximo 8 palabras y ~26 caracteres por línea) y, entre
+ * todas las formas de partirlo en ese número de líneas, la que deja la línea más larga lo más corta posible. Así no
+ * queda una palabra sola abajo ("…en un solo / lugar").
+ */
+export function splitSubtitle(text, maxWords = MAX_WORDS_PER_LINE, maxChars = MAX_CHARS_PER_LINE) {
   const words = text.trim().split(/\s+/)
-  const lines = []
-  for (let i = 0; i < words.length; i += maxWords)
-    lines.push(words.slice(i, i + maxWords).join(' '))
-  return lines
+  const chars = words.join(' ').length
+  const count = Math.min(
+    words.length,
+    Math.max(Math.ceil(words.length / maxWords), Math.ceil(chars / maxChars)),
+  )
+  const width = (from, to) => words.slice(from, to).join(' ').length
+  // best(i, k): la mejor partición de words[i..] en k líneas → [línea más larga, cortes].
+  const memo = new Map()
+  const best = (i, k) => {
+    const key = `${i}:${k}`
+    if (memo.has(key)) return memo.get(key)
+    let result = null
+    if (k === 1) {
+      result = words.length - i <= maxWords ? [width(i, words.length), []] : null
+    } else {
+      for (let j = i + 1; j <= Math.min(words.length - k + 1, i + maxWords); j += 1) {
+        const rest = best(j, k - 1)
+        if (!rest) continue
+        const longest = Math.max(width(i, j), rest[0])
+        if (!result || longest < result[0]) result = [longest, [j, ...rest[1]]]
+      }
+    }
+    memo.set(key, result)
+    return result
+  }
+  const cuts = [0, ...(best(0, count)?.[1] ?? []), words.length]
+  return cuts.slice(1).map((end, i) => words.slice(cuts[i], end).join(' '))
 }
 
 export function slugFromPath(path) {
@@ -88,6 +121,37 @@ export function parseDemoConfig(raw, slug) {
   const usuario = data.usuario ?? 'Equipo'
   need(isText(usuario, 40), '"usuario": nombre del saludo de Inicio (máximo 40 caracteres).')
 
+  // Etapas propias (opcional): reemplazan las del giro. Sin ellas, las del giro más Ganado y Perdido.
+  let etapas = null
+  if (data.etapas !== undefined) {
+    const raw = data.etapas ?? {}
+    const abiertas = Array.isArray(raw.abiertas) ? raw.abiertas.map((n) => String(n).trim()) : []
+    need(
+      abiertas.length >= 1 && abiertas.length <= 8 && abiertas.every((n) => isText(n, 40)),
+      '"etapas.abiertas": de 1 a 8 nombres de etapa (máximo 40 caracteres).',
+    )
+    need(
+      isText(raw.ganada, 40),
+      '"etapas.ganada": la etapa de venta registrada, por ejemplo "Entregado".',
+    )
+    need(
+      isText(raw.perdida, 40),
+      '"etapas.perdida": la etapa de perdidas, por ejemplo "No se concretó".',
+    )
+    etapas = {
+      abiertas,
+      ganada: String(raw.ganada ?? '').trim(),
+      perdida: String(raw.perdida ?? '').trim(),
+    }
+    const all = [...etapas.abiertas, etapas.ganada, etapas.perdida]
+    need(
+      new Set(all.map((n) => n.toLowerCase())).size === all.length,
+      '"etapas": sin nombres repetidos.',
+    )
+  }
+  const wonStage = etapas?.ganada ?? 'Ganado'
+  const closedStages = etapas ? [etapas.ganada, etapas.perdida] : CLOSED_STAGES
+
   const leads = Array.isArray(data.oportunidades) ? data.oportunidades : []
   need(leads.length === 4, '"oportunidades": deben ser exactamente 4.')
   const oportunidades = leads.map((lead, index) => {
@@ -95,28 +159,48 @@ export function parseDemoConfig(raw, slug) {
     const where = `"oportunidades"[${n}]`
     need(isText(lead?.cliente, 60), `${where}.cliente: nombre inventado del cliente.`)
     need(isText(lead?.servicio, 80), `${where}.servicio: qué trabajo es.`)
-    need(isText(lead?.vehiculo, 40), `${where}.vehiculo: por ejemplo "Audi Q3".`)
+    need(
+      lead?.vehiculo === undefined || isText(lead.vehiculo, 40),
+      `${where}.vehiculo (opcional): por ejemplo "Audi Q3".`,
+    )
+    need(
+      lead?.nombre === undefined ||
+        (isText(lead.nombre, 60) &&
+          String(lead?.cliente ?? '')
+            .trim()
+            .startsWith(lead.nombre.trim())),
+      `${where}.nombre (opcional): el inicio de "cliente" que se usa en {nombre}, por ejemplo "Familia Garza".`,
+    )
     need(
       typeof lead?.valor === 'number' && lead.valor > 0 && lead.valor < 10_000_000,
       `${where}.valor: monto en pesos sin IVA, mayor que 0.`,
     )
     need(isText(lead?.etapa, 40), `${where}.etapa: nombre de la etapa del embudo.`)
+    if (etapas && isText(lead?.etapa, 40)) {
+      need(
+        [...etapas.abiertas, etapas.ganada, etapas.perdida].includes(lead.etapa.trim()),
+        `${where}.etapa: "${lead.etapa}" no está en "etapas".`,
+      )
+    }
     need(
       FOLLOW_UPS.includes(lead?.seguimiento),
       `${where}.seguimiento: "vencido", "programado" o "sin".`,
     )
-    if (CLOSED_STAGES.includes(lead?.etapa)) {
+    if (closedStages.includes(lead?.etapa)) {
       need(lead?.seguimiento === 'sin', `${where}: una etapa cerrada no lleva seguimiento.`)
     }
     need(
       lead?.telefono === undefined || isFictionalPhone(lead.telefono),
       `${where}.telefono: solo teléfonos ficticios +1 202 555 0101–0199.`,
     )
+    const servicio = String(lead?.servicio ?? '').trim()
+    const vehiculo = String(lead?.vehiculo ?? '').trim()
     return {
       cliente: String(lead?.cliente ?? '').trim(),
-      servicio: String(lead?.servicio ?? '').trim(),
-      vehiculo: String(lead?.vehiculo ?? '').trim(),
-      titulo: `${String(lead?.servicio ?? '').trim()} — ${String(lead?.vehiculo ?? '').trim()}`,
+      nombre: lead?.nombre ? String(lead.nombre).trim() : null,
+      servicio,
+      vehiculo,
+      titulo: vehiculo ? `${servicio} — ${vehiculo}` : servicio,
       valor: Number(lead?.valor),
       etapa: String(lead?.etapa ?? '').trim(),
       seguimiento: lead?.seguimiento,
@@ -128,12 +212,12 @@ export function parseDemoConfig(raw, slug) {
     'Exactamente una oportunidad lleva "seguimiento": "vencido" (la que se abre en Seguimientos).',
   )
   need(
-    oportunidades.some((lead) => lead.etapa === 'Ganado'),
-    'Al menos una oportunidad en "Ganado", para que Inicio muestre ventas del mes.',
+    oportunidades.some((lead) => lead.etapa === wonStage),
+    `Al menos una oportunidad en "${wonStage}", para que Inicio muestre ventas del mes.`,
   )
   need(
     new Set(oportunidades.map((lead) => lead.titulo)).size === oportunidades.length,
-    'Cada oportunidad necesita un servicio y vehículo distintos.',
+    'Cada oportunidad necesita un servicio (y vehículo, si lo lleva) distinto.',
   )
 
   const nuevo = data.nuevoCliente ?? {}
@@ -169,8 +253,30 @@ export function parseDemoConfig(raw, slug) {
 
   need(
     isText(data.cierre, 140),
-    '"cierre": texto final de llamada a la acción (máximo 140 caracteres).',
+    '"cierre": la frase final (máximo 140 caracteres). Lo que va después de " · " sale como firma.',
   )
+  need(
+    data.cierreContacto === undefined || typeof data.cierreContacto === 'boolean',
+    '"cierreContacto": true (muestra el correo de contacto en el cierre) o false.',
+  )
+  const audioRaw = data.audio ?? {}
+  const audio = { ...DEFAULT_AUDIO, ...audioRaw }
+  need(
+    typeof audio.lufs === 'number' && audio.lufs >= -30 && audio.lufs <= -10,
+    '"audio.lufs": volumen final entre -30 y -10.',
+  )
+  need(MUSIC_STYLES.includes(audio.musica), '"audio.musica": "completa" o "fondo".')
+  need(
+    typeof audio.efectosDb === 'number' && audio.efectosDb >= 6 && audio.efectosDb <= 30,
+    '"audio.efectosDb": cuántos dB va el pico de un "pop" sobre la música (6 a 30).',
+  )
+  need(
+    typeof audio.realceDb === 'number' && audio.realceDb >= 0 && audio.realceDb <= 8,
+    '"audio.realceDb": cuánto sube la música en la portada y el cierre (0 a 8 dB).',
+  )
+  for (const key of Object.keys(audioRaw)) {
+    need(key in DEFAULT_AUDIO, `"audio.${key}": no existe esa opción.`)
+  }
   const subtitulos = { ...DEFAULT_SUBTITLES, ...(data.subtitulos ?? {}) }
   for (const [key, text] of Object.entries(subtitulos)) {
     need(key in DEFAULT_SUBTITLES, `"subtitulos.${key}": no existe esa escena.`)
@@ -200,6 +306,10 @@ export function parseDemoConfig(raw, slug) {
     },
     plantilla: { nombre: plantilla.nombre.trim(), texto: plantilla.texto.trim() },
     cierre: data.cierre.trim(),
+    cierreContacto: data.cierreContacto ?? true,
+    etapas,
+    etapaGanada: wonStage,
+    audio,
     subtitulos,
     copiarA: data.copiarA ?? null,
     extras: EXTRA_CONTACT_NAMES.map((name, index) => ({

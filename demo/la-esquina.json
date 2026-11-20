@@ -1,0 +1,72 @@
+{
+  "taller": "La Esquina",
+  "giro": "Tienda de abarrotes",
+  "sector": "general",
+  "usuario": "Equipo",
+  "etapas": {
+    "abiertas": ["Nuevo pedido", "Precio enviado", "Confirmado"],
+    "ganada": "Entregado",
+    "perdida": "No se concretó"
+  },
+  "oportunidades": [
+    {
+      "cliente": "Familia Garza",
+      "nombre": "Familia Garza",
+      "servicio": "Pedido para fiesta: cerveza, hielo y botanas",
+      "valor": 3800,
+      "etapa": "Precio enviado",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Taquería El Güero",
+      "nombre": "Taquería El Güero",
+      "servicio": "Surtido semanal de refrescos y tortillas",
+      "valor": 5200,
+      "etapa": "Confirmado",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Comité de padres, Primaria Benito Juárez",
+      "nombre": "Comité de padres, Primaria Benito Juárez",
+      "servicio": "Refrescos para festival escolar",
+      "valor": 2600,
+      "etapa": "Nuevo pedido",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Sra. Martha López",
+      "nombre": "Sra. Martha",
+      "servicio": "Despensa del mes a domicilio",
+      "valor": 1900,
+      "etapa": "Entregado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Fonda Doña Lupe",
+    "telefono": "+1 202 555 0115",
+    "servicio": "Garrafones de agua y hielo",
+    "valor": 850
+  },
+  "plantilla": {
+    "nombre": "Confirmar pedido",
+    "texto": "Hola {nombre}, le saludamos de La Esquina 👋 ¿Pudo revisar los precios de {servicio}? Si nos confirma hoy, se lo tenemos listo a tiempo 🛒"
+  },
+  "cierre": "Ningún pedido se te olvida · CierreFlow",
+  "cierreContacto": false,
+  "subtitulos": {
+    "inicio": "Todos tus pedidos de WhatsApp en un solo lugar",
+    "tablero": "Cada pedido, en su etapa",
+    "agregar": "Registras un pedido en 10 segundos",
+    "seguimientos": "Ves a quién falta confirmarle",
+    "whatsapp": "Y le escribes por WhatsApp en un toque",
+    "ventas": "Y sabes cuánto vendiste en pedidos este mes"
+  },
+  "audio": {
+    "lufs": -16,
+    "musica": "fondo",
+    "efectosDb": 10,
+    "realceDb": 4
+  },
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-la-esquina.mp4"
+}

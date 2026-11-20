@@ -14,23 +14,50 @@ export function sceneWindows(timeline) {
   }))
 }
 
+/** Segundos de la transición (fundido) entre una escena y la siguiente. */
+export const SCENE_FADE = 0.6
+
 /**
- * Subtítulos con su tramo en el video de escenas (segundos desde el inicio de la primera escena): uno por escena;
- * en Seguimientos, dos (antes y después de tocar "Enviar WhatsApp").
+ * Inicio de cada escena en el video de escenas cuando cada una entra con un fundido de `fade` segundos sobre la
+ * anterior (se enciman `fade` segundos). Con `fade` = 0, una tras otra.
  */
-export function subtitleTrack(windows, subtitulos) {
-  const track = []
+export function sceneOffsets(windows, fade = 0) {
+  const offsets = []
   let offset = 0
   for (const scene of windows) {
-    if (scene.key === 'seguimientos') {
-      const split = scene.marks?.whatsapp ?? scene.seconds / 2
-      track.push({ text: subtitulos.seguimientos, from: offset, to: offset + split })
-      track.push({ text: subtitulos.whatsapp, from: offset + split, to: offset + scene.seconds })
-    } else {
-      track.push({ text: subtitulos[scene.key], from: offset, to: offset + scene.seconds })
-    }
-    offset += scene.seconds
+    offsets.push(offset)
+    offset += scene.seconds - fade
   }
+  return offsets
+}
+
+/** Duración del video de escenas con sus fundidos. */
+export function scenesDuration(windows, fade = 0) {
+  return (
+    windows.reduce((sum, scene) => sum + scene.seconds, 0) - fade * Math.max(0, windows.length - 1)
+  )
+}
+
+/**
+ * Subtítulos con su tramo en el video de escenas (segundos desde el inicio de la primera escena): uno por escena;
+ * en Seguimientos, dos (antes y después de tocar "Enviar WhatsApp"). Con fundidos entre escenas, el subtítulo
+ * cambia a la mitad del fundido.
+ */
+export function subtitleTrack(windows, subtitulos, fade = 0) {
+  const track = []
+  const offsets = sceneOffsets(windows, fade)
+  windows.forEach((scene, i) => {
+    const offset = offsets[i]
+    const from = i === 0 ? 0 : offset + fade / 2
+    const to = i === windows.length - 1 ? offset + scene.seconds : offsets[i + 1] + fade / 2
+    if (scene.key === 'seguimientos') {
+      const split = offset + (scene.marks?.whatsapp ?? scene.seconds / 2)
+      track.push({ text: subtitulos.seguimientos, from, to: split })
+      track.push({ text: subtitulos.whatsapp, from: split, to })
+    } else {
+      track.push({ text: subtitulos[scene.key], from, to })
+    }
+  })
   return track
 }
 
@@ -81,19 +108,21 @@ const EFFECT_OF = { tap: 'pop', key: 'key', ding: 'ding', coin: 'coin' }
  * en que Playwright los hizo (`timeline.events`, misma hora que el inicio y fin de cada escena); los "whoosh", de los
  * cortes: portada → primera escena (`mainStart`), entre escenas y última escena → cierre (`closingStart`).
  */
-export function soundEvents(timeline, { mainStart, closingStart }) {
+export function soundEvents(timeline, { mainStart, closingStart, fade = 0 }) {
   const out = []
-  let offset = mainStart
-  for (const scene of timeline.scenes) {
-    out.push({ type: 'whoosh', t: offset })
+  const windows = timeline.scenes.map((scene) => ({ seconds: (scene.end - scene.start) / 1000 }))
+  const offsets = sceneOffsets(windows, fade)
+  timeline.scenes.forEach((scene, i) => {
+    const offset = mainStart + offsets[i]
+    // El "whoosh" va a la mitad del fundido (en la primera escena, cuando termina la portada).
+    out.push({ type: 'whoosh', t: i === 0 ? offset : offset + fade / 2 })
     for (const event of timeline.events ?? []) {
       const type = EFFECT_OF[event.type]
       if (type && event.at >= scene.start && event.at < scene.end) {
         out.push({ type, t: offset + (event.at - scene.start) / 1000 })
       }
     }
-    offset += (scene.end - scene.start) / 1000
-  }
+  })
   out.push({ type: 'whoosh', t: closingStart })
   return out.sort((a, b) => a.t - b.t)
 }

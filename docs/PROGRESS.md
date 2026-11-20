@@ -1491,3 +1491,39 @@ Medido con ffprobe y loudnorm sobre cada MP4 de Descargas (idéntico a `demo/vid
 | Car Express Estética Automotriz | 61.1 s | 6,553,418 bytes | −20.14 LUFS | −1.67 dBTP |
 | Estetic Cars Monterrey | 61.1 s | 6,517,670 bytes | −20.14 LUFS | −1.67 dBTP |
 | Enderezado y Pintura Express Seminuevos | 61.1 s | 6,532,859 bytes | −20.15 LUFS | −1.73 dBTP |
+
+### Video demo de "La Esquina" (tienda de abarrotes) y generador para cualquier giro (2026-11-20)
+
+El usuario pidió un video sin voz para una tienda de abarrotes, con etapas propias y un cierre sin llamada a la
+acción, sin romper los videos de talleres.
+
+**Hecho**
+- `demo/la-esquina.json`: etapas Nuevo pedido, Precio enviado, Confirmado, Entregado (ganada) y No se concretó
+  (perdida); 4 pedidos inventados con teléfonos del rango ficticio; plantilla "Confirmar pedido"; cierre "Ningún pedido
+  se te olvida · CierreFlow" sin correo de contacto; subtítulos en tú.
+- Opciones nuevas del JSON (todas opcionales; sin ellas los talleres salen igual): `etapas`, `vehiculo` opcional,
+  `nombre` por oportunidad (lo que llena `{nombre}`), `cierreContacto` y `audio` (`lufs`, `musica`
+  `"completa"|"fondo"`, `efectosDb`, `realceDb`). Ver `DEMO-VIDEOS.md`.
+- Para todos los videos: fundidos de 0.6 s entre escenas; subtítulos en líneas parejas, con letra que se ajusta para
+  no cortarse y fundidos cortos al cambiar (nunca dos encimados); acercamientos que nunca cortan texto a lo ancho;
+  cada escena espera a que no haya nada cargando; portada de 3.5 s y cierre de 4.5 s; hoja de contacto
+  (`<taller>-hoja-de-contacto.jpg`, un cuadro cada 2 s).
+- Control de calidad con la hoja de contacto, 4 vueltas. Se encontró y corrigió: texto cortado por los acercamientos
+  (Inicio, formulario, mensaje de WhatsApp, ventas), un aviso falso de "cargando" (la tarjeta de pendientes de Inicio
+  usa `role="alert"`), subtítulos encimados en el cambio de escena, y un cierre 6.5 dB más fuerte que el cuerpo
+  (bajado a ~4 dB).
+
+**Resultado** (`demo/videos/la-esquina.mp4`, copia idéntica en `Downloads/cierreflow-la-esquina.mp4`): 59.3 s,
+5,060,860 bytes, 1080×1920 H.264 30 fps, AAC estéreo 48 kHz; −16.1 LUFS integrados, pico −2.2 dBTP, LRA 3.9 LU.
+Sonoridad de corto plazo (ebur128): cuerpo −16.8 LUFS de media, portada −13.9 y cierre −12.8. La seed quedó intacta.
+
+**Nota:** `{servicio}` se llena con el título tal cual, así que el mensaje dice "¿Pudo revisar los precios de Pedido
+para fiesta: …?" (con mayúscula). Así funciona la app; no se cambió.
+
+Comprobación de que los talleres no se rompieron: `pnpm demo:video --config demo/gt-body-shop.json --copiar-a <scratchpad>`
+→ 59.3 s (antes 61.1 s, por los fundidos entre escenas), −20.1 LUFS, pico −2.0 dBTP, embudo del giro y correo en el
+cierre; hoja de contacto revisada sin fallas. Las copias de talleres en Descargas no se tocaron (son de la versión
+anterior del generador).
+
+Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (51 archivos, 673 pruebas), `pnpm build`
+(exit 0). No se tocó SQL de migraciones (las etapas propias se cambian en la base local, dentro del negocio temporal).

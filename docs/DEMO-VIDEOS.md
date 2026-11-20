@@ -31,8 +31,30 @@ toca producción.
    - `<taller>.mp4`: el video (1080×1920, H.264, 60–75 s, menos de 15 MB).
    - `<taller>-portada.jpg`: la portada, para usar como miniatura.
    - `<taller>-capturas/`: portada, tablero, WhatsApp y cierre, para revisarlo sin abrir el video.
+   - `<taller>-hoja-de-contacto.jpg`: un cuadro cada 2 s con su tiempo. Revísala antes de mandar el video: errores
+     en pantalla, texto cortado, cargas a la vista y subtítulos que no van con lo que pasa.
 
 Si algo del JSON no cumple, el comando lo dice todo junto antes de tocar la base.
+
+## Negocios que no son talleres (ejemplo: `demo/la-esquina.json`)
+
+El mismo comando sirve para cualquier giro. `demo/la-esquina.json` (tienda de abarrotes) usa todas las opciones:
+
+- `etapas`: embudo propio en vez del del giro, por ejemplo
+  `{"abiertas": ["Nuevo pedido", "Precio enviado", "Confirmado"], "ganada": "Entregado", "perdida": "No se concretó"}`.
+  La ganada es la que cuenta como venta en Inicio; las dos cerradas no llevan seguimiento.
+- `vehiculo` es opcional: sin él, el título de la oportunidad es solo el `servicio`.
+- `nombre` (opcional, por oportunidad): lo que llena `{nombre}` en el mensaje, el inicio de `cliente`. Por ejemplo
+  `"cliente": "Familia Garza", "nombre": "Familia Garza"` → "Hola Familia Garza" (sin él sería "Hola Familia").
+- `cierre`: lo que va después del último " · " sale como firma en azul ("Ningún pedido se te olvida · CierreFlow").
+  `"cierreContacto": false` quita el correo de contacto del cierre (sin llamada a la acción).
+- `audio` (opcional): `lufs` (volumen final, −30 a −10), `musica` (`"completa"` o `"fondo"`: sin melodía al frente,
+  arpegio parejo y batería a la mitad), `efectosDb` (cuántos dB va el pico de un "pop" sobre la música; 20 por
+  defecto, 10 = muy sutiles) y `realceDb` (cuánto sube la música en la portada y el cierre, con rampas de 1 s).
+  `--lufs` en la línea de comandos gana sobre `audio.lufs`.
+
+Sin esas opciones, los videos de talleres salen como siempre (embudo del giro, vehículo, correo en el cierre,
+música completa a −20 LUFS).
 
 ## Reglas del JSON
 
@@ -44,7 +66,7 @@ Si algo del JSON no cumple, el comando lo dice todo junto antes de tocar la base
 | Teléfonos                             | Solo del rango ficticio +1 202 555 0101–0199. Si no pones `telefono`, se asigna uno.               |
 | `sector`                              | Código del giro en CierreFlow (`general` por defecto). Ojo: `auto_repair` no tiene "Negociación". |
 | `usuario`                             | Nombre del saludo "Hola, …" de Inicio (por defecto "Equipo").                                      |
-| `subtitulos` (opcional)               | Cambia el texto de una escena: `inicio`, `tablero`, `agregar`, `seguimientos`, `whatsapp`, `ventas`. Máximo 8 palabras por línea (se parten solos). |
+| `subtitulos` (opcional)               | Cambia el texto de una escena: `inicio`, `tablero`, `agregar`, `seguimientos`, `whatsapp`, `ventas`. Se parten solos en líneas parejas (máximo 8 palabras y ~26 caracteres); si aun así no caben, la letra se achica y, si no cabe ni chica, el comando falla. |
 
 Si `plantilla.nombre` ya existe en las plantillas del giro (por ejemplo "Seguimiento de cotización"), se usa con el
 texto del JSON.
@@ -121,11 +143,16 @@ y esa distancia baja a unos 17 dB.
 4. Graba las 5 escenas con Playwright en 390×844 con densidad 2 (`record.mjs`): toques y deslizamientos visibles,
    escritura a velocidad humana, el botón "Abrir WhatsApp" resaltado **sin abrirse**. El navegador bloquea todo lo
    que no sea local (incluido wa.me) y oculta los avisos emergentes.
+   Antes de grabar cada escena espera a que no haya nada cargando a la vista (skeletons, indicadores girando, avisos
+   emergentes, imágenes sin cargar); si en 10 s no se calma, lo avisa. Los acercamientos nunca cortan texto a lo
+   ancho: la escala baja hasta que el elemento y todo el texto que se ve en esa franja caben con margen (si no se
+   puede acercar al menos 4 %, no se acerca).
 5. Borra el negocio y la cuenta, y compara la huella: si la base cambió, el comando falla.
 6. Arma el video con ffmpeg (`compose.mjs`, `cards.mjs`): celular con marco y esquinas redondeadas sobre el paisaje
-   pixel art, acercamientos suaves, subtítulos grandes en la franja superior, portada de 3 s ("Así se vería … en
-   CierreFlow", con la nota "Ejemplo con datos ficticios") y cierre de 4 s con la frase del JSON y
-   "CierreFlow · cierreflow.contacto@gmail.com".
+   pixel art, fundidos de 0.6 s entre escenas, acercamientos suaves, subtítulos grandes en la franja superior que
+   entran y salen con un fundido corto (nunca dos encimados), portada de 3.5 s ("Así se vería … en CierreFlow", con
+   la nota "Ejemplo con datos ficticios") y cierre de 4.5 s con la frase del JSON y, si `cierreContacto` no es
+   `false`, "CierreFlow · cierreflow.contacto@gmail.com". Al final arma la hoja de contacto.
 
 Los emojis de la plantilla (👋) se dibujan con la fuente de emojis de Windows si existe
 (`C:\Windows\Fonts\seguiemj.ttf`); WSL no trae una.
