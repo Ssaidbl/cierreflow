@@ -1,0 +1,52 @@
+{
+  "taller": "Estetic Cars Monterrey",
+  "giro": "Hojalatería, pintura y mecánica",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Verónica Demo",
+      "servicio": "Reparación de choque frontal",
+      "vehiculo": "Toyota Hilux",
+      "valor": 28000,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Ricardo Demo",
+      "servicio": "Hojalatería y pintura de puerta",
+      "vehiculo": "Nissan Versa",
+      "valor": 6200,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Elena Demo",
+      "servicio": "Afinación y frenos",
+      "vehiculo": "Chevrolet Beat",
+      "valor": 3400,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Guillermo Demo",
+      "servicio": "Pintura de defensa trasera",
+      "vehiculo": "Kia Forte",
+      "valor": 3900,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Pintura de cofre Nissan Sentra",
+    "valor": 5500
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludamos de Estetic Cars Monterrey 👋 ¿Pudiste revisar la cotización de {servicio}? Recuerda que nuestras cotizaciones son sin compromiso. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-estetic-cars-monterrey.mp4"
+}

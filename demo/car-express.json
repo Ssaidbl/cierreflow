@@ -1,0 +1,52 @@
+{
+  "taller": "Car Express Estética Automotriz",
+  "giro": "Estética automotriz, enderezado y pintura",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Patricia Demo",
+      "servicio": "Reparación de golpe y pintura",
+      "vehiculo": "Tesla Model S",
+      "valor": 18000,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Óscar Demo",
+      "servicio": "Pintura de costado",
+      "vehiculo": "Nissan Kicks",
+      "valor": 9800,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Diana Demo",
+      "servicio": "Pulido y encerado",
+      "vehiculo": "Honda Civic",
+      "valor": 2200,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Francisco Demo",
+      "servicio": "Reparación de defensa",
+      "vehiculo": "Chevrolet Aveo",
+      "valor": 3600,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Pintura de puerta Mazda 2",
+    "valor": 4800
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludamos de Car Express 👋 ¿Pudiste revisar la cotización de {servicio}? Si tienes otro golpe, mándanos fotos por WhatsApp y te damos una cotización aproximada. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-car-express.mp4"
+}

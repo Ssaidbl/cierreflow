@@ -1483,3 +1483,11 @@ El usuario escuchó los videos a −16 LUFS y se oían muy altos; eligió bajar 
 | Revolution Detailing | 61.1 s | 6,474,204 bytes | −20.15 LUFS | −1.97 dBTP |
 
 Medido con ffprobe y loudnorm sobre cada MP4 de Descargas (idéntico a `demo/videos/<taller>.mp4`); la seed quedó intacta en cada corrida.
+
+**Corrección del mismo día:** los 4 talleres que quería el usuario eran Autowax, Car Express Estética Automotriz, Estetic Cars Monterrey y Enderezado y Pintura Express Seminuevos (yo había tomado los de puntaje 10). Se agregaron `demo/car-express.json`, `demo/estetic-cars-monterrey.json` y `demo/express-seminuevos.json` (clientes y montos inventados; mensajes solo con lo que publican: "mándanos fotos del golpe por WhatsApp y te damos una cotización aproximada", "cotizaciones sin compromiso", "reparación de urgencias en 24 horas"):
+
+| Taller | Duración | Tamaño | Sonoridad | Pico |
+| --- | --- | --- | --- | --- |
+| Car Express Estética Automotriz | 61.1 s | 6,553,418 bytes | −20.14 LUFS | −1.67 dBTP |
+| Estetic Cars Monterrey | 61.1 s | 6,517,670 bytes | −20.14 LUFS | −1.67 dBTP |
+| Enderezado y Pintura Express Seminuevos | 61.1 s | 6,532,859 bytes | −20.15 LUFS | −1.73 dBTP |
