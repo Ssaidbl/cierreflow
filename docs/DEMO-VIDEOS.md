@@ -65,6 +65,7 @@ oportunidades, para que Inicio no se vea vacío.
   grafos de ffmpeg) para revisar un problema.
 - `--musica on|off` y `--efectos on|off` (las dos en `on` por defecto). Con las dos en `off` y sin voz, el video va sin
   audio.
+- `--lufs <número>`: volumen final (−20 por defecto; más negativo = más bajo).
 
 ## Audio: música, efectos y voz
 
@@ -99,14 +100,16 @@ mismo reloj que los cuadros):
 silencio) y la música baja 8 dB mientras se oye la voz (_ducking_), con subida rápida y bajada lenta. Ojo: es el
 mismo archivo para todos los talleres.
 
-**Mezcla final:** se quitan graves que un celular no reproduce (pasa altos de 90 Hz), se lleva a −16 LUFS integrados
-con un limitador para que el pico verdadero no pase de −1.5 dBTP, y se codifica en AAC estéreo de 48 kHz a 128 kb/s.
-El comando mide el audio ya codificado y, si se desvía más de 0.5 LU o el pico se pasa, ajusta y vuelve a codificar.
-El final imprime la medición, por ejemplo `Audio: -16.3 LUFS, pico -1.8 dBTP`.
+**Mezcla final:** se quitan graves que un celular no reproduce (pasa altos de 90 Hz), se lleva a **−20 LUFS**
+integrados (`--lufs` lo cambia, de −30 a −10) con un limitador para que el pico verdadero no pase de −1.5 dBTP, y se
+codifica en AAC estéreo de 48 kHz a 128 kb/s. El comando mide el audio ya codificado y, si se desvía más de 0.5 LU o
+el pico se pasa, ajusta y vuelve a codificar. El final imprime la medición, por ejemplo
+`Audio: -20.1 LUFS, pico -2.1 dBTP`.
 
-Para que la mezcla llegue a −16 LUFS (la música suena todo el tiempo y es la que más pesa en la medición), el
-limitador recorta unos 3 dB los picos de los efectos: ya mezclados, el pico de un "pop" queda unos 17 dB arriba del
-nivel de la música, y el comando lo imprime ("pico de un "pop" ~17 dB sobre el RMS de la música").
+Primero se usó −16 LUFS (lo típico de redes), pero en la bocina de un celular se oía muy fuerte; con −20 todo baja
+parejo. A ese nivel el limitador no toca los efectos: el pico de un "pop" queda 20 dB arriba del nivel de la música, y
+el comando lo imprime. Si subes el volumen (por ejemplo `--lufs -16`), el limitador recorta los picos de los efectos
+y esa distancia baja a unos 17 dB.
 
 ## Qué hace por dentro
 

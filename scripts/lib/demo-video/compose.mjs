@@ -1,6 +1,6 @@
 // Edición con ffmpeg: celular con acercamientos → lienzo vertical 1080×1920 con fondo, marco y subtítulos →
 // portada (3 s) + escenas + cierre (4 s), H.264, menos de 15 MB. Audio: música y efectos originales (audio.mjs),
-// voz opcional (demo/voz.m4a) con ducking, normalizado a −16 LUFS y −1.5 dBTP, AAC estéreo 48 kHz.
+// voz opcional (demo/voz.m4a) con ducking, normalizado a −20 LUFS (ajustable) y −1.5 dBTP, AAC estéreo 48 kHz.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -239,7 +239,8 @@ function encodeVideo(tools, { cards, phone, phoneSeconds, track, graph, output, 
 
 // ——— Audio ———
 
-export const TARGET_LUFS = -16
+/** Sonoridad final por defecto. Era −16 LUFS (lo típico de redes); en la bocina de un celular se oía muy fuerte. */
+export const TARGET_LUFS = -20
 export const MAX_TRUE_PEAK = -1.5
 
 /** Sonoridad integrada (LUFS) y pico verdadero (dBTP) medidos por el filtro loudnorm de ffmpeg (EBU R128). */
@@ -319,9 +320,9 @@ function buildMix(tools, { timeline, duration, workDir, music, effects, voice })
  * Une video y audio: ganancia para llegar a −16 LUFS y un limitador para no pasar de −1.5 dBTP; mide el AAC ya
  * codificado y, si se desvía más de 0.5 LU o el pico se pasa, ajusta y repite.
  */
-function muxAudio(tools, { video, raw, duration, output }) {
+function muxAudio(tools, { video, raw, duration, output, target = TARGET_LUFS }) {
   const rawInput = ['-f', 'f32le', '-ar', String(SAMPLE_RATE), '-ac', '2', '-i', tools.path(raw)]
-  let gain = TARGET_LUFS - loudness(tools, rawInput).lufs
+  let gain = target - loudness(tools, rawInput).lufs
   let limitDb = -2.2
   let measured = null
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -355,14 +356,14 @@ function muxAudio(tools, { video, raw, duration, output }) {
       tools.path(output),
     ])
     measured = loudness(tools, ['-i', tools.path(output)])
-    const loudOk = Math.abs(measured.lufs - TARGET_LUFS) <= 0.5
+    const loudOk = Math.abs(measured.lufs - target) <= 0.5
     const peakOk = measured.truePeak <= MAX_TRUE_PEAK
     if (loudOk && peakOk) return { ...measured, gainDb: gain, limitDb }
-    if (!loudOk) gain += TARGET_LUFS - measured.lufs
+    if (!loudOk) gain += target - measured.lufs
     if (!peakOk) limitDb -= measured.truePeak - MAX_TRUE_PEAK + 0.2
   }
   throw new Error(
-    `No se llegó a ${TARGET_LUFS} LUFS / ${MAX_TRUE_PEAK} dBTP (quedó ${measured.lufs} LUFS, ${measured.truePeak} dBTP).`,
+    `No se llegó a ${target} LUFS / ${MAX_TRUE_PEAK} dBTP (quedó ${measured.lufs} LUFS, ${measured.truePeak} dBTP).`,
   )
 }
 
@@ -430,7 +431,14 @@ export async function composeVideo({
   const mix = buildMix(tools, { timeline, duration, workDir, ...audio, voice })
   let sound = null
   const finish = () => {
-    if (mix) sound = muxAudio(tools, { video: videoOnly, raw: mix.raw, duration, output: video })
+    if (mix)
+      sound = muxAudio(tools, {
+        video: videoOnly,
+        raw: mix.raw,
+        duration,
+        output: video,
+        target: audio.lufs ?? TARGET_LUFS,
+      })
     else
       run(tools.ffmpeg, [
         '-y',

@@ -38,8 +38,14 @@ const { values } = parseArgs({
     'conservar-cuadros': { type: 'boolean', default: false },
     musica: { type: 'string', default: 'on' },
     efectos: { type: 'string', default: 'on' },
+    lufs: { type: 'string', default: '-20' },
   },
 })
+const lufs = Number(values.lufs)
+if (!Number.isFinite(lufs) || lufs < -30 || lufs > -10) {
+  console.error(`--lufs acepta un número entre -30 y -10 (recibió "${values.lufs}").`)
+  process.exit(1)
+}
 const onOff = (name) => {
   if (values[name] !== 'on' && values[name] !== 'off') {
     console.error(`--${name} acepta "on" u "off" (recibió "${values[name]}").`)
@@ -47,10 +53,10 @@ const onOff = (name) => {
   }
   return values[name] === 'on'
 }
-const audio = { music: onOff('musica'), effects: onOff('efectos') }
+const audio = { music: onOff('musica'), effects: onOff('efectos'), lufs }
 if (!values.config) {
   console.error(
-    'Uso: pnpm demo:video --config demo/<taller>.json [--copiar-a <ruta.mp4>] [--musica on|off] [--efectos on|off]',
+    'Uso: pnpm demo:video --config demo/<taller>.json [--copiar-a <ruta.mp4>] [--musica on|off] [--efectos on|off] [--lufs -20]',
   )
   process.exit(1)
 }

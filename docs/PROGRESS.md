@@ -1467,3 +1467,19 @@ Todos: H.264 1080×1920 y AAC 48 kHz estéreo; la seed quedó intacta después d
 - La primera corrida de los 4 talleres falló al crear la plantilla (índice único `message_templates_org_name_key`); el negocio temporal se borró solo y la base quedó sin restos. Corregido con `on conflict`.
 
 **Pendiente:** el ducking se probó con una voz sintética en las pruebas unitarias; todavía no hay un `demo/voz.m4a` real.
+
+### Audio más bajo en los videos demo (2026-11-20)
+
+El usuario escuchó los videos a −16 LUFS y se oían muy altos; eligió bajar todo parejo.
+
+**Hecho:** volumen final por defecto −20 LUFS (`TARGET_LUFS`), ajustable con `--lufs` (−30 a −10). La proporción no cambia: la música sigue 20 dB (RMS) debajo del pico de un "pop", y a −20 LUFS el limitador ya no recorta los efectos. Los 5 videos se regeneraron y en Descargas quedaron solo `cierreflow-<taller>.mp4` (se borraron las versiones anteriores `-con-audio` y las copias de prueba, a pedido del usuario); los JSON copian ahí.
+
+| Taller | Duración | Tamaño | Sonoridad | Pico |
+| --- | --- | --- | --- | --- |
+| GT Body Shop | 61.1 s | 6,458,748 bytes | −20.14 LUFS | −1.83 dBTP |
+| Autowax | 61.1 s | 6,490,360 bytes | −20.14 LUFS | −2.06 dBTP |
+| Chap's Automotriz | 61.1 s | 6,442,641 bytes | −20.15 LUFS | −1.97 dBTP |
+| El Garaje BodyShop | 61.1 s | 6,481,751 bytes | −20.14 LUFS | −1.97 dBTP |
+| Revolution Detailing | 61.1 s | 6,474,204 bytes | −20.15 LUFS | −1.97 dBTP |
+
+Medido con ffprobe y loudnorm sobre cada MP4 de Descargas (idéntico a `demo/videos/<taller>.mp4`); la seed quedó intacta en cada corrida.
