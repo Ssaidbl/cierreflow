@@ -17,6 +17,104 @@ export function sceneWindows(timeline) {
 /** Segundos de la transición (fundido) entre una escena y la siguiente. */
 export const SCENE_FADE = 0.6
 
+export const COVER_SECONDS = 3.5
+export const CLOSING_SECONDS = 4.5
+/** Historia "cotizaciones": el problema (chat que se arma en 3 pasos) y el cierre duran 5 s cada uno. */
+export const PROBLEM_SECONDS = 5
+export const QUOTE_CLOSING_SECONDS = 5
+/** Segundo en que aparece cada mensaje del chat del problema (el tercero trae el texto "…lo pienso"). */
+export const PROBLEM_STEPS = [0, 1.4, 2.8]
+/**
+ * Con portada, el problema entra por negro al final de la portada y va un poco más corto: segundos, desde que
+ * empieza ese fundido, en que el chat ya se ve completo, en que salen el segundo y el tercer mensaje, y en que
+ * termina la escena.
+ */
+export const COVER_PROBLEM_STEPS = [0.6, 1.7, 2.9]
+export const COVER_PROBLEM_SECONDS = 5.1
+/** Fundido de la escena inicial a la app (y de la portada al problema). */
+export const INTRO_FADE = 0.6
+/** Fundido corto entre un paso del chat del problema y el siguiente. */
+export const PROBLEM_XFADE = 0.3
+
+/**
+ * Escena inicial y cierre según la historia. `introSteps`: las imágenes fijas de la escena inicial, en orden; cada
+ * una (menos la primera) entra con un fundido de `fade` segundos centrado en el segundo `at`.
+ * - "clasica": la portada.
+ * - "cotizaciones": el chat del problema en 3 pasos; con `portada`, primero la portada (la misma, 3.5 s) y después
+ *   el problema, un poco más corto.
+ */
+export function storyLayout(config) {
+  if (config.historia !== 'cotizaciones') {
+    return {
+      intro: COVER_SECONDS,
+      closing: CLOSING_SECONDS,
+      introSteps: [{ card: 'cover' }],
+      introEvents: [],
+      cut: 'fade',
+      sceneCut: 'fade',
+    }
+  }
+  // Fundidos por color (no cruzados): nunca se ven dos pantallas, ni sus textos, encimadas.
+  const quotes = { closing: QUOTE_CLOSING_SECONDS, cut: 'fadeblack', sceneCut: 'fadewhite' }
+  const chat = (index, at) => ({
+    card: 'problem',
+    index,
+    at,
+    fade: PROBLEM_XFADE,
+    transition: 'fade',
+  })
+  if (!config.portada) {
+    return {
+      ...quotes,
+      intro: PROBLEM_SECONDS,
+      introSteps: [
+        { card: 'problem', index: 0 },
+        ...PROBLEM_STEPS.slice(1).map((at, i) => chat(i + 1, at)),
+      ],
+      introEvents: [
+        { type: 'pop', t: 0.25 },
+        ...PROBLEM_STEPS.slice(1).map((t) => ({ type: 'pop', t })),
+      ],
+    }
+  }
+  const start = COVER_SECONDS - INTRO_FADE
+  const [shown, ...changes] = COVER_PROBLEM_STEPS.map((t) => start + t)
+  return {
+    ...quotes,
+    intro: start + COVER_PROBLEM_SECONDS,
+    introSteps: [
+      { card: 'cover' },
+      {
+        card: 'problem',
+        index: 0,
+        at: start + INTRO_FADE / 2,
+        fade: INTRO_FADE,
+        transition: 'fadeblack',
+      },
+      ...changes.map((at, i) => chat(i + 1, at)),
+    ],
+    introEvents: [
+      { type: 'whoosh', t: start },
+      { type: 'pop', t: shown + 0.05 },
+      ...changes.map((t) => ({ type: 'pop', t })),
+    ],
+  }
+}
+
+/**
+ * Tramo de cada imagen de la escena inicial: `length` (segundos que dura su clip) y, menos en la primera, `offset`
+ * (segundo en que empieza el fundido con el que entra). El último clip termina en `intro`.
+ */
+export function introClips(layout) {
+  const steps = layout.introSteps
+  return steps.map((step, i) => {
+    const offset = i === 0 ? 0 : step.at - step.fade / 2
+    const next = steps[i + 1]
+    const end = next ? next.at + next.fade / 2 : layout.intro
+    return { ...step, offset, length: end - offset }
+  })
+}
+
 /**
  * Inicio de cada escena en el video de escenas cuando cada una entra con un fundido de `fade` segundos sobre la
  * anterior (se enciman `fade` segundos). Con `fade` = 0, una tras otra.

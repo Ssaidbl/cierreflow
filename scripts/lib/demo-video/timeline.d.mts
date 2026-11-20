@@ -36,6 +36,38 @@ export interface SceneWindow {
 
 export function sceneWindows(timeline: Pick<DemoTimeline, 'frames' | 'scenes'>): SceneWindow[]
 export const SCENE_FADE: number
+export const COVER_SECONDS: number
+export const CLOSING_SECONDS: number
+export const PROBLEM_SECONDS: number
+export const QUOTE_CLOSING_SECONDS: number
+export const PROBLEM_STEPS: number[]
+export const COVER_PROBLEM_STEPS: number[]
+export const COVER_PROBLEM_SECONDS: number
+export const INTRO_FADE: number
+export const PROBLEM_XFADE: number
+
+export type SoundEvent = { type: 'pop' | 'key' | 'ding' | 'coin' | 'whoosh'; t: number }
+/** Imagen fija de la escena inicial; menos la primera, entra con un fundido de `fade` s centrado en `at`. */
+export interface IntroStep {
+  card: 'cover' | 'problem'
+  /** Paso del chat del problema (0 a 2). */
+  index?: number
+  at?: number
+  fade?: number
+  transition?: string
+}
+export interface StoryLayout {
+  intro: number
+  closing: number
+  introSteps: IntroStep[]
+  introEvents: SoundEvent[]
+  cut: string
+  sceneCut: string
+}
+export function storyLayout(config: { historia: string; portada?: boolean }): StoryLayout
+export function introClips(
+  layout: Pick<StoryLayout, 'intro' | 'introSteps'>,
+): (IntroStep & { offset: number; length: number })[]
 export function sceneOffsets(windows: Pick<SceneWindow, 'seconds'>[], fade?: number): number[]
 export function scenesDuration(windows: Pick<SceneWindow, 'seconds'>[], fade?: number): number
 export function subtitleTrack(

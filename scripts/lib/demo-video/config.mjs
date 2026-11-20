@@ -365,6 +365,10 @@ export function parseDemoConfig(raw, slug) {
       )
     }
   }
+  need(
+    data.portada === undefined || (quotes && typeof data.portada === 'boolean'),
+    '"portada": solo en "historia": "cotizaciones" (true = el video abre con la portada "Así se vería … en CierreFlow").',
+  )
   const chatRaw = data.problema?.chat ?? DEFAULT_PROBLEM_CHAT
   need(data.problema === undefined || quotes, '"problema": solo en "historia": "cotizaciones".')
   need(
@@ -389,6 +393,8 @@ export function parseDemoConfig(raw, slug) {
     sector,
     usuario: usuario.trim(),
     historia,
+    // La historia clásica siempre abre con la portada; en "cotizaciones" es opcional (antes del problema).
+    portada: quotes ? data.portada === true : true,
     oportunidades,
     problema: {
       chat: (Array.isArray(chatRaw) ? chatRaw : []).map((m) => ({

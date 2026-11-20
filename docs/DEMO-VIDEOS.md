@@ -82,13 +82,30 @@ Lo que cambia respecto a la historia clásica:
 - `subtitulos`: `problema`, `problemaRemate`, `agregar`, `tablero`, `seguimientos`, `whatsapp`, `ganar`; máximo 8
   palabras cada uno (el comando falla si no).
 - Un aviso fijo "Ejemplo con datos ficticios" bajo el celular durante todo el video. La portada (`-portada.jpg`) se
-  sigue generando como miniatura, pero no sale en el video.
+  sigue generando como miniatura, pero no sale en el video, salvo con `"portada": true` (ver abajo).
 - Cambios de escena con fundido por blanco (dentro del celular) y por negro (problema → app → cierre): nunca se ven
   dos pantallas, ni sus textos, encimadas.
 - Acercamientos con enfoque: solo el elemento acercado (el monto, el total, el botón) tiene que verse completo; lo
   que lo rodea puede salir del cuadro, como en un acercamiento de cámara. En el tablero, la columna de al lado (que ya
   se ve cortada) no cuenta.
-- Capturas: problema, tablero, WhatsApp, ganada y cierre.
+- Capturas: problema, tablero, WhatsApp, ganada y cierre (con `"portada": true`, primero la portada).
+
+### Con portada (`"portada": true`; ejemplos: `demo/sg-nitrocolor.json`, `demo/auto-repair-center-body-shop.json`)
+
+El video abre con la misma portada de los videos de prospección ("Así se vería … en CierreFlow", con "Ejemplo con
+datos ficticios", 3.5 s) y después sigue la historia de siempre. Para que el inicio no se alargue, el problema va un
+poco más corto: 4.5 s en vez de 5 (el chat se arma igual, en 3 pasos). El inicio completo dura 8 s y el video ≈ 72 s.
+
+| Segundo | Qué se ve |
+| --- | --- |
+| 0 – 2.9 | Portada. |
+| 2.9 – 3.5 | Fundido por negro (con "whoosh") de la portada al problema. |
+| 3.5 | Primer mensaje del chat ("pop"). |
+| 4.6 | Segundo mensaje. |
+| 5.8 | Tercer mensaje y el remate ("…y muchas se quedan en 'lo pienso'"). |
+| 7.4 – 8 | Fundido por negro a la app. |
+
+Sin `"portada"` (o con `false`), la historia sale como antes: `automotriz-muro` y `automotriz-hernandez` no cambian.
 
 Los nombres de los clientes son comunes ("Carlos Cantú"), no "… Demo": el usuario lo pidió para que el video sea
 creíble, y el aviso fijo dice que los datos son ficticios. Los teléfonos siguen en el rango ficticio.
@@ -188,7 +205,8 @@ y esa distancia baja a unos 17 dB.
 6. Arma el video con ffmpeg (`compose.mjs`, `cards.mjs`): celular con marco y esquinas redondeadas sobre el paisaje
    pixel art, fundidos de 0.6 s entre escenas, acercamientos suaves, subtítulos grandes en la franja superior que
    entran y salen con un fundido corto (nunca dos encimados), portada de 3.5 s ("Así se vería … en CierreFlow", con
-   la nota "Ejemplo con datos ficticios") y cierre de 4.5 s con la frase del JSON y, si `cierreContacto` no es
+   la nota "Ejemplo con datos ficticios"; el nombre del taller nunca se parte entre renglones del título: va completo
+   en un renglón o, si no cabe, en dos parejos, y si ni así cabe la letra del título se achica) y cierre de 4.5 s con la frase del JSON y, si `cierreContacto` no es
    `false`, "CierreFlow · cierreflow.contacto@gmail.com". Al final arma la hoja de contacto.
 
 Los emojis de la plantilla (👋) se dibujan con la fuente de emojis de Windows si existe

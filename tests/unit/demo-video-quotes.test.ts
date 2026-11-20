@@ -9,8 +9,12 @@ import {
   parseDemoConfig,
 } from '../../scripts/lib/demo-video/config.mjs'
 import {
+  COVER_SECONDS,
+  INTRO_FADE,
+  introClips,
   sceneWindows,
   soundEvents,
+  storyLayout,
   subtitleTrack,
   type DemoTimeline,
 } from '../../scripts/lib/demo-video/timeline.mjs'
@@ -35,7 +39,12 @@ const problemsOf = (raw: unknown) => {
 }
 
 describe('config del video demo: historia "cotizaciones"', () => {
-  for (const file of ['demo/automotriz-muro.json', 'demo/automotriz-hernandez.json']) {
+  for (const file of [
+    'demo/automotriz-muro.json',
+    'demo/automotriz-hernandez.json',
+    'demo/sg-nitrocolor.json',
+    'demo/auto-repair-center-body-shop.json',
+  ]) {
     it(`acepta ${file}: de 8 a 12 cotizaciones, montos de Monterrey y textos de máximo 8 palabras`, () => {
       const config = loadDemoConfig(file)
       expect(config.historia).toBe('cotizaciones')
@@ -166,5 +175,72 @@ describe('línea de tiempo: historia "cotizaciones"', () => {
       ['whoosh', 4.4],
     ])
     expect(events.filter((event) => event.type === 'coin')).toHaveLength(1)
+  })
+})
+
+describe('escena inicial: portada antes del problema ("portada": true)', () => {
+  const clipsOf = (config: { historia: string; portada?: boolean }) =>
+    introClips(storyLayout(config)).map((clip) => [
+      clip.card,
+      +clip.offset.toFixed(2),
+      +(clip.offset + clip.length).toFixed(2),
+    ])
+
+  it('"portada" solo existe en la historia "cotizaciones" y es opcional', () => {
+    expect(loadDemoConfig('demo/sg-nitrocolor.json').portada).toBe(true)
+    expect(loadDemoConfig('demo/auto-repair-center-body-shop.json').portada).toBe(true)
+    // Los videos ya enviados no cambian: sin portada.
+    expect(loadDemoConfig('demo/automotriz-muro.json').portada).toBe(false)
+    expect(loadDemoConfig('demo/automotriz-hernandez.json').portada).toBe(false)
+    // La historia clásica siempre abre con la portada.
+    expect(loadDemoConfig('demo/autowax.json').portada).toBe(true)
+    const autowax = JSON.parse(readFileSync('demo/autowax.json', 'utf8')) as Record<string, unknown>
+    expect(problemsOf({ ...autowax, portada: false })).toContain('"portada"')
+    expect(problemsOf({ ...structuredClone(muro), portada: 'sí' })).toContain('"portada"')
+  })
+
+  it('sin portada, "cotizaciones" sigue igual: 5 s de problema en 3 pasos', () => {
+    const layout = storyLayout({ historia: 'cotizaciones', portada: false })
+    expect(layout.intro).toBe(5)
+    expect(clipsOf({ historia: 'cotizaciones', portada: false })).toEqual([
+      ['problem', 0, 1.55],
+      ['problem', 1.25, 2.95],
+      ['problem', 2.65, 5],
+    ])
+    expect(layout.introEvents.map((event) => [event.type, event.t])).toEqual([
+      ['pop', 0.25],
+      ['pop', 1.4],
+      ['pop', 2.8],
+    ])
+  })
+
+  it('con portada: la misma portada de 3.5 s, fundido por negro y el problema más corto (8 s en total)', () => {
+    const layout = storyLayout({ historia: 'cotizaciones', portada: true })
+    const classic = storyLayout({ historia: 'clasica', portada: true })
+    expect(classic.intro).toBe(COVER_SECONDS)
+    expect(classic.introSteps).toEqual([{ card: 'cover' }])
+    expect(layout.intro).toBe(8)
+    const clips = introClips(layout)
+    // La portada dura lo mismo que en la historia clásica y sale con un fundido igual de largo.
+    expect(clips[0]).toMatchObject({ card: 'cover', offset: 0 })
+    expect(clips[0]!.length).toBeCloseTo(COVER_SECONDS, 6)
+    expect(clips[1]).toMatchObject({ card: 'problem', index: 0, transition: 'fadeblack' })
+    expect(clips[1]!.offset).toBeCloseTo(COVER_SECONDS - INTRO_FADE, 6)
+    expect(clips[1]!.fade).toBe(INTRO_FADE)
+    expect(clipsOf({ historia: 'cotizaciones', portada: true })).toEqual([
+      ['cover', 0, 3.5],
+      ['problem', 2.9, 4.75],
+      ['problem', 4.45, 5.95],
+      ['problem', 5.65, 8],
+    ])
+    // Un "whoosh" al salir de la portada y un "pop" por mensaje, ya con el chat a la vista.
+    expect(layout.introEvents.map((event) => [event.type, +event.t.toFixed(2)])).toEqual([
+      ['whoosh', 2.9],
+      ['pop', 3.55],
+      ['pop', 4.6],
+      ['pop', 5.8],
+    ])
+    // El texto del remate ("…lo pienso") se lee al menos 1.5 s antes de que empiece el fundido a la app.
+    expect(layout.intro - INTRO_FADE - 5.8).toBeGreaterThanOrEqual(1.5)
   })
 })

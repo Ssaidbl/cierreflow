@@ -61,6 +61,8 @@ export interface DemoConfig {
   sector: string
   usuario: string
   historia: DemoStory
+  /** El video abre con la portada "Así se vería … en CierreFlow" (siempre en "clasica"). */
+  portada: boolean
   oportunidades: DemoOpportunity[]
   problema: { chat: ProblemMessage[] }
   nuevoCliente: { nombre: string; telefono: string; servicio: string; valor: number }

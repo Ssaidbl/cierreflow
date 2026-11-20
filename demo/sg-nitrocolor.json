@@ -1,0 +1,149 @@
+{
+  "taller": "SG Nitrocolor",
+  "giro": "Hojalatería y pintura en Monterrey, NL",
+  "sector": "auto_repair",
+  "usuario": "Equipo",
+  "historia": "cotizaciones",
+  "portada": true,
+  "etapas": {
+    "abiertas": ["Nueva", "Cotización enviada", "Lo está pensando"],
+    "ganada": "Ganada",
+    "perdida": "Perdida"
+  },
+  "problema": {
+    "chat": [
+      {
+        "de": "cliente",
+        "texto": "Buenas, ¿cuánto sale pintar esta puerta?",
+        "foto": true
+      },
+      {
+        "de": "taller",
+        "texto": "Le queda en $3,800 ya pintada"
+      },
+      {
+        "de": "cliente",
+        "texto": "Gracias, lo pienso y le aviso"
+      }
+    ]
+  },
+  "oportunidades": [
+    {
+      "cliente": "Elena Cárdenas",
+      "servicio": "Rayón en cajuela",
+      "vehiculo": "Nissan Versa rojo",
+      "valor": 2300,
+      "etapa": "Nueva",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 1
+    },
+    {
+      "cliente": "Sergio Guajardo",
+      "servicio": "Pintura de cofre y facia",
+      "vehiculo": "VW Vento blanco",
+      "valor": 6200,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -2,
+      "creadaHace": 4
+    },
+    {
+      "cliente": "Paola Montemayor",
+      "servicio": "Golpe en puerta delantera",
+      "vehiculo": "Kia Rio azul",
+      "valor": 4100,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 3
+    },
+    {
+      "cliente": "Arturo Lozano",
+      "servicio": "Pintura completa",
+      "vehiculo": "Chevrolet Aveo gris",
+      "valor": 17500,
+      "etapa": "Cotización enviada",
+      "seguimiento": "programado",
+      "seguimientoDias": 2,
+      "creadaHace": 6
+    },
+    {
+      "cliente": "Claudia Garza",
+      "servicio": "Pintura de salpicadera",
+      "vehiculo": "Honda City plata",
+      "valor": 6900,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -3,
+      "creadaHace": 8,
+      "abrir": true
+    },
+    {
+      "cliente": "Manuel Tamez",
+      "servicio": "Defensa trasera y calavera",
+      "vehiculo": "Nissan NP300 blanca",
+      "valor": 11900,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 6,
+      "ganar": true
+    },
+    {
+      "cliente": "Brenda Villarreal",
+      "servicio": "Pulido y encerado",
+      "vehiculo": "Mazda 2 rojo",
+      "valor": 1900,
+      "etapa": "Lo está pensando",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 5
+    },
+    {
+      "cliente": "Rogelio Sáenz",
+      "servicio": "Pintura de costado",
+      "vehiculo": "Toyota Corolla gris",
+      "valor": 8800,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 12
+    },
+    {
+      "cliente": "Karina Zambrano",
+      "servicio": "Rayón en puerta",
+      "vehiculo": "Hyundai i10 blanco",
+      "valor": 2700,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 9
+    },
+    {
+      "cliente": "Iván Quintanilla",
+      "servicio": "Golpe en cofre",
+      "vehiculo": "Chevrolet Spark rojo",
+      "valor": 4500,
+      "etapa": "Perdida",
+      "seguimiento": "sin",
+      "creadaHace": 10
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Adriana Chapa",
+    "telefono": "+1 202 555 0150",
+    "servicio": "Golpe en defensa — Sentra gris",
+    "valor": 5400
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludo de SG Nitrocolor 👋 ¿Pudiste revisar la cotización que te mandamos?\n\n{servicio}: {monto}\n\nSi gustas, te apartamos lugar esta semana. Cualquier duda, aquí estamos."
+  },
+  "cierre": "Ninguna cotización se te vuelve a enfriar · CierreFlow",
+  "cierreContacto": false,
+  "audio": {
+    "lufs": -22,
+    "musica": "fondo",
+    "efectosDb": 20,
+    "realceDb": 3
+  }
+}

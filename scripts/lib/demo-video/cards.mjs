@@ -110,12 +110,16 @@ function fitText() {
   return [...document.querySelectorAll('.fit')].every((el) => el.dataset.fit === 'ok')
 }
 
+/**
+ * Portada. El nombre del taller es un bloque que nunca se parte entre renglones del título: va completo en un
+ * renglón y, si no cabe, en dos parejos (ver fitCover).
+ */
 const coverHtml = (taller) =>
   page(
     `<img class="art" src="${landscape('login')}" alt="">
      <div class="shade"></div>
      <p class="brand">CierreFlow</p>
-     <div class="title"><h1>Así se vería <span>${escapeHtml(taller)}</span> en CierreFlow</h1>
+     <div class="title"><h1>Así se vería <span class="name">${escapeHtml(taller)}</span> en CierreFlow</h1>
        <p class="note">Ejemplo con datos ficticios</p></div>`,
     `.shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20,19,17,.55) 0%,
        rgba(20,19,17,.05) 30%, rgba(20,19,17,.25) 50%, rgba(20,19,17,.88) 100%); }
@@ -124,9 +128,38 @@ const coverHtml = (taller) =>
      .title { position: absolute; left: 80px; right: 80px; bottom: 260px; }
      h1 { color: #fff; font-size: 104px; font-weight: 760; line-height: 1.04; letter-spacing: -0.03em;
        text-shadow: 0 4px 18px rgba(0,0,0,.45); text-wrap: balance; }
-     h1 span { color: #9fd0f5; }
+     .name { display: inline-block; max-width: 100%; vertical-align: top; color: #9fd0f5; text-wrap: balance; }
      .note { margin-top: 40px; color: rgba(255,255,255,.82); font-size: 36px; font-weight: 500; }`,
   )
+
+/**
+ * El nombre del taller en la portada: completo en un renglón o, si no cabe, en dos, sin cortar ninguna palabra. Si
+ * ni así cabe, la letra de todo el título se achica. Corre en la página de Playwright antes de la captura.
+ */
+function fitCover() {
+  const title = document.querySelector('h1')
+  const name = title.querySelector('.name')
+  const rows = () => {
+    const range = document.createRange()
+    range.selectNodeContents(name)
+    return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+  }
+  const fits = () => {
+    const box = title.getBoundingClientRect()
+    const rects = [...title.querySelectorAll('*'), title].flatMap((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return [...range.getClientRects()]
+    })
+    return rows() <= 2 && rects.every((rect) => rect.right <= box.right + 0.5)
+  }
+  let size = parseFloat(getComputedStyle(title).fontSize)
+  while (!fits() && size > 60) {
+    size -= 2
+    title.style.fontSize = `${size}px`
+  }
+  return fits()
+}
 
 /**
  * Cierre: la frase del JSON. Lo que va después del último " · " sale como firma, en azul ("Ningún pedido se te
@@ -222,10 +255,10 @@ export async function renderCards({ config, subtitles, dir }) {
   try {
     const context = await browser.newContext({ viewport: CANVAS, deviceScaleFactor: 1 })
     const page_ = await context.newPage()
-    const shot = async (name, html, transparent, clip) => {
+    const shot = async (name, html, transparent, clip, fit = fitText) => {
       await page_.setContent(html, { waitUntil: 'load' })
       await page_.evaluate(() => document.fonts.ready)
-      if (!(await page_.evaluate(fitText))) {
+      if (!(await page_.evaluate(fit))) {
         throw new Error(`El texto de "${name}" no cabe ni con letra chica; acórtalo.`)
       }
       const path = join(dir, `${name}.png`)
@@ -242,7 +275,7 @@ export async function renderCards({ config, subtitles, dir }) {
         width: PHONE.width,
         height: PHONE.height,
       }),
-      cover: await shot('portada', coverHtml(config.taller), false),
+      cover: await shot('portada', coverHtml(config.taller), false, undefined, fitCover),
       closing: await shot(
         'cierre',
         closingHtml(config.cierre, config.cierreContacto ?? true, quotes ? config.taller : null),

@@ -1605,3 +1605,53 @@ Received: true") y pasa después.
 Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 681 pruebas), `pnpm build`
 (exit 0), `pnpm test:e2e` (128 pruebas, seed intacta).
 
+
+### Videos con portada: SG Nitrocolor y Auto Repair Center Body Shop (2026-11-20)
+
+El usuario pidió que los videos de cierre de venta empiecen con la misma portada del video de Autowax (paisaje pixel
+art, "Así se vería <taller> en CierreFlow", "Ejemplo con datos ficticios", misma tipografía y 3.5 s) y que después
+siga el guion de cotizaciones, con 60 a 75 s en total. Solo para estos dos talleres; los de Automotriz Muro y
+Automotriz Hernández ya se enviaron y no se volvieron a generar (archivos de las 15:54 y 15:58, sin tocar). Solo base
+local; sin cambios en la app ni de SQL.
+
+**Hecho (solo en el generador)**
+- `"portada": true` (opcional, solo en `"historia": "cotizaciones"`): el video abre con la portada y después va el
+  problema, acortado de 5 a 4.5 s para que el inicio no se alargue (inicio de 8 s: portada 0–2.9, fundido por negro
+  con "whoosh", mensajes del chat en 3.5, 4.6 y 5.8 s, fundido a la app en 7.4). Sin la opción, la historia sale
+  exactamente como antes (prueba unitaria con los mismos tiempos de Muro y Hernández).
+- La escena inicial ahora se describe en un solo lugar (`storyLayout` e `introClips` en `timeline.mjs`, sin ffmpeg ni
+  navegador, con pruebas); `compose.mjs` solo la dibuja.
+- Portada: el nombre del taller ya no se parte entre renglones del título. Va completo en un renglón; si no cabe, en
+  dos parejos sin cortar palabras; si ni así, la letra de todo el título se achica (`fitCover` en `cards.mjs`). La de
+  Autowax sale igual que antes. Probado con 9 nombres, de "Autowax" a uno de 60 caracteres.
+- `demo/sg-nitrocolor.json` y `demo/auto-repair-center-body-shop.json` (no existían): hojalatería y pintura en
+  Monterrey, embudo Nueva · Cotización enviada · Lo está pensando · Ganada · Perdida, 10 cotizaciones + 1 en "Agregar
+  rápido", de $1,800 a $17,500, clientes y teléfonos inventados. Los mensajes solo dicen lo que cada taller publica
+  ("Dejamos tu carro como nuevo" es de la página de Auto Repair).
+- 3 pruebas unitarias nuevas y los dos JSON agregados a las pruebas de configuración.
+
+**Revisión (hoja de contacto, un cuadro cada 2 s, y cuadros a tamaño completo: 22 del inicio y 36 del resto en SG
+Nitrocolor; 10 y 36 en Auto Repair Center)** — 1 vuelta cada uno, sin correcciones al video:
+- Portada: "SG Nitrocolor" en un renglón; "Auto Repair / Center Body Shop" en dos, sin cortes, con la letra de
+  siempre (104 px). En el cierre, los dos nombres completos en un renglón.
+- Sin errores en pantalla, sin cargas a la vista, sin texto encimado en los cambios de escena, subtítulos acordes.
+- Montos comprobados. SG Nitrocolor: 7 activas por $50,800.00 → 8 por $56,200.00 (7,700 + 27,800 + 20,700); Ganada
+  $11,500.00 → $23,400.00; 7 activas por $44,300.00; ventas $23,400.00, 3 ganadas, tasa de cierre 75 %. Auto Repair
+  Center: 7 por $52,500.00 → 8 por $58,900.00 (8,900 + 27,200 + 22,800); Ganada $12,300.00 → $25,700.00; 7 activas por
+  $45,500.00; ventas $25,700.00, 3 ganadas, 75 %.
+- **Nota (app, no se tocó):** en el encabezado de la app en celular, el nombre largo sale como "Auto Repair Center
+  Bo…" (puntos suspensivos de la app). Se ve unos 2 s en total (al entrar al tablero y al entrar a Seguimientos). En la
+  portada, el mensaje de WhatsApp y el cierre el nombre va completo.
+
+**Resultado**
+| Video | Duración | Tamaño | Audio |
+| --- | --- | --- | --- |
+| `demo/videos/sg-nitrocolor.mp4` | 71.3 s | 8,588,828 bytes | −22.1 LUFS, pico −2.4 dBTP |
+| `demo/videos/auto-repair-center-body-shop.mp4` | 72.3 s | 8,716,622 bytes | −22.1 LUFS, pico −2.3 dBTP |
+
+Ambos 1080×1920 H.264 30 fps, AAC estéreo 48 kHz (ffprobe). Copias idénticas (`cmp`) en
+`Downloads/cierreflow-<taller>.mp4`, con su hoja de contacto. En las dos corridas: "Negocio temporal borrado; la seed
+quedó intacta."
+
+Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 686 pruebas), `pnpm build`
+(exit 0). No se corrió `pnpm test:e2e` (no se tocó la app).

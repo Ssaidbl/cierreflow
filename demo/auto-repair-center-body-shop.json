@@ -1,0 +1,149 @@
+{
+  "taller": "Auto Repair Center Body Shop",
+  "giro": "Hojalatería y pintura en Monterrey, NL",
+  "sector": "auto_repair",
+  "usuario": "Equipo",
+  "historia": "cotizaciones",
+  "portada": true,
+  "etapas": {
+    "abiertas": ["Nueva", "Cotización enviada", "Lo está pensando"],
+    "ganada": "Ganada",
+    "perdida": "Perdida"
+  },
+  "problema": {
+    "chat": [
+      {
+        "de": "cliente",
+        "texto": "Hola, ¿en cuánto me arreglan este golpe?",
+        "foto": true
+      },
+      {
+        "de": "taller",
+        "texto": "Queda en $5,200 con pintura"
+      },
+      {
+        "de": "cliente",
+        "texto": "Ok, lo pienso y le aviso"
+      }
+    ]
+  },
+  "oportunidades": [
+    {
+      "cliente": "Diego Peña",
+      "servicio": "Rayón en salpicadera",
+      "vehiculo": "Kia Forte gris",
+      "valor": 2500,
+      "etapa": "Nueva",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 1
+    },
+    {
+      "cliente": "Laura Ayala",
+      "servicio": "Pintura de puerta",
+      "vehiculo": "Nissan March blanco",
+      "valor": 4800,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -2,
+      "creadaHace": 4
+    },
+    {
+      "cliente": "Humberto Reyna",
+      "servicio": "Golpe en cajuela",
+      "vehiculo": "VW Jetta plata",
+      "valor": 5600,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 3
+    },
+    {
+      "cliente": "Norma Cisneros",
+      "servicio": "Pintura completa",
+      "vehiculo": "Honda Fit rojo",
+      "valor": 16800,
+      "etapa": "Cotización enviada",
+      "seguimiento": "programado",
+      "seguimientoDias": 2,
+      "creadaHace": 6
+    },
+    {
+      "cliente": "Alberto Benavides",
+      "servicio": "Golpe y pintura de facia",
+      "vehiculo": "Toyota Yaris azul",
+      "valor": 7600,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -3,
+      "creadaHace": 8,
+      "abrir": true
+    },
+    {
+      "cliente": "Silvia Rangel",
+      "servicio": "Costado y espejo lateral",
+      "vehiculo": "Ford Ranger negra",
+      "valor": 13400,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 6,
+      "ganar": true
+    },
+    {
+      "cliente": "Tomás Garza",
+      "servicio": "Pulido de faros",
+      "vehiculo": "Chevrolet Onix gris",
+      "valor": 1800,
+      "etapa": "Lo está pensando",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 5
+    },
+    {
+      "cliente": "Rebeca Luna",
+      "servicio": "Pintura de cofre",
+      "vehiculo": "Mazda CX-5 blanca",
+      "valor": 9200,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 12
+    },
+    {
+      "cliente": "Emilio Cantú",
+      "servicio": "Rayón en puerta",
+      "vehiculo": "Nissan Kicks rojo",
+      "valor": 3100,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 9
+    },
+    {
+      "cliente": "Yolanda Meza",
+      "servicio": "Golpe en defensa",
+      "vehiculo": "Chevrolet Beat azul",
+      "valor": 3900,
+      "etapa": "Perdida",
+      "seguimiento": "sin",
+      "creadaHace": 10
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Gerardo Salinas",
+    "telefono": "+1 202 555 0150",
+    "servicio": "Golpe en puerta trasera — Versa blanco",
+    "valor": 6400
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludo de Auto Repair Center Body Shop 👋 ¿Pudiste revisar la cotización que te mandamos?\n\n{servicio}: {monto}\n\nDejamos tu carro como nuevo. ¿Te aparto lugar esta semana?"
+  },
+  "cierre": "Ninguna cotización se te vuelve a enfriar · CierreFlow",
+  "cierreContacto": false,
+  "audio": {
+    "lufs": -22,
+    "musica": "fondo",
+    "efectosDb": 20,
+    "realceDb": 3
+  }
+}
