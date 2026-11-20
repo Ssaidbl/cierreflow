@@ -585,8 +585,7 @@ async function recordQuoteStory({
     })
 
   // b) Registrar una cotización en segundos, desde el celular. La escena se corta justo después de tocar
-  // "Agregar" (mientras el panel se cierra, la app muestra un instante el aviso de contacto repetido con el nombre
-  // recién guardado); la siguiente muestra la tarjeta ya en su etapa.
+  // "Agregar" y la siguiente muestra la tarjeta ya en su etapa (un corte más ágil que ver cerrarse el panel).
   await runScene('agregar', null, boardReady, async ({ at, zoom, type, now }) => {
     await at(0.7)
     await tapOn(page.getByRole('button', { name: 'Agregar rápido' }))

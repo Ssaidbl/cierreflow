@@ -305,3 +305,53 @@ test('en escritorio: panel a la derecha, validación en línea, accesible; cerra
   await expect(fresh.getByLabel('Nombre', { exact: true })).toHaveValue('')
   expect(posts).toBe(0)
 })
+
+test('al guardar, el panel se cierra sin mostrar un instante el aviso de contacto repetido', async ({
+  page,
+  tenant,
+}) => {
+  const name = `Mariana ${unique('Treviño')}`
+  const phone = uniquePhone()
+
+  await page.setViewportSize(MOBILE)
+  await signInToTenant(page, tenant)
+  const sheet = await openQuickAdd(page)
+
+  // La revisión de nombre ya corrió con este nombre (sin coincidencias) antes de guardar.
+  const nameChecked = page.waitForResponse(
+    (response) =>
+      response.url().includes('/rest/v1/rpc/find_contact_duplicates') &&
+      (response.request().postData() ?? '').includes(name),
+  )
+  await sheet.getByLabel('Nombre', { exact: true }).fill(name)
+  await nameChecked
+  await sheet.getByLabel('Teléfono', { exact: true }).fill(phone.typed)
+  await sheet.getByLabel('¿Qué le interesa?').fill(unique('Golpe en defensa'))
+  await expect(sheet.getByText('Parece que este contacto ya existe')).toHaveCount(0)
+
+  // Cualquier aparición del aviso, aunque dure unos milisegundos mientras el panel se cierra, queda anotada.
+  // (Expresión como texto: este tsconfig no incluye los tipos del DOM.)
+  await page.evaluate(`(() => {
+    window.__duplicateAlertSeen = false
+    const check = () => {
+      if ((document.body.textContent || '').includes('Parece que este contacto ya existe')) {
+        window.__duplicateAlertSeen = true
+      }
+    }
+    new MutationObserver(check).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })()`)
+
+  await sheet.getByRole('button', { name: 'Agregar', exact: true }).click()
+  await expect(page.getByText(`Agregamos a ${name} con su oportunidad.`)).toBeVisible()
+  await expect(sheet).toBeHidden()
+  // Más que la pausa de la revisión (400 ms) y la nueva consulta después de guardar.
+  await page.waitForTimeout(1500)
+  expect(await page.evaluate('window.__duplicateAlertSeen')).toBe(false)
+
+  // Al volver a abrirlo, vacío y sin aviso; con el mismo nombre, el aviso sí sale (el contacto ya existe).
+  const again = await openQuickAdd(page)
+  await expect(again.getByLabel('Nombre', { exact: true })).toHaveValue('')
+  await expect(again.getByText('Parece que este contacto ya existe')).toHaveCount(0)
+  await again.getByLabel('Nombre', { exact: true }).fill(name)
+  await expect(again.getByText('Parece que este contacto ya existe')).toBeVisible()
+})

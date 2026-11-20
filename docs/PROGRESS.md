@@ -1579,6 +1579,29 @@ Comprobación de que la historia clásica no se rompió: `pnpm demo:video` con u
 Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 681 pruebas), `pnpm build`
 (exit 0). Sin cambios de SQL ni de la app.
 
-**Pendiente (app, no se tocó):** al guardar en "Agregar rápido", mientras el panel se cierra, el formulario se vacía y
-aparece un instante el aviso de contacto repetido con el nombre recién guardado.
+**Pendiente (app, no se tocó en esta tarea):** al guardar en "Agregar rápido", mientras el panel se cierra, el
+formulario se vacía y aparece un instante el aviso de contacto repetido con el nombre recién guardado. Corregido en la
+tarea siguiente.
+
+### "Agregar rápido": sin aviso de contacto repetido al cerrarse (2026-11-20)
+
+Se vio al grabar el video de Automotriz Muro: al tocar "Agregar", mientras el panel se cerraba (~0.4 s), salía "Parece
+que este contacto ya existe · Ya tienes a <el nombre recién guardado>" con el formulario ya vacío.
+
+**Causa:** al guardar, el formulario se vacía y se invalidan las consultas de contactos. La revisión de nombre usa el
+nombre con una pausa de 400 ms, así que se volvía a consultar con el nombre anterior, encontraba el contacto recién
+creado y el aviso salía en el panel que todavía se estaba cerrando. Con el teléfono no pasaba porque ya solo contaba
+lo revisado con el teléfono escrito en ese momento.
+
+**Corrección** (`src/features/quick-add/components/quick-add-sheet.tsx`): el aviso de nombre solo cuenta lo revisado
+con el nombre que está escrito ahora (la base compara el nombre completo, sin mayúsculas), igual que el teléfono.
+También cubre "Cancelar" y cualquier cambio del nombre: un aviso calculado con otro nombre ya no aplica.
+
+**Prueba:** `tests/e2e/quick-add.spec.ts` "al guardar, el panel se cierra sin mostrar un instante el aviso de contacto
+repetido": anota con un MutationObserver cualquier aparición del aviso desde el toque hasta 1.5 s después de cerrarse,
+y comprueba que al volver a escribir el mismo nombre el aviso sí sale. Falló antes de la corrección ("Expected: false,
+Received: true") y pasa después.
+
+Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 681 pruebas), `pnpm build`
+(exit 0), `pnpm test:e2e` (128 pruebas, seed intacta).
 

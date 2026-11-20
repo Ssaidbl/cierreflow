@@ -227,9 +227,18 @@ function QuickAddForm({
       ? found.match
       : undefined
   const confirmed = phoneMatch !== undefined && sameAs === phoneMatch.id
-  const nameMatches = (nameCheck.data ?? []).filter(
-    (match) => match.reason === 'name' && match.id !== phoneMatch?.id,
-  )
+  // Igual con el nombre (la base lo compara completo, sin mayúsculas): una revisión hecha con otro nombre ya no
+  // aplica. Sin esto, al guardar, el formulario se vacía pero la revisión del nombre anterior (que sigue 400 ms
+  // en la pausa) se vuelve a consultar, encuentra el contacto recién creado y el aviso sale mientras el panel se
+  // cierra.
+  const nameIsCurrent =
+    debouncedName.toLocaleLowerCase('es-MX') ===
+    quickAddDisplayName(name).toLocaleLowerCase('es-MX')
+  const nameMatches = nameIsCurrent
+    ? (nameCheck.data ?? []).filter(
+        (match) => match.reason === 'name' && match.id !== phoneMatch?.id,
+      )
+    : []
 
   /** Nada se agrega sin respuesta: se pide responder y el foco va a la pregunta (en cuanto aparezca). */
   function askFirst(next?: { phone: string; match: DuplicateMatch }) {

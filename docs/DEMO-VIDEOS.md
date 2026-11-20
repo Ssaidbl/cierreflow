@@ -64,7 +64,7 @@ que cotiza por WhatsApp. `demo/automotriz-muro.json` y `demo/automotriz-hernande
 | Escena | Segundos | Texto en pantalla (por defecto) | Qué se ve |
 | --- | --- | --- | --- |
 | El problema | 5 | "Cotizas por WhatsApp…" → "…y muchas se quedan en 'lo pienso'" | Ilustración de un chat (no es la app ni WhatsApp) que se arma en 3 pasos, con un "pop" por mensaje. |
-| Registrar | ~15 | "Registra una cotización en segundos" | "Agregar rápido" escrito a velocidad humana; corte justo después de "Agregar" y la tarjeta nueva de cerca. |
+| Registrar | ~15 | "Registra una cotización en segundos" | "Agregar rápido" escrito a velocidad humana; corte justo después de "Agregar" (más ágil que ver cerrarse el panel) y la tarjeta nueva de cerca. |
 | Tablero | 13 | "Cada etapa, con su dinero en juego" | El total en juego y el total de cada etapa abierta, de cerca. |
 | Seguimientos | 7 | "Hoy te dice a quién escribirle" | La cotización más atrasada (`"abrir": true`). |
 | WhatsApp | 10 | "El mensaje ya va escrito" | Plantilla elegida, mensaje listo y "Abrir WhatsApp" resaltado sin abrirse. |
