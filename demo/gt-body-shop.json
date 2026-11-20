@@ -1,0 +1,52 @@
+{
+  "taller": "GT Body Shop",
+  "giro": "Taller automotriz",
+  "sector": "general",
+  "usuario": "Equipo",
+  "oportunidades": [
+    {
+      "cliente": "Laura Demo",
+      "servicio": "Pintura de 2 puertas",
+      "vehiculo": "Audi Q3",
+      "valor": 9500,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido"
+    },
+    {
+      "cliente": "Ricardo Demo",
+      "servicio": "Pintura de 6 piezas + pulida espejo",
+      "vehiculo": "Mazda 3",
+      "valor": 14000,
+      "etapa": "Negociación",
+      "seguimiento": "programado"
+    },
+    {
+      "cliente": "Fernanda Demo",
+      "servicio": "Hojalatería y pintura de facia",
+      "vehiculo": "Nissan Versa",
+      "valor": 4800,
+      "etapa": "Nuevo",
+      "seguimiento": "sin"
+    },
+    {
+      "cliente": "Jorge Demo",
+      "servicio": "Pulido y pintura de rines",
+      "vehiculo": "Jetta",
+      "valor": 3200,
+      "etapa": "Ganado",
+      "seguimiento": "sin"
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mónica Demo",
+    "telefono": "+1 202 555 0111",
+    "servicio": "Pintura de cofre Kia Rio",
+    "valor": 5200
+  },
+  "plantilla": {
+    "nombre": "Seguimiento con promoción",
+    "texto": "Hola {nombre}, te saludamos de GT Body Shop 👋 ¿Pudiste revisar la cotización de {servicio}? Aprovecha que tenemos la promoción de pulida con acabado espejo. ¿Te agendamos?"
+  },
+  "cierre": "Se los dejo listo con sus trabajos esta semana. ¿Les marco 10 minutos?",
+  "copiarA": "/mnt/c/Users/bns69/Downloads/cierreflow-gt-body-shop.mp4"
+}

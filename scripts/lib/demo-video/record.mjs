@@ -1,0 +1,323 @@
+/* global document, window */
+// Grabación de las 5 escenas en la app LOCAL con Playwright (celular 390×844, densidad 2). La pantalla se
+// captura cuadro por cuadro con el screencast de Chromium (JPEG de alta calidad, con la hora de cada cuadro) y
+// cada escena deja su inicio, su fin y sus acercamientos en un registro que usa compose.mjs.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+import { chromium } from '@playwright/test'
+
+import { DEMO_STYLE, emojiFontStyle, installDemoOverlay } from './overlay.mjs'
+import { isLocalUrl } from './local.mjs'
+
+export const VIEWPORT = { width: 390, height: 844 }
+export const DPR = 2
+const EMOJI_PATH = '/__demo-video/emoji.ttf'
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Ancho y alto de un JPEG (marcador SOF). */
+export function jpegSize(bytes) {
+  let i = 2
+  while (i + 9 < bytes.length && bytes[i] === 0xff) {
+    const marker = bytes[i + 1]
+    if (marker >= 0xc0 && marker <= 0xc3) {
+      return { width: bytes.readUInt16BE(i + 7), height: bytes.readUInt16BE(i + 5) }
+    }
+    i += 2 + bytes.readUInt16BE(i + 2)
+  }
+  return null
+}
+
+/** Pseudoaleatorio con semilla: el ritmo al escribir varía, pero igual en cada corrida. */
+function random(seed) {
+  let state = seed
+  return () => {
+    state = (state * 1664525 + 1013904223) % 4294967296
+    return state / 4294967296
+  }
+}
+
+export async function recordScenes({
+  baseUrl,
+  organizationId,
+  email,
+  password,
+  config,
+  workDir,
+  emojiFont,
+  log,
+}) {
+  const framesDir = join(workDir, 'frames')
+  mkdirSync(framesDir, { recursive: true })
+  // Sin esta bandera el screencast entrega cuadros de 390×844 aunque la página tenga densidad 2.
+  const browser = await chromium.launch({ args: [`--force-device-scale-factor=${DPR}`] })
+  try {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      deviceScaleFactor: DPR,
+      isMobile: true,
+      hasTouch: true,
+      locale: 'es-MX',
+      timezoneId: 'America/Mexico_City',
+      serviceWorkers: 'block',
+      reducedMotion: 'no-preference',
+    })
+    // Solo la app local y Supabase local. Todo lo demás (incluido wa.me) se bloquea.
+    const blocked = new Set()
+    await context.route('**/*', async (route) => {
+      const url = route.request().url()
+      if (emojiFont && new URL(url).pathname === EMOJI_PATH) {
+        return route.fulfill({ path: emojiFont, contentType: 'font/ttf' })
+      }
+      if (isLocalUrl(url)) return route.continue()
+      blocked.add(new URL(url).origin)
+      return route.abort('blockedbyclient')
+    })
+    const css = DEMO_STYLE + (emojiFont ? emojiFontStyle(`${baseUrl}${EMOJI_PATH}`) : '')
+    await context.addInitScript(installDemoOverlay, css)
+    await context.addInitScript(() => {
+      window.open = () => null
+    })
+
+    const page = await context.newPage()
+    page.setDefaultTimeout(15_000)
+    const base = `${baseUrl}/app/${organizationId}`
+
+    // Inicio de sesión (no se graba).
+    await page.goto(`${baseUrl}/login`)
+    await page.getByLabel('Correo').fill(email)
+    await page.getByLabel('Contraseña').fill(password)
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click()
+    await page.waitForURL(new RegExp(`/app/${organizationId}$`))
+    await page.getByTestId('dashboard-sales-amount').waitFor()
+
+    // Screencast: cada cuadro con la hora (ms) en que llegó; el mismo reloj que las marcas de las escenas.
+    const frames = []
+    const writes = []
+    const cdp = await context.newCDPSession(page)
+    let frameSize = null
+    cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
+      const at = Date.now()
+      const file = `f${String(frames.length).padStart(6, '0')}.jpg`
+      const bytes = Buffer.from(data, 'base64')
+      frameSize ??= jpegSize(bytes)
+      frames.push({ file, at })
+      writes.push(writeFile(join(framesDir, file), bytes))
+      cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+    })
+    await cdp.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: 88,
+      maxWidth: VIEWPORT.width * DPR,
+      maxHeight: VIEWPORT.height * DPR,
+      everyNthFrame: 1,
+    })
+
+    const scenes = []
+    const pick = random(20261120)
+    const runScene = async (key, seconds, prepare, act) => {
+      await prepare()
+      await sleep(400)
+      const scene = { key, seconds, start: Date.now(), zooms: [], marks: {} }
+      const at = async (second) => {
+        const wait = scene.start + second * 1000 - Date.now()
+        if (wait > 0) await sleep(wait)
+      }
+      const now = () => (Date.now() - scene.start) / 1000
+      /**
+       * Acercamiento a un elemento, de `from` a `to` segundos. El punto fijo (px CSS) es su centro si cabe
+       * completo a esa escala; si no, su borde izquierdo (o superior), para que el texto no se corte al inicio.
+       */
+      const zoom = async (locator, from, to, scale) => {
+        const box = await locator.boundingBox()
+        if (!box) return
+        const axis = (start, size, view) =>
+          size * scale <= view * 0.9 ? start + size / 2 : Math.max(0, start - 12)
+        scene.zooms.push({
+          from,
+          to,
+          scale,
+          x: axis(box.x, box.width, VIEWPORT.width),
+          y: axis(box.y, box.height, VIEWPORT.height),
+        })
+      }
+      const type = async (text) => {
+        for (const char of text) {
+          await page.keyboard.type(char)
+          await sleep(char === ' ' ? 120 + pick() * 90 : 55 + pick() * 70)
+        }
+      }
+      await act({ at, now, zoom, type, mark: (name) => (scene.marks[name] = now()) })
+      await at(seconds)
+      scene.end = Date.now()
+      const extra = (scene.end - scene.start) / 1000 - seconds
+      if (extra > 0.05) log(`  ⚠ La escena "${key}" duró ${extra.toFixed(2)} s de más.`)
+      scenes.push(scene)
+    }
+
+    const tapOn = (locator) => locator.tap()
+
+    // 1) Inicio: "Hola… · Así va GT Body Shop".
+    await runScene(
+      'inicio',
+      8,
+      async () => {
+        await page.goto(base)
+        await page.getByTestId('dashboard-sales-amount').waitFor()
+      },
+      async ({ zoom }) => {
+        const title = page.getByRole('heading', { level: 1 }).first()
+        await zoom(title.locator('xpath=..'), 1.2, 6.6, 1.35)
+      },
+    )
+
+    // 2) Tablero: las 4 oportunidades, deslizando de columna en columna.
+    const boardReady = async () => {
+      await page.goto(`${base}/oportunidades`)
+      await page.getByRole('list', { name: 'Oportunidades en Nuevo' }).waitFor()
+      await page.getByText(config.oportunidades[0].titulo).first().waitFor()
+    }
+    const stagesWithLeads = [...new Set(config.oportunidades.map((op) => op.etapa))]
+    await runScene('tablero', 12, boardReady, async ({ at }) => {
+      const columnLeft = (stage) =>
+        page.evaluate((name) => {
+          const scroller = document.querySelector('[aria-label="Tablero de oportunidades"]')
+          const list = document.querySelector(`[aria-label="Oportunidades en ${name}"]`)
+          const column = list?.closest('li')
+          const first = scroller?.querySelector('ol > li')
+          if (!scroller || !column || !first) return null
+          const pad =
+            first.getBoundingClientRect().left -
+            scroller.getBoundingClientRect().left +
+            scroller.scrollLeft
+          return (
+            scroller.scrollLeft +
+            column.getBoundingClientRect().left -
+            scroller.getBoundingClientRect().left -
+            pad
+          )
+        }, stage)
+      const order = await page.evaluate(() =>
+        [...document.querySelectorAll('[aria-label^="Oportunidades en "]')].map((el) =>
+          el.getAttribute('aria-label').replace('Oportunidades en ', ''),
+        ),
+      )
+      const targets = stagesWithLeads
+        .filter((stage) => order.includes(stage))
+        .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+        .slice(1)
+      const plan = [1.6, 5.0, 8.4]
+      for (const [index, stage] of targets.slice(0, plan.length).entries()) {
+        await at(plan[index])
+        const left = await columnLeft(stage)
+        if (left !== null) {
+          await page.evaluate(
+            ([l]) => window.__demo.swipe('[aria-label="Tablero de oportunidades"]', l, 1300),
+            [left],
+          )
+        }
+      }
+    })
+
+    // 3) Agregar rápido: un cliente nuevo escrito a velocidad humana.
+    const nuevo = config.nuevoCliente
+    await runScene('agregar', 12, boardReady, async ({ at, zoom, type }) => {
+      await at(0.7)
+      await tapOn(page.getByRole('button', { name: 'Agregar rápido' }))
+      const sheet = page.getByRole('dialog', { name: 'Agregar rápido' })
+      await sheet.getByLabel('Nombre').waitFor()
+      await sleep(450)
+      await zoom(sheet, 1.6, 10.2, 1.12)
+      await tapOn(sheet.getByLabel('Nombre'))
+      await sleep(250)
+      await type(nuevo.nombre)
+      await tapOn(sheet.getByLabel('Teléfono'))
+      await sleep(250)
+      await type(nuevo.telefono)
+      await tapOn(sheet.getByLabel('¿Qué le interesa?'))
+      await sleep(250)
+      await type(nuevo.servicio)
+      if (nuevo.valor) {
+        await tapOn(sheet.getByLabel('Valor estimado (opcional)'))
+        await sleep(250)
+        await type(String(nuevo.valor))
+      }
+      await sleep(350)
+      await tapOn(sheet.getByRole('button', { name: 'Agregar', exact: true }))
+      await sheet.waitFor({ state: 'hidden' })
+      await page.getByText(nuevo.servicio).first().waitFor()
+    })
+
+    // 4) Seguimientos → la oportunidad vencida → Enviar WhatsApp → plantilla → mensaje listo.
+    const vencida = config.oportunidades.find((op) => op.seguimiento === 'vencido')
+    await runScene(
+      'seguimientos',
+      15,
+      async () => {
+        await page.goto(`${base}/seguimientos`)
+        await page.getByRole('list', { name: 'Oportunidades pendientes' }).waitFor()
+        await page.getByText(vencida.titulo).first().waitFor()
+      },
+      async ({ at, zoom, mark }) => {
+        const row = page.locator('li', { hasText: vencida.titulo }).first()
+        await zoom(row, 1.0, 4.4, 1.3)
+        await at(4.9)
+        mark('whatsapp')
+        await tapOn(row.getByRole('button', { name: `Enviar WhatsApp a ${vencida.cliente}` }))
+        const sheet = page.getByRole('dialog', {
+          name: new RegExp(`^Enviar WhatsApp a ${vencida.cliente.split(' ')[0]}`),
+        })
+        const template = sheet.getByLabel('Plantilla')
+        await template.waitFor()
+        await at(6.4)
+        await tapOn(template)
+        const option = page.getByRole('option', { name: config.plantilla.nombre })
+        await option.waitFor()
+        await at(7.6)
+        await tapOn(option)
+        const message = sheet.getByLabel('Mensaje')
+        await page.waitForFunction(
+          (selector) => (document.getElementById(selector)?.value ?? '').length > 20,
+          await message.getAttribute('id'),
+        )
+        await zoom(message, 8.3, 11.6, 1.22)
+        const open = sheet.getByRole('link', { name: /^Abrir WhatsApp/ })
+        await open.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        await at(11.9)
+        await open.evaluate((el) => window.__demo.highlight(el, 3600))
+        await zoom(open, 12.2, 15.6, 1.25)
+      },
+    )
+
+    // 5) Inicio: lo vendido en el mes.
+    await runScene(
+      'ventas',
+      8,
+      async () => {
+        await page.goto(base)
+        await page.getByTestId('dashboard-sales-amount').waitFor()
+      },
+      async ({ zoom, at }) => {
+        const sales = page.getByTestId('dashboard-sales')
+        await sales.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+        await at(1.0)
+        await zoom(sales, 1.2, 8.6, 1.3)
+      },
+    )
+
+    await sleep(300)
+    await cdp.send('Page.stopScreencast')
+    await Promise.all(writes)
+    await context.close()
+
+    if (blocked.size > 0) log(`  Peticiones bloqueadas (no locales): ${[...blocked].join(', ')}`)
+    if (!frameSize) throw new Error('El screencast no entregó cuadros.')
+    const timeline = { frames, scenes, endAt: Date.now(), frameSize, viewport: VIEWPORT }
+    writeFileSync(join(workDir, 'timeline.json'), JSON.stringify(timeline, null, 2))
+    return timeline
+  } finally {
+    await browser.close()
+  }
+}
