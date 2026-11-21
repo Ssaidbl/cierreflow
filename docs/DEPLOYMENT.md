@@ -18,7 +18,7 @@
 | Llave del frontend | La **publicable** (`sb_publishable_…`), que es pública por diseño. Se lee con `supabase projects api-keys`. |
 | Secrets del Worker | **Ninguno.** El Worker solo sirve la app, `/api/v1/health` y el rate limiting; no usa la llave secreta. No se sube hasta que una ruta la necesite (§6). |
 | Modo | **Piloto cerrado** (sesión 9B): `enable_signup = false` en `[auth]` (el proveedor de correo sigue encendido) y la app compilada con `VITE_PILOT_MODE=closed`. Contacto publicado: `cierreflow.contacto@gmail.com`. |
-| Migraciones | **25 de 25** (2026-11-19: `20261119200000_terms_founder_plan_export` y `20261119210000_terms_version_2`: Términos con aceptación registrada, Plan Fundador, exportación de datos). Antes, sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC. |
+| Migraciones | **26 de 26** (2026-11-21: `20261121100000_terms_version_3`, Términos versión 3 `2026-11-21.1`, sin garantía ni reembolsos. 2026-11-19: `20261119200000_terms_founder_plan_export` y `20261119210000_terms_version_2`: Términos con aceptación registrada, Plan Fundador, exportación de datos). Antes, sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC. |
 | Seed | **No se cargó.** `db push` no la incluye (`"seeds": []` en el dry-run) y nunca se usa `--include-seed`. |
 
 `supabase/config.toml` solo aplica a Supabase local. Las migraciones viajan con `db push`. La configuración de Auth de la nube está en `deploy/supabase-production/supabase/config.toml` (§3).
@@ -108,6 +108,7 @@ Las cuentas se crean en el panel con "Auto Confirm User" (`OPERACION-PILOTO.md` 
 Comprobado con `curl -sI https://cierreflow.cierreflow.workers.dev/` (sesión 9A):
 - `content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://dpqcnkhzsamtifyxiaux.supabase.co wss://dpqcnkhzsamtifyxiaux.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`
 - Desplegada después: versión `154d9b2e` (2026-11-19, Términos, Plan Fundador y exportación), con la misma CSP.
+- Desplegada después: versión `7d1be424` (2026-11-21, Términos versión 3 sin garantía ni reembolsos), con la misma CSP.
 - Desde la preparación del piloto (desplegada el 2026-11-19, versión `abd8a18c`) la CSP agrega `worker-src 'self' blob:`: la lectura de archivos de Excel grandes en la importación de contactos usa Web Workers `blob:` (`SECURITY.md` §7).
 - `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`, `cross-origin-opener-policy: same-origin`.
 - `/app/<id>` devuelve `index.html` (200). `/api/v1/health` → `{"status":"ok"}` con `nosniff`. `/api/x` → 404 con `nosniff`.

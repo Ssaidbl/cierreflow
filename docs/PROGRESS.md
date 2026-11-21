@@ -1693,7 +1693,7 @@ aplica al terminar el periodo ya pagado, sin cobrar el siguiente; no hay reembol
 pueden exportar antes de cancelar y el plazo de 30 días y el borrado (§5, aviso de privacidad, `OPERACION-PILOTO.md`
 §5) no cambian.
 
-**Hecho (solo en local; producción sigue en la versión 2 hasta que el usuario autorice el despliegue):**
+**Hecho (primero en local; desplegado el mismo día, ver "Producción" abajo):**
 - `src/features/legal/terms-content.tsx`: `TERMS_VERSION = '2026-11-21.1'`. La §3 "Garantía de 30 días" pasa a ser
   "3. Pagos y reembolsos" (la numeración de las demás secciones no cambia, así que las referencias a §5, §9, §11…
   siguen valiendo); §2 y §4 sin la garantía.
@@ -1720,6 +1720,23 @@ devolvemos").
 `supabase test db` (31 archivos, 1539 pruebas; antes de la migración fallaban 994 y 995, como se esperaba),
 `pnpm build` (exit 0), `pnpm db:reset` local (26 migraciones desde cero) y `pnpm test:e2e` (129 de 129, seed intacta).
 
-**Pendiente (del usuario):** revisar el diff de los Términos y autorizar el despliegue (migración y app, en ese orden
-y seguidos). Los Términos vigentes (§11) prometen avisar los cambios con 15 días naturales de anticipación a quien ya
-los aceptó. Al desplegar: `DEPLOYMENT.md` (26 de 26 migraciones).
+**Producción (2026-11-21, autorizado por el usuario después de ver el diff de los Términos):**
+- Antes, solo lectura: 1 cuenta, 1 aceptación (de la versión 2) y **0 planes de pago**: nadie pagó con la garantía
+  vigente, así que el aviso previo de 15 días (§11) no afectaba a ningún cliente.
+- `db push --remote --dry-run`: solo `20261121100000_terms_version_3.sql`, `"seeds": []`. Aplicada con `--yes`;
+  `migration list --remote`: 26 de 26 coinciden.
+- Build con el piloto cerrado: `check:secrets` sin secretos (184 archivos), `connect-src` al Supabase de producción, 0
+  referencias a local; el paquete lleva `2026-11-21.1` y ya no `2026-11-19.2` ni "Garantía de 30 días".
+- `pnpm deploy:worker`: versión `7d1be424`; Observability 4 OK (Logs encendidos, invocation logs apagados).
+- `/api/v1/health` 200 `{"status":"ok"}`; `/terminos`, `/privacidad` y `/login` 200. `/terminos` abierta en un
+  navegador: "Versión del 21 de noviembre de 2026", "3. Pagos y reembolsos", las frases nuevas presentes, sin
+  "garantía de 30 días" ni "te devolvemos", con la franja de borrador.
+- Base, solo lectura: vigente `2026-11-21.1` (3 versiones), la aceptación de la versión 2 se conserva (esa cuenta
+  tendrá que aceptar la 3 al entrar) y la descripción de `admin_cancel_plan` dice "sin reembolso".
+- `pnpm check:prod-auth` 4 de 4; sin sesión, `accept_terms` y `get_terms_status` responden 401.
+- Advisors de seguridad: 0 errores, los mismos 10 avisos conocidos y 1 nota informativa (`rls_enabled_no_policy` en
+  `account_deletions`, a propósito: nadie la lee por la API).
+
+**No se hizo:** `git push` (el usuario no lo pidió), así que GitHub Actions no corrió sobre este commit.
+
+**Pendiente (del usuario):** que el abogado revise la cláusula de "sin reembolsos" junto con el resto del borrador.
