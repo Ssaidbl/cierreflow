@@ -1682,3 +1682,44 @@ seed quedó intacta."
 
 Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 687 pruebas), `pnpm build`
 (exit 0). No se corrió `pnpm test:e2e` (no se tocó la app).
+
+### Términos versión 3: sin garantía ni reembolsos (2026-11-21)
+
+Decisión de negocio del usuario: se quita la garantía de 30 días (y cualquier reembolso por satisfacción).
+
+**Política nueva** (Términos §3 "Pagos y reembolsos" y §4 "Cancelación"): la puesta en marcha se paga una sola vez y
+no es reembolsable; la mensualidad se paga por adelantado, mes a mes; se puede cancelar cuando sea y la cancelación
+aplica al terminar el periodo ya pagado, sin cobrar el siguiente; no hay reembolso de periodos ya pagados; los datos se
+pueden exportar antes de cancelar y el plazo de 30 días y el borrado (§5, aviso de privacidad, `OPERACION-PILOTO.md`
+§5) no cambian.
+
+**Hecho (solo en local; producción sigue en la versión 2 hasta que el usuario autorice el despliegue):**
+- `src/features/legal/terms-content.tsx`: `TERMS_VERSION = '2026-11-21.1'`. La §3 "Garantía de 30 días" pasa a ser
+  "3. Pagos y reembolsos" (la numeración de las demás secciones no cambia, así que las referencias a §5, §9, §11…
+  siguen valiendo); §2 y §4 sin la garantía.
+- Migración nueva `20261121100000_terms_version_3.sql` (no se editó ninguna aplicada): la versión puede llevar `.1`
+  a `.9` (antes `.2` a `.9`; la base rechazaba `2026-11-21.1`), inserta la versión con su resumen ("Qué cambió") y
+  corrige la descripción de `private.admin_cancel_plan`, que hablaba de la garantía. La función no cambia.
+- **Aceptación:** la vigente es `max(version)`, así que quien aceptó la versión 2 ve "Actualizamos los términos" con
+  el resumen y tiene que aceptar la 3 al entrar; se conservan las dos aceptaciones.
+- `describeTermsVersion`: la primera versión de un día (`.1`) se lee "versión del 21 de noviembre de 2026" ("versión
+  1" parecería la primera de los términos).
+- `OPERACION-PILOTO.md` §5C ("Si cancela", sin procedimiento de devolución; `--termina` queda solo para cuando el
+  cliente pide terminar antes, sin reembolso) y §7A; `DATABASE.md` §3.22 y §4.8; `SECURITY.md` (pruebas);
+  `GUIA-USUARIO.md` (pregunta nueva "¿Me devuelven lo que ya pagué?" y captura 22 regenerada); ayuda de
+  `pnpm admin:set-plan`.
+- No se tocaron: las migraciones aplicadas que mencionan la garantía, las entradas anteriores de esta bitácora, ni
+  `refunded` en el contrato del proveedor de pagos (`worker/integrations/payments.ts`), que es técnico.
+
+**Pruebas nuevas:** pgTAP 994 (48 → 55: versión vigente, formato, resumen y sección 5B "quien aceptó la versión 2
+tiene que aceptar la 3") y 995 (66 → 67); E2E "quien aceptó la versión 2 tiene que aceptar la 3 al entrar" (sin
+simular: la aceptación anterior está en la base) y el texto nuevo en `/terminos` (sin "garantía de 30 días" ni "te
+devolvemos").
+
+**Verificación:** `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 687 pruebas),
+`supabase test db` (31 archivos, 1539 pruebas; antes de la migración fallaban 994 y 995, como se esperaba),
+`pnpm build` (exit 0), `pnpm db:reset` local (26 migraciones desde cero) y `pnpm test:e2e` (129 de 129, seed intacta).
+
+**Pendiente (del usuario):** revisar el diff de los Términos y autorizar el despliegue (migración y app, en ese orden
+y seguidos). Los Términos vigentes (§11) prometen avisar los cambios con 15 días naturales de anticipación a quien ya
+los aceptó. Al desplegar: `DEPLOYMENT.md` (26 de 26 migraciones).

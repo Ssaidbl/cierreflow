@@ -181,7 +181,9 @@ Como en la sección 1. Al entrar, la persona **acepta los Términos y condicione
 
 Mándale los datos para la transferencia por WhatsApp o correo: $990 + $699, más IVA. Cuando el dinero esté en tu cuenta, anota el **folio** de la transferencia.
 
-**Lo que prometen los Términos (versión 2) y tienes que cumplir:**
+**Dilo antes de cobrar (Términos §3 y §4, versión 3 del 2026-11-21):** no hay garantía ni reembolsos. La puesta en marcha se paga una sola vez y **no es reembolsable**; la mensualidad se paga **por adelantado, mes a mes**, y **no se reembolsan periodos ya pagados**. Puede cancelar cuando quiera: la cancelación aplica al terminar el periodo ya pagado y no se le cobra el siguiente.
+
+**Lo que prometen los Términos (versión 3) y tienes que cumplir:**
 - **Puesta en marcha en máximo 2 días hábiles** después de recibir el pago (§1): su cuenta y las de su equipo, su negocio con su giro, la importación de su lista de clientes si te la comparte y la sesión para enseñarle.
 - **Factura** (§2): si la pide, que te mande sus datos fiscales; la emites al recibir cada pago (fuera de CierreFlow).
 - **Respuesta en máximo 1 día hábil** (§9) a cualquier mensaje, de lunes a viernes, excepto días festivos.
@@ -247,16 +249,17 @@ Son los plazos de los Términos (§2), confirmados por ti el 2026-11-19. Si los 
 
 4. **Cuando pase su último día para exportar** (el comando `--cancelar` te dice la fecha: "Tiene hasta el … para exportar sus datos"; anótala en tu calendario), al día siguiente borra la cuenta y el negocio con la sección 5, con el motivo `'service_ended'`.
 
-### Si cancela (o pide la garantía)
+### Si cancela
+
+**No hay garantía ni reembolsos** (Términos §3, versión 3 del 2026-11-21): ni de la puesta en marcha ni de periodos ya pagados, completos o en parte. Si alguien pide una devolución, la respuesta es que puede cancelar y no se le cobra el siguiente periodo.
 
 - **Cancelación:** cuando te lo pida, cancela el plan con `--cancelar`. El servicio sigue normal hasta su "pagado hasta"; desde el día siguiente tiene **30 días para exportar sus datos**. El comando te dice las dos fechas y "Plan y uso" se las muestra al cliente. Mándaselas también por escrito.
-- **Garantía (primeros 30 días desde el alta):** devuélvele por transferencia la mensualidad (**no** la puesta en marcha) en **máximo 10 días hábiles** (§3), y cancela con el servicio terminando **hoy**, así sus 30 días para exportar empiezan mañana:
+- **Si pide terminar antes de su "pagado hasta"** (no es lo normal: lo que ya pagó lo puede seguir usando): confírmale por escrito que **no hay reembolso** de los días que deja sin usar y cancela con la fecha que pidió, entre hoy y su "pagado hasta". Sus 30 días para exportar empiezan al día siguiente:
 
   ```bash
   pnpm admin:set-plan --produccion --negocio PEGA-AQUI-EL-ID --cancelar --termina 2026-11-25
   ```
-
-  (con la fecha de hoy; puede ser cualquier día entre hoy y su "pagado hasta").
+- **Recuérdale que puede exportar sus datos antes de cancelar** (y hasta 30 días después de que termine el servicio).
 - **Exportar sus datos:** el propietario o un administrador del negocio entra a **Configuración → Exportar datos** (si no ha aceptado una versión nueva de los Términos, la pantalla de aceptación le ofrece "Descargar los datos de …" sin aceptarlos) y presiona **Descargar Excel (.xlsx)**: sale un archivo con 4 hojas (contactos, oportunidades, tareas y actividades). También hay CSV por separado. Si no puede entrar, restablece su contraseña (sección 3). Si no sabe cómo, háganlo juntos en una videollamada compartiendo su pantalla. **Tú no puedes entrar a su negocio** (está aislado, a propósito).
 - **Al día siguiente de su último día para exportar:** borra con la sección 5 y el motivo `'service_ended'`. Si la persona lo pidió como solicitud ARCO, usa `'arco_request'` y la sección 5A.
 - **Guarda** la solicitud de cancelación y tus respuestas fuera de CierreFlow, como en la sección 5A.
@@ -269,7 +272,7 @@ Lo mismo se puede hacer en el **Editor de SQL** del panel (sección 0), cambiand
 select * from private.admin_find_organizations('Hojalatería');
 select private.admin_set_plan('PEGA-AQUI-EL-ID', 'fundador', '2026-12-19', 'Transferencia folio 1234');
 select private.admin_cancel_plan('PEGA-AQUI-EL-ID');                -- termina en su "pagado hasta"
-select private.admin_cancel_plan('PEGA-AQUI-EL-ID', '2026-11-25');  -- garantía: termina ese día
+select private.admin_cancel_plan('PEGA-AQUI-EL-ID', '2026-11-25');  -- solo si pidió terminar antes: termina ese día (sin reembolso)
 ```
 
 El editor no te pide confirmar: revisa el id y la fecha antes de presionar **Run**.
@@ -393,7 +396,7 @@ Si quien escribe es **cliente de un negocio**, el responsable de sus datos es es
 
 ## 7A. Términos y condiciones
 
-La página https://cierreflow.cierreflow.workers.dev/terminos también es un **borrador pendiente de revisión legal** (franja amarilla). El texto está en `src/features/legal/terms-content.tsx`. Vigente: **versión 2 del 19 de noviembre de 2026** (`2026-11-19.2`), con los cambios que pediste antes del primer despliegue. Confirmaste el límite de responsabilidad (12 meses, §10), el aviso previo de 15 días (§11) y la cobranza a 7 y 15 días (§2). Falta que el abogado revise todo el texto, en especial la jurisdicción en Monterrey (§12).
+La página https://cierreflow.cierreflow.workers.dev/terminos también es un **borrador pendiente de revisión legal** (franja amarilla). El texto está en `src/features/legal/terms-content.tsx`. Vigente: **versión 3, del 21 de noviembre de 2026** (`2026-11-21.1`; la página dice "Versión del 21 de noviembre de 2026"): quita la garantía de 30 días y cualquier reembolso (§3 "Pagos y reembolsos" y §4 "Cancelación"). La anterior fue la versión 2 (`2026-11-19.2`). Confirmaste el límite de responsabilidad (12 meses, §10), el aviso previo de 15 días (§11) y la cobranza a 7 y 15 días (§2). Falta que el abogado revise todo el texto, en especial la jurisdicción en Monterrey (§12).
 
 Cuando lo revise, se quita la marca de borrador (`TERMS_REVIEWED = true`) y se vuelve a desplegar.
 
@@ -404,7 +407,7 @@ select * from private.organization_terms_status('PEGA-AQUI-EL-ID');
 ```
 
 **Cambiar los términos** (siempre en una sesión de trabajo):
-1. Se edita el texto y la versión (`TERMS_VERSION`, con la fecha en que entra en vigor; si ya hay una versión ese día, `.2`, `.3`…) en `terms-content.tsx`, y se crea una migración que inserta esa misma versión en `public.terms_versions` con un resumen de qué cambió (la app se lo muestra a cada persona). Ejemplo: `supabase/migrations/20261119210000_terms_version_2.sql`.
+1. Se edita el texto y la versión (`TERMS_VERSION`, con la fecha en que entra en vigor; con `.1` a `.9` para distinguir las de un mismo día) en `terms-content.tsx`, y se crea una migración que inserta esa misma versión en `public.terms_versions` con un resumen de qué cambió (la app se lo muestra a cada persona). Ejemplo: `supabase/migrations/20261121100000_terms_version_3.sql`.
 2. **Avisa a cada cliente con al menos 15 días naturales de anticipación** (§11 de los términos), por WhatsApp o correo, con el resumen del cambio.
 3. El día que entra en vigor se aplica la migración y se despliega la app, en ese orden y seguidos. La próxima vez que cada persona entre, la app le pide aceptar la versión nueva.
 

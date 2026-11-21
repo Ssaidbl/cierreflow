@@ -231,7 +231,7 @@ describe('pnpm admin:set-plan --local', () => {
   )
 
   it(
-    'cancela con --termina hoy (garantía): el servicio termina hoy y hay 30 días para exportar',
+    'cancela con --termina hoy (el cliente pide terminar antes): el servicio termina hoy y hay 30 días para exportar',
     () => {
       const exportUntil = sqlDay(`${literal(today)}::date + 30`)
       const result = run([

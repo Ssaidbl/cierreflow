@@ -12,7 +12,7 @@ export function TermsPage() {
         <PageTitle>Términos y condiciones</PageTitle>
         <p className="text-sm text-muted-foreground">
           <time dateTime={parseTermsVersion(TERMS_VERSION).day}>
-            {/* "Versión 2 del 19 de noviembre de 2026" */}
+            {/* "Versión del 21 de noviembre de 2026" */}
             {describeTermsVersion(TERMS_VERSION).replace(/^v/, 'V')}
           </time>
         </p>

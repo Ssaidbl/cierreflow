@@ -10,11 +10,13 @@ import { CIERREFLOW_CONTACT_EMAIL, CIERREFLOW_CONTACT_URL } from '@/lib/contact'
 // acepta la versión vigente (public.accept_terms).
 
 /**
- * Versión vigente del texto: el día en que entra en vigor, con ".N" si hay más de una versión ese día (la 2 se
- * publicó el mismo 2026-11-19, antes de desplegarse, con los cambios pedidos por el usuario). Debe coincidir con la
- * más reciente de public.terms_versions.
+ * Versión vigente del texto: el día en que entra en vigor, con ".N" (1 a 9) para distinguir las de un mismo día.
+ * Debe coincidir con la más reciente de public.terms_versions.
+ *
+ * Historial: '2026-11-19' (1), '2026-11-19.2' (2: plazos y garantía de 30 días) y '2026-11-21.1' (3: sin garantía
+ * ni reembolsos; la cancelación aplica al terminar el periodo pagado. Migración 20261121100000_terms_version_3).
  */
-export const TERMS_VERSION = '2026-11-19.2'
+export const TERMS_VERSION = '2026-11-21.1'
 
 /** false mientras sea un BORRADOR. Cambiarlo a true solo cuando el usuario confirme la revisión legal. */
 export const TERMS_REVIEWED = false
@@ -102,7 +104,8 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
       <Section id={id('precio')} title="2. Plan Fundador: precio y pagos">
         <List>
           <li>
-            <strong>Puesta en marcha:</strong> $990 MXN, en un solo pago.
+            <strong>Puesta en marcha:</strong> $990 MXN, en un solo pago. No es reembolsable
+            (sección 3).
           </li>
           <li>
             <strong>Mensualidad:</strong> $699 MXN. Este precio se queda fijo durante 12 meses,
@@ -129,19 +132,26 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
         </List>
         <p>Si necesitas factura, envíanos tus datos fiscales; la emitimos al recibir cada pago.</p>
         <p>
-          Si tu negocio usa CierreFlow sin costo (por ejemplo, durante un piloto), los pagos y la
-          garantía no aplican hasta que contrates un plan de pago.
+          Si tu negocio usa CierreFlow sin costo (por ejemplo, durante un piloto), los pagos no
+          aplican hasta que contrates un plan de pago.
         </p>
       </Section>
 
-      <Section id={id('garantia')} title="3. Garantía de 30 días">
-        <p>
-          Si en los primeros 30 días naturales desde tu alta decides que CierreFlow no te sirve,
-          escríbenos y te devolvemos la mensualidad que pagaste, por transferencia, en un máximo de
-          10 días hábiles. La puesta en marcha no se devuelve, porque es un trabajo que ya se te
-          entregó. Al usar la garantía, el servicio se cancela y tienes 30 días para exportar tus
-          datos (sección 5).
-        </p>
+      <Section id={id('reembolsos')} title="3. Pagos y reembolsos">
+        <p>CierreFlow no tiene garantía de devolución ni reembolsos:</p>
+        <List>
+          <li>
+            La <strong>puesta en marcha</strong> se paga una sola vez y no es reembolsable.
+          </li>
+          <li>
+            La <strong>mensualidad</strong> se paga por adelantado, mes a mes. No hay reembolso de
+            los periodos ya pagados, ni completos ni en parte.
+          </li>
+          <li>
+            Si ya no quieres seguir, puedes cancelar cuando quieras (sección 4): no te cobramos el
+            siguiente periodo.
+          </li>
+        </List>
       </Section>
 
       <Section id={id('cancelacion')} title="4. Cancelación">
@@ -150,9 +160,13 @@ export function TermsContent({ idPrefix = 'terminos' }: { idPrefix?: string }) {
           WhatsApp o a <ContactLink />.
         </p>
         <p>
-          La cancelación es efectiva al final del periodo que ya pagaste: hasta ese día sigues
-          usando CierreFlow normalmente. Como la mensualidad se paga por adelantado, el periodo en
-          curso no se devuelve (salvo la garantía de la sección 3).
+          La cancelación aplica al terminar el periodo que ya pagaste: hasta ese día sigues usando
+          CierreFlow normalmente y no te cobramos el siguiente periodo. Como la mensualidad se paga
+          por adelantado, el periodo en curso no se reembolsa (sección 3).
+        </p>
+        <p>
+          Puedes exportar tus datos antes de cancelar y hasta 30 días después de que termine el
+          servicio (sección 5).
         </p>
       </Section>
 

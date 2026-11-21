@@ -9,7 +9,8 @@ import { createConfirmedUser, createTenant, deleteUser, localSql } from './suppo
 // Términos y condiciones: página pública (/terminos), enlaces legales y la pantalla de aceptación que se muestra
 // antes de entrar a la app a quien no ha aceptado la versión vigente.
 
-const VERSION = '2026-11-19.2'
+const VERSION = '2026-11-21.1'
+const PREVIOUS_VERSION = '2026-11-19.2'
 const PASSWORD = 'Prueba1234'
 const createdUsers: string[] = []
 
@@ -54,7 +55,7 @@ test('/terminos sin sesión: texto completo, versión, franja de borrador y cont
   await expect(
     page.getByRole('heading', { level: 1, name: 'Términos y condiciones' }),
   ).toBeVisible()
-  await expect(page.getByText('Versión 2 del 19 de noviembre de 2026')).toBeVisible()
+  await expect(page.getByText('Versión del 21 de noviembre de 2026')).toBeVisible()
   const draft = page.getByTestId('terms-draft')
   await expect(draft).toContainText('Borrador pendiente de revisión legal')
   await expect(draft).toContainText('todavía no revisa un abogado')
@@ -68,9 +69,18 @@ test('/terminos sin sesión: texto completo, versión, franja de borrador y cont
     '$990 MXN',
     '$799 MXN',
     'Monterrey, Nuevo León',
+    // Versión 3: sin garantía ni reembolsos; la cancelación aplica al terminar el periodo pagado.
+    '3. Pagos y reembolsos',
+    'se paga una sola vez y no es reembolsable',
+    'No hay reembolso de los periodos ya pagados',
+    'La cancelación aplica al terminar el periodo que ya pagaste',
+    'no te cobramos el siguiente periodo',
+    'Puedes exportar tus datos antes de cancelar',
   ]) {
     await expect(page.getByText(text, { exact: false }).first()).toBeVisible()
   }
+  await expect(page.getByText(/garantía de 30 días/i)).toHaveCount(0)
+  await expect(page.getByText(/te devolvemos/i)).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/login')
 })
 
@@ -148,7 +158,7 @@ test('cuenta nueva: no entra a la app hasta aceptar los términos, solo con el t
   await expect(page).toHaveTitle('Términos y condiciones · CierreFlow')
   await expect(
     page.getByText(
-      'Para usar CierreFlow, lee y acepta los Términos y condiciones (versión 2 del 19 de noviembre de 2026). Si eres propietario de un negocio, también los aceptas en nombre de tu negocio.',
+      'Para usar CierreFlow, lee y acepta los Términos y condiciones (versión del 21 de noviembre de 2026). Si eres propietario de un negocio, también los aceptas en nombre de tu negocio.',
     ),
   ).toBeVisible()
   await expect(page.getByTestId('terms-draft')).toContainText(
@@ -247,6 +257,41 @@ for (const viewport of [
     ).toBe('0')
   })
 }
+
+test('quien aceptó la versión 2 tiene que aceptar la 3 al entrar: ve qué cambió, acepta y queda registrado', async ({
+  page,
+}) => {
+  // Sin simular nada: la cuenta tiene en la base la aceptación de la versión anterior, como los clientes actuales.
+  const user = newUserWithoutTerms('terminos-v2')
+  localSql(
+    `insert into public.terms_acceptances (user_id, terms_version, accepted_at) values ('${user.id}', '${PREVIOUS_VERSION}', '2026-11-20 10:00:00-06');`,
+  )
+  await logIn(page, user.email)
+
+  await expect(page).toHaveURL(/\/app$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Actualizamos los términos' }),
+  ).toBeVisible()
+  await expect(page.getByText('Qué cambió: Quitamos la garantía de 30 días.')).toBeVisible()
+  await expect(
+    page.getByText('no hay reembolso de periodos ya pagados', { exact: false }).first(),
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Crea tu negocio' })).toHaveCount(0)
+  await expectAccessible(page, 'Aceptación de la versión 3 de los términos')
+
+  await acceptBox(page).check()
+  await acceptButton(page).click()
+  await expect(page.getByText('Gracias. Ya puedes usar CierreFlow.')).toBeVisible()
+  await expect(page).toHaveURL(/\/app\/nuevo$/)
+  await expect(page.getByRole('heading', { name: 'Crea tu negocio' })).toBeVisible()
+
+  // Se conservan las dos aceptaciones, cada una con su versión.
+  expect(
+    localSql(
+      `select string_agg(terms_version, ',' order by terms_version) from public.terms_acceptances where user_id = '${user.id}';`,
+    ),
+  ).toBe(`${PREVIOUS_VERSION},${VERSION}`)
+})
 
 test('si la persona aceptó una versión anterior, se le dice qué cambió', async ({ page }) => {
   // La base solo tiene una versión: se simula la respuesta del estado (no se acepta nada).

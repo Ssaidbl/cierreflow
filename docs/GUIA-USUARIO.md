@@ -229,4 +229,6 @@ Solo para el propietario y los administradores:
 
 **¿Puedo llevarme mis datos?** Sí, cuando quieras: **Configuración → Exportar datos** (dueño y administradores). Son tuyos.
 
-**Ya no quiero usar CierreFlow.** Escríbenos para cancelar. Sigues usándolo hasta el último día pagado y después tienes 30 días para descargar tus datos; luego se borran tu negocio y tu cuenta (Términos y condiciones, secciones 4 y 5).
+**Ya no quiero usar CierreFlow.** Escríbenos para cancelar cuando quieras. Sigues usándolo hasta el último día pagado y ya no se te cobra el siguiente mes. Puedes descargar tus datos antes de cancelar y hasta 30 días después de que termine el servicio; luego se borran tu negocio y tu cuenta (Términos y condiciones, secciones 4 y 5).
+
+**¿Me devuelven lo que ya pagué?** No. La puesta en marcha se paga una sola vez y no es reembolsable, y la mensualidad se paga por adelantado, mes a mes: no hay reembolso de periodos ya pagados (Términos y condiciones, sección 3).

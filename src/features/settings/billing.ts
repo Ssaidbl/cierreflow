@@ -34,8 +34,9 @@ export type BillingState =
 /**
  * Estado del pago hoy (`today`: "2026-11-19" en la zona del negocio). Vencido: "pagado hasta" ya pasó y el plan
  * sigue activo. Cancelado: el servicio termina el día anterior a cancel_at (lo fija private.admin_cancel_plan: el
- * último día pagado, el día de la garantía o, si el pago ya había vencido, el día en que se canceló) y después hay
- * 30 días para exportar. Sin cancel_at, se usa "pagado hasta".
+ * último día pagado; un día anterior si el cliente pidió terminar antes; o, si el pago ya había vencido, el día en
+ * que se canceló) y después hay 30 días para exportar. Sin cancel_at, se usa "pagado hasta". No hay reembolsos
+ * (Términos §3).
  */
 export function billingState(
   subscription: SubscriptionDates,

@@ -7,7 +7,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(66);
+select plan(67);
 
 select (now() at time zone 'America/Mexico_City')::date as today \gset
 select (:'today'::date + 30) as paid_1 \gset
@@ -106,7 +106,7 @@ select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', '
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L, %L)', :'org_a', 'fundador', :'paid_1', repeat('x', 201)),
   '22023', null, '4.6 la referencia del pago tiene máximo 200 caracteres');
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', 'fundador', :'paid_1'),
-  'P0001', 'El propietario de este negocio todavía no acepta los Términos y condiciones vigentes (versión 2026-11-19.2). Pídele que entre a CierreFlow y los acepte; después repite el comando.',
+  'P0001', 'El propietario de este negocio todavía no acepta los Términos y condiciones vigentes (versión 2026-11-21.1). Pídele que entre a CierreFlow y los acepte; después repite el comando.',
   '4.7 el owner tiene que haber aceptado los términos vigentes (su aceptación es la del negocio)');
 select throws_ok(format('select private.admin_set_plan(%L, %L, %L)', :'org_a', 'free', :'paid_1'),
   '22023', null, '4.8 el plan gratuito no lleva "pagado hasta"');
@@ -114,7 +114,7 @@ select is(pg_temp.plan_log(:'org_a'), '{}'::text[], '4.9 los intentos rechazados
 
 -- ── 5. Asignar el Plan Fundador ─────────────────────────────────────────────
 select pg_temp.login_as(:'owner_a');
-select public.accept_terms('2026-11-19.2');
+select public.accept_terms('2026-11-21.1');
 select pg_temp.logout();
 
 select is(
@@ -231,7 +231,7 @@ select results_eq(
   $$values ('Org B'::text)$$,
   '8.5 y por id del negocio');
 
--- ── 9. Garantía: el servicio termina hoy ────────────────────────────────────
+-- ── 9. Terminar antes del último día pagado (a petición del cliente; sin reembolso) ──
 select is((private.admin_set_plan(:'org_a', 'fundador', :'paid_2') ->> 'action'), 'plan_assign',
   '9.1 vuelve al Plan Fundador');
 select throws_ok(format('select private.admin_cancel_plan(%L, %L)', :'org_a', (:'paid_2'::date + 1)::text), '22023', null,
@@ -242,7 +242,7 @@ select is(
   (private.admin_cancel_plan(:'org_a', :'today') - 'organization_id'),
   jsonb_build_object('action', 'plan_cancel', 'plan', 'Fundador', 'service_ends_on', :'today',
                      'export_until', (:'today'::date + 30)::text),
-  '9.4 con la garantía, el servicio termina hoy y hay 30 días para exportar desde mañana');
+  '9.4 si se indica hoy, el servicio termina hoy y hay 30 días para exportar desde mañana');
 select results_eq(
   format('select status, paid_until from public.organization_subscriptions where organization_id = %L', :'org_a'),
   format($$values ('canceled'::text, %L::date)$$, :'today'),
@@ -250,6 +250,9 @@ select results_eq(
 select is((pg_temp.plan_log(:'org_a'))[array_length(pg_temp.plan_log(:'org_a'), 1)],
   format('plan_cancel|CierreFlow|Fundador|{"status": ["active", "canceled"], "paid_until": ["%s", "%s"], "service_ends_on": [null, "%s"]}', :'paid_2', :'today', :'today'),
   '9.6 y la bitácora dice desde qué fecha y hasta cuál');
+select ok(obj_description('private.admin_cancel_plan(uuid, date)'::regprocedure, 'pg_proc') !~* 'garant'
+          and obj_description('private.admin_cancel_plan(uuid, date)'::regprocedure, 'pg_proc') ~ 'sin reembolso',
+  '9.7 la descripción de la función ya no habla de la garantía (Términos versión 3: sin reembolsos)');
 
 -- ── 10. Cancelar por falta de pago: los 30 días para exportar cuentan desde hoy ──
 select is((private.admin_set_plan(:'org_a', 'fundador', :'paid_2') ->> 'action'), 'plan_assign',

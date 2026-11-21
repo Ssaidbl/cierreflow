@@ -6,20 +6,28 @@
 begin;
 \ir _fixtures.psql
 
-select plan(48);
+select plan(55);
 
-\set v1 '2026-11-19.2'
+\set v1 '2026-11-21.1'
+\set v_prev '2026-11-19.2'
 \set v0 '2026-11-19'
 \set v2 '2026-12-01'
 
 -- ── 1. Estructura y privilegios ─────────────────────────────────────────────
 select has_table('public', 'terms_versions', '1.1 existe el catálogo de versiones');
 select has_table('public', 'terms_acceptances', '1.2 existe el registro de aceptaciones');
-select is((select max(version) from public.terms_versions), :'v1', '1.3 la versión vigente es la 2 del 2026-11-19');
-select is((select array_agg(version order by version) from public.terms_versions), array[:'v0', :'v1']::text[],
-  '1.3b el catálogo conserva la primera versión (nadie la aceptó en producción) y la 2');
+select is((select max(version) from public.terms_versions), :'v1', '1.3 la versión vigente es la 3: 2026-11-21.1 (sin garantía ni reembolsos)');
+select is((select array_agg(version order by version) from public.terms_versions),
+  array[:'v0', :'v_prev', :'v1']::text[],
+  '1.3b el catálogo conserva las versiones anteriores (la primera y la 2) y la 3');
 select throws_ok($$insert into public.terms_versions (version, summary) values ('2026-11-19.10', 'x')$$, '23514', null,
-  '1.3c una versión es un día con ".2" a ".9", para que la mayor como texto sea siempre la vigente');
+  '1.3c una versión es un día con ".1" a ".9", para que la mayor como texto sea siempre la vigente');
+select throws_ok($$insert into public.terms_versions (version, summary) values ('2026-11-22.0', 'x')$$, '23514', null,
+  '1.3d ".0" no es una versión válida');
+select ok((select summary ~ 'garantía de 30 días' and summary ~ 'no es reembolsable'
+                  and summary ~ 'no hay reembolso de periodos ya pagados'
+           from public.terms_versions where version = :'v1'),
+  '1.3e el resumen de la versión 3 dice qué cambió: sin garantía y sin reembolsos');
 select ok(not has_table_privilege('anon', 'public.terms_acceptances', 'SELECT')
           and not has_table_privilege('anon', 'public.terms_versions', 'SELECT'),
   '1.4 anon no lee versiones ni aceptaciones');
@@ -117,6 +125,23 @@ select results_eq(
 select pg_temp.login_as(:'owner_a');
 select throws_ok(format('select * from private.organization_terms_status(%L)', :'org_a'),
   '42501', null, '5.3 desde la API no se consulta');
+select pg_temp.logout();
+
+-- ── 5B. Quien aceptó la versión 2 tiene que aceptar la 3 ────────────────────
+-- La aceptación de la versión 2 se registra como quedó en producción (antes de publicar la 3).
+insert into public.terms_acceptances (user_id, terms_version, accepted_at)
+values (:'outsider', :'v_prev', '2026-11-20 10:00:00-06');
+select pg_temp.login_as(:'outsider');
+select results_eq(
+  'select current_version, accepted_at is null, previously_accepted from public.get_terms_status()',
+  format('values (%L::text, true, true)', :'v1'),
+  '5B.1 con la versión 2 aceptada, la 3 está pendiente (y se sabe que aceptó una anterior)');
+select throws_ok(format('select public.accept_terms(%L)', :'v_prev'), '22023', null,
+  '5B.2 la versión 2 ya no se puede aceptar');
+select lives_ok(format('select public.accept_terms(%L)', :'v1'), '5B.3 acepta la 3');
+select ok((select accepted_at is not null from public.get_terms_status()), '5B.4 y su estado queda al corriente');
+select is((select array_agg(terms_version order by terms_version) from public.terms_acceptances),
+  array[:'v_prev', :'v1']::text[], '5B.5 se conservan las dos aceptaciones, cada una con su versión');
 select pg_temp.logout();
 
 -- ── 6. Cambio de versión ────────────────────────────────────────────────────

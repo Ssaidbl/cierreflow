@@ -456,15 +456,16 @@ describe('qué va a cambiar', () => {
       '  El servicio termina el 19 de diciembre de 2026.',
       '  Tiene hasta el 18 de enero de 2027 para exportar sus datos.',
     ])
-    const refund = cancel(fundador({ paid_until: '2026-12-19' }), '2026-11-19')
-    expect(refund.lines).toEqual([
+    // A petición del cliente, el servicio puede terminar antes del último día pagado (sin reembolso).
+    const early = cancel(fundador({ paid_until: '2026-12-19' }), '2026-11-19')
+    expect(early.lines).toEqual([
       'Cambio:',
       '  Estado: activo → cancelado',
       '  Pagado hasta: 19 de diciembre de 2026 → 19 de noviembre de 2026',
       '  El servicio termina el 19 de noviembre de 2026 (hoy).',
       '  Tiene hasta el 19 de diciembre de 2026 para exportar sus datos.',
     ])
-    expect(refund.sql).toBe(
+    expect(early.sql).toBe(
       `select private.admin_cancel_plan('${ID}'::uuid, '2026-11-19'::date) as result`,
     )
     expect(cancel(business()).lines).toContain(

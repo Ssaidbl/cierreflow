@@ -516,7 +516,7 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 
 | Columna | Tipo | Restricciones |
 | --- | --- | --- |
-| `version` | text | PK, `^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[2-9])?$`: fecha en que entra en vigor y, si hay más de una ese día, `.2` a `.9` (migración `20261119210000`). La vigente es la mayor como texto. Debe ser igual a `TERMS_VERSION` en `src/features/legal/terms-content.tsx`. Vigente: `2026-11-19.2` |
+| `version` | text | PK, `^[0-9]{4}-[0-9]{2}-[0-9]{2}(\.[1-9])?$`: fecha en que entra en vigor y, para distinguir las de un mismo día, `.1` a `.9` (migraciones `20261119210000` y `20261121100000`). La vigente es la mayor como texto. Debe ser igual a `TERMS_VERSION` en `src/features/legal/terms-content.tsx`. Vigente: `2026-11-21.1` (versión 3: sin garantía ni reembolsos; antes `2026-11-19` y `2026-11-19.2`) |
 | `summary` | text | NN, 1..500. Qué cambió; la app lo muestra al pedir aceptar una versión nueva |
 | `published_at` | timestamptz | NN |
 
@@ -646,7 +646,7 @@ Cada función `security definer` está justificada en `docs/SECURITY.md` §3.
 | --- | --- | --- |
 | `admin_find_organizations(texto)` | Hasta 20 negocios cuyo nombre o correo del dueño contiene el texto (sin importar mayúsculas), o con ese id: dueño, plan, estado, "pagado hasta" y si el dueño aceptó los términos vigentes. Solo lee: también la puede ejecutar `supabase_read_only_user` (el rol de `supabase db query --remote --read-only`, que no es de la API). | `995` |
 | `admin_set_plan(org, plan, pagado_hasta, referencia)` → jsonb | Asigna o renueva (mismo plan, activo, de pago) un plan. Plan de pago: "pagado hasta" obligatoria, entre hoy y 400 días (`22023`), y el Owner debe haber aceptado los términos vigentes (`P0001`). Plan gratuito: sin fecha. Pone `status = 'active'`, `provider = 'manual'` y la referencia (≤ 200); `plan_started_on` cambia solo si cambia el plan. Una entrada `plan_assign`/`plan_renew` en la bitácora. Negocio inexistente: `P0002`. | `995` |
-| `admin_cancel_plan(org, termina_el date default null)` → jsonb | `status = 'canceled'`. El servicio termina en "pagado hasta"; si el pago ya venció (o no hay fecha), **hoy**, para que los 30 días para exportar cuenten completos; o en `termina_el`, entre hoy y ese último día (la garantía usa hoy y baja "pagado hasta" a hoy). "Pagado hasta" nunca sube. `cancel_at` = el día siguiente al último de servicio, 00:00 en la zona del negocio. Devuelve `service_ends_on` y `export_until` (+30 días). Una entrada `plan_cancel` con `service_ends_on`. Cancelar dos veces: `P0001`. | `995` |
+| `admin_cancel_plan(org, termina_el date default null)` → jsonb | `status = 'canceled'`. El servicio termina en "pagado hasta"; si el pago ya venció (o no hay fecha), **hoy**, para que los 30 días para exportar cuenten completos; o en `termina_el`, entre hoy y ese último día, si el cliente pide terminar antes (baja "pagado hasta" a ese día; no hay reembolso, Términos §3 desde la versión `2026-11-21.1`). "Pagado hasta" nunca sube. `cancel_at` = el día siguiente al último de servicio, 00:00 en la zona del negocio. Devuelve `service_ends_on` y `export_until` (+30 días). Una entrada `plan_cancel` con `service_ends_on`. Cancelar dos veces: `P0001`. | `995` |
 | `organization_terms_status(org)` | Correo del Owner, versión vigente y cuándo la aceptó (null si no). | `994` |
 
 ## 5. Diagrama ER

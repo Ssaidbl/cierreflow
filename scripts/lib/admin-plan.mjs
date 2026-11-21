@@ -38,8 +38,8 @@ Cómo se usa:
       Registra el pago de un mes más del mismo plan (del 19 de diciembre al 19 de enero).
 
   pnpm admin:set-plan --produccion --negocio <id> --cancelar [--termina 2026-11-25]
-      Cancela el plan. El servicio sigue hasta su "pagado hasta" (o hasta el día de --termina, entre hoy y
-      ese día) y después tiene ${EXPORT_DAYS} días para exportar sus datos.
+      Cancela el plan. El servicio sigue hasta su "pagado hasta" y después tiene ${EXPORT_DAYS} días para exportar
+      sus datos. No hay reembolsos. --termina solo si el cliente pide terminar antes (entre hoy y ese día).
 
   pnpm admin:set-plan --ayuda
       Muestra esta ayuda.
