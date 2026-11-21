@@ -90,7 +90,7 @@ Lo que cambia respecto a la historia clásica:
   se ve cortada) no cuenta.
 - Capturas: problema, tablero, WhatsApp, ganada y cierre (con `"portada": true`, primero la portada).
 
-### Con portada (`"portada": true`; ejemplos: `demo/sg-nitrocolor.json`, `demo/auto-repair-center-body-shop.json`)
+### Con portada (`"portada": true`; ejemplos: `demo/sg-nitrocolor.json`, `demo/auto-repair-center-body-shop.json`, `demo/gared.json`)
 
 El video abre con la misma portada de los videos de prospección ("Así se vería … en CierreFlow", con "Ejemplo con
 datos ficticios", 3.5 s) y después sigue la historia de siempre. Para que el inicio no se alargue, el problema va un

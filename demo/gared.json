@@ -1,0 +1,149 @@
+{
+  "taller": "GARED Body Work Shop",
+  "giro": "Hojalatería y pintura en San Nicolás, NL",
+  "sector": "auto_repair",
+  "usuario": "Equipo",
+  "historia": "cotizaciones",
+  "portada": true,
+  "etapas": {
+    "abiertas": ["Nueva", "Cotización enviada", "Lo está pensando"],
+    "ganada": "Ganada",
+    "perdida": "Perdida"
+  },
+  "problema": {
+    "chat": [
+      {
+        "de": "cliente",
+        "texto": "Vi su video en Facebook, ¿cuánto por este golpe?",
+        "foto": true
+      },
+      {
+        "de": "taller",
+        "texto": "Queda en $4,800 con pintura"
+      },
+      {
+        "de": "cliente",
+        "texto": "Gracias, lo pienso y le aviso"
+      }
+    ]
+  },
+  "oportunidades": [
+    {
+      "cliente": "Fabiola Rodríguez",
+      "servicio": "Rayón en costado",
+      "vehiculo": "Nissan Versa gris",
+      "valor": 2600,
+      "etapa": "Nueva",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 1
+    },
+    {
+      "cliente": "Ernesto Villarreal",
+      "servicio": "Pintura de facia delantera",
+      "vehiculo": "Chevrolet Aveo blanco",
+      "valor": 4200,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -2,
+      "creadaHace": 4
+    },
+    {
+      "cliente": "Jessica Lozano",
+      "servicio": "Golpe en puerta",
+      "vehiculo": "Kia Soul rojo",
+      "valor": 5300,
+      "etapa": "Cotización enviada",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 3
+    },
+    {
+      "cliente": "Rubén Garza",
+      "servicio": "Pintura de cofre y techo",
+      "vehiculo": "Nissan Tsuru blanco",
+      "valor": 12500,
+      "etapa": "Cotización enviada",
+      "seguimiento": "programado",
+      "seguimientoDias": 2,
+      "creadaHace": 6
+    },
+    {
+      "cliente": "Daniel Cavazos",
+      "servicio": "Golpe en salpicadera",
+      "vehiculo": "Mazda 3 gris",
+      "valor": 6800,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -3,
+      "creadaHace": 8,
+      "abrir": true
+    },
+    {
+      "cliente": "Lorena Martínez",
+      "servicio": "Golpe en cajuela y defensa",
+      "vehiculo": "Honda CR-V blanca",
+      "valor": 12600,
+      "etapa": "Lo está pensando",
+      "seguimiento": "vencido",
+      "seguimientoDias": -1,
+      "creadaHace": 6,
+      "ganar": true
+    },
+    {
+      "cliente": "Óscar Peña",
+      "servicio": "Pulido de carrocería",
+      "vehiculo": "VW Jetta negro",
+      "valor": 2200,
+      "etapa": "Lo está pensando",
+      "seguimiento": "programado",
+      "seguimientoDias": 1,
+      "creadaHace": 5
+    },
+    {
+      "cliente": "Gloria Sepúlveda",
+      "servicio": "Pintura de dos puertas",
+      "vehiculo": "Toyota Hilux gris",
+      "valor": 9600,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 12
+    },
+    {
+      "cliente": "Ramiro Flores",
+      "servicio": "Rayón en defensa",
+      "vehiculo": "Chevrolet Onix rojo",
+      "valor": 2800,
+      "etapa": "Ganada",
+      "seguimiento": "sin",
+      "creadaHace": 9
+    },
+    {
+      "cliente": "Nancy Guerra",
+      "servicio": "Golpe en cofre",
+      "vehiculo": "Nissan March azul",
+      "valor": 4700,
+      "etapa": "Perdida",
+      "seguimiento": "sin",
+      "creadaHace": 10
+    }
+  ],
+  "nuevoCliente": {
+    "nombre": "Mauricio Elizondo",
+    "telefono": "+1 202 555 0150",
+    "servicio": "Rayones en puerta — Sentra blanco",
+    "valor": 3400
+  },
+  "plantilla": {
+    "nombre": "Seguimiento de cotización",
+    "texto": "Hola {nombre}, te saludo de GARED Body Work Shop 👋 ¿Pudiste revisar la cotización que te mandamos?\n\n{servicio}: {monto}\n\nEn nuestro Facebook hay videos de trabajos así. ¿Te aparto lugar esta semana?"
+  },
+  "cierre": "Ninguna cotización se te vuelve a enfriar · CierreFlow",
+  "cierreContacto": false,
+  "audio": {
+    "lufs": -22,
+    "musica": "fondo",
+    "efectosDb": 20,
+    "realceDb": 3
+  }
+}

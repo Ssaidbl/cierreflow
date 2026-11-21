@@ -44,6 +44,7 @@ describe('config del video demo: historia "cotizaciones"', () => {
     'demo/automotriz-hernandez.json',
     'demo/sg-nitrocolor.json',
     'demo/auto-repair-center-body-shop.json',
+    'demo/gared.json',
   ]) {
     it(`acepta ${file}: de 8 a 12 cotizaciones, montos de Monterrey y textos de máximo 8 palabras`, () => {
       const config = loadDemoConfig(file)

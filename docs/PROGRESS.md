@@ -1655,3 +1655,30 @@ quedó intacta."
 
 Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 686 pruebas), `pnpm build`
 (exit 0). No se corrió `pnpm test:e2e` (no se tocó la app).
+
+### Video con portada: GARED Body Work Shop (2026-11-20)
+
+Un video más con el mismo proceso que SG Nitrocolor y Auto Repair Center (portada, guion de cotizaciones, revisión con
+hoja de contacto y cuadros a tamaño completo). Solo base local; sin cambios en el generador, en la app ni de SQL.
+
+- `demo/gared.json`: hojalatería y pintura en San Nicolás de los Garza; 10 cotizaciones + 1 en "Agregar rápido"
+  (golpes, rayones, pintura de piezas y pulido, de $2,200 a $12,600), clientes y teléfonos inventados. El chat del
+  problema empieza con "Vi su video en Facebook, ¿cuánto por este golpe?" y el mensaje de seguimiento menciona los
+  videos de trabajos de su Facebook (lo que el taller hace: sube videos de sus trabajos). Agregado a las pruebas de
+  configuración.
+- Portada: "GARED Body / Work Shop" en dos renglones, sin cortes, con la letra de siempre (no cabe en uno a 104 px).
+  En el cierre va completo en un renglón.
+- Revisión (hoja de contacto de 36 cuadros, 16 cuadros del inicio y 36 del resto a tamaño completo): 1 vuelta, sin
+  correcciones. Sin errores en pantalla, cargas a la vista ni textos encimados en los cambios de escena.
+- Montos comprobados: 7 activas por $46,200.00 → 8 por $49,600.00 (6,000 + 22,000 + 21,600); Ganada $12,400.00 →
+  $25,000.00; 7 activas por $37,000.00; ventas $25,000.00, 3 ganadas, tasa de cierre 75 %.
+- Igual que en Auto Repair Center, el encabezado de la app abrevia el nombre ("GARED Body Work Sh…") unos 2 s; el
+  usuario ya aceptó ese comportamiento en el video anterior.
+
+**Resultado:** `demo/videos/gared.mp4`, 72.0 s, 8,773,283 bytes, 1080×1920 H.264 30 fps, AAC estéreo 48 kHz (ffprobe),
+−22.1 LUFS, pico −2.3 dBTP; hoja de contacto `demo/videos/gared-hoja-de-contacto.jpg`. Copias idénticas en
+`Downloads/cierreflow-gared.mp4` y `Downloads/cierreflow-gared-hoja-de-contacto.jpg`. "Negocio temporal borrado; la
+seed quedó intacta."
+
+Verificación: `pnpm typecheck` (exit 0), `pnpm lint` (exit 0), `pnpm test` (52 archivos, 687 pruebas), `pnpm build`
+(exit 0). No se corrió `pnpm test:e2e` (no se tocó la app).
