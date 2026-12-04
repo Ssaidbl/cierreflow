@@ -46,6 +46,13 @@ export const router = createBrowserRouter([
           Component: (await import('@/features/legal/routes/terms-page')).TermsPage,
         }),
       },
+      // Liga pública de la cotización (/cotizacion#<token>): la abre el cliente del negocio, sin cuenta.
+      {
+        path: '/cotizacion',
+        lazy: async () => ({
+          Component: (await import('@/features/quotes/routes/public-quote-page')).PublicQuotePage,
+        }),
+      },
       // "Te invitaron a…": con o sin sesión (sin sesión pide iniciar sesión o crear la cuenta).
       {
         path: '/invitacion',

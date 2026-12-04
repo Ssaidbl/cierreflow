@@ -18,12 +18,12 @@ import { leadKeys } from '@/features/leads/hooks'
 import {
   cancelPaymentDraft,
   createPaymentDraft,
-  getPaymentsConfig,
   listPaymentRequests,
   PaymentsApiError,
   sendPaymentRequest,
   type PaymentRequest,
 } from '@/features/payments/api'
+import { paymentKeys, usePaymentsConfig } from '@/features/payments/hooks'
 import {
   canReceivePush,
   depositFormSchema,
@@ -34,12 +34,6 @@ import {
 } from '@/features/payments/rules'
 import { toUserMessage } from '@/lib/errors'
 import { formatCurrency, formatDateTime, parseMoney } from '@/lib/format'
-
-const paymentKeys = {
-  config: (organizationId: string) => ['payments', organizationId, 'config'] as const,
-  lead: (organizationId: string, leadId: string) =>
-    ['payments', organizationId, 'lead', leadId] as const,
-}
 
 /** Cada cuánto se vuelve a consultar mientras se espera el pago. */
 const WAITING_REFETCH_MS = 3000
@@ -59,12 +53,7 @@ export function DepositCard({ lead }: { lead: Lead }) {
   const [preparing, setPreparing] = useState(false)
   const key = paymentKeys.lead(organizationId, lead.id)
 
-  const config = useQuery({
-    queryKey: paymentKeys.config(organizationId),
-    queryFn: () => getPaymentsConfig(organizationId),
-    staleTime: 60_000,
-    retry: false,
-  })
+  const config = usePaymentsConfig(organizationId)
   const requests = useQuery({
     queryKey: key,
     queryFn: () => listPaymentRequests(organizationId, lead.id),
