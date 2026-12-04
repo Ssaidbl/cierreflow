@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http'
 
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import { expectAccessible } from './support/axe'
 import { expect, test } from './support/fixtures'
 import { signIn } from './support/helpers'
 import { localSql, type Tenant } from './support/local-db'
@@ -226,4 +227,110 @@ test('si el cobro no está configurado, la ficha lo dice y no ofrece cobrar', as
     page.getByText('El cobro con CoDi todavía no está conectado en CierreFlow.'),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: /Cobrar/ })).toHaveCount(0)
+  // Sin cobro disponible tampoco se ofrece la liga para el cliente.
+  await expect(page.getByRole('heading', { name: 'Liga para tu cliente' })).toHaveCount(0)
+})
+
+// ── Liga pública de la cotización ────────────────────────────────────────────
+
+test('liga de la cotización: el cliente la abre sin cuenta, paga el anticipo y el negocio lo ve', async ({
+  page,
+  browser,
+  request,
+  tenant,
+}) => {
+  addAuthorizedStage(tenant)
+  await openLead(page, tenant)
+  const card = page.locator('[data-slot="card"]', {
+    has: page.getByRole('heading', { name: 'Liga para tu cliente' }),
+  })
+
+  // Validación en línea (tope de las pruebas: $500) y generar la liga.
+  await card.getByLabel('Anticipo a cobrar').fill('600')
+  await card.getByRole('button', { name: 'Generar liga' }).click()
+  await expect(card.getByText('Por ahora el anticipo máximo es de $500.00.')).toBeVisible()
+  await card.getByLabel('Anticipo a cobrar').fill('300')
+  await card.getByRole('button', { name: 'Generar liga' }).click()
+  const url = await card.getByLabel('Liga de la cotización').inputValue()
+  expect(url).toMatch(/\/cotizacion#[0-9a-f]{64}$/)
+  const whatsapp = await card
+    .getByRole('link', { name: 'Enviar por WhatsApp' })
+    .getAttribute('href')
+  expect(whatsapp).toContain('https://wa.me/525511110002?text=')
+  expect(decodeURIComponent(whatsapp ?? '')).toContain(url)
+  // La base solo guarda la huella del token.
+  const token = url.split('#')[1] ?? ''
+  expect(localSql(`select count(*) from public.quote_links where token_hash = '${token}';`)).toBe(
+    '0',
+  )
+
+  // El cliente, en otro navegador y sin sesión.
+  const client = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Mexico_City' })
+  try {
+    const quote = await client.newPage()
+    await quote.goto(url)
+    await expect(quote.getByRole('heading', { name: tenant.organizationName })).toBeVisible()
+    await expect(quote.getByRole('heading', { name: LEAD })).toBeVisible()
+    await expect(quote.getByText('$3,500.00')).toBeVisible()
+    await expect(quote.getByText('$300.00')).toBeVisible()
+    await expect(quote.getByText('José')).toHaveCount(0)
+    await expectAccessible(quote, 'liga de la cotización')
+
+    await quote
+      .getByRole('button', { name: 'Recibir la solicitud en mi celular terminado en 0002' })
+      .click()
+    await expect(quote.getByText('Esperando tu pago de $300.00')).toBeVisible()
+    expect(calls).toHaveLength(1)
+    const call = calls[0]
+    expect(call).toMatchObject({
+      path: '/codi/pn',
+      body: { amount: 300, phoneNumber: '5511110002', expiration: 600 },
+    })
+
+    // El negocio ve el cobro en curso en la ficha.
+    await page.reload()
+    await expect(page.getByText('Esperando el pago de $300.00')).toBeVisible()
+
+    // El banco confirma: la liga del cliente y la ficha del negocio cambian solas.
+    expect((await bankNotice(request, call, 'msg_liga_1', 'TXN-LIGA-1')).status()).toBe(200)
+    await expect(quote.getByText('¡Pago recibido!')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Anticipo pagado')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Autorizado').first()).toBeVisible()
+
+    // El negocio cancela la liga: deja de abrirse.
+    await page.getByRole('button', { name: 'Cancelar liga' }).click()
+    await expect(page.getByRole('button', { name: 'Generar liga' })).toBeVisible()
+    await quote.reload()
+    await expect(
+      quote.getByRole('heading', { name: 'Esta liga ya no está disponible' }),
+    ).toBeVisible()
+
+    // Una liga inventada responde igual.
+    await quote.goto(`/cotizacion#${'f'.repeat(64)}`)
+    await expect(
+      quote.getByRole('heading', { name: 'Esta liga ya no está disponible' }),
+    ).toBeVisible()
+  } finally {
+    await client.close()
+  }
+})
+
+test('liga de la cotización: QR en la pantalla del cliente', async ({ page, browser, tenant }) => {
+  await openLead(page, tenant)
+  await page.getByLabel('Anticipo a cobrar').fill('150')
+  await page.getByRole('button', { name: 'Generar liga' }).click()
+  const url = await page.getByLabel('Liga de la cotización').inputValue()
+
+  const client = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Mexico_City' })
+  try {
+    const quote = await client.newPage()
+    await quote.goto(url)
+    await quote.getByRole('button', { name: 'Pagar con código QR' }).click()
+    await expect(
+      quote.getByRole('img', { name: 'Código QR de CoDi para pagar el anticipo' }),
+    ).toBeVisible()
+    expect(calls[0]).toMatchObject({ path: '/codi/qr', body: { amount: 150, generateImage: true } })
+  } finally {
+    await client.close()
+  }
 })

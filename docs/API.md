@@ -36,12 +36,15 @@ Un solo Worker de Cloudflare (`wrangler.jsonc`, `main: worker/index.ts`) sirve l
 | `GET` (y `HEAD`) | `/api/v1/health` | Ninguna | `200` `{"status":"ok"}` |
 | `GET` | `/api/v1/organizations/:orgId/payments/config` | JWT + miembro del negocio | `200` `{"available": bool, "reason": null \| "not_configured" \| "paused" \| "not_enabled", "maxAmount": number}` |
 | `POST` | `/api/v1/organizations/:orgId/payment-requests/:id/send` | JWT + miembro del negocio | `200` `{"id", "status"}`; ver abajo |
+| `POST` | `/api/v1/public/quote` | Token de la liga en el cuerpo (sin JWT) | `200` lo que ve el cliente; `404` liga no disponible |
+| `POST` | `/api/v1/public/quote/charge` | Token de la liga en el cuerpo (sin JWT) | `200` con el estado del cobro; ver abajo |
 | `POST` | `/api/v1/webhooks/pey` | Firma Standard Webhooks (sin JWT) | `200` `{"received":true}`; `401` firma inválida; `413`; `503` sin configurar |
 
 **Cobro del anticipo con CoDi (2026-12-04).** El borrador se crea con `supabase-js` (tabla `payment_requests`, §3.4); estas rutas solo hacen lo que necesita secretos.
 
 - `GET …/payments/config`: dice si este negocio puede cobrar y el tope por cobro. `not_configured`: faltan secretos; `paused`: `PEY_CHARGES_ENABLED` no es `"true"`; `not_enabled`: el negocio no está en `PEY_ALLOWED_ORG_IDS`. La interfaz muestra el motivo en lugar de un botón.
 - `POST …/payment-requests/:id/send`: envía a pey un borrador. **No lee nada del cuerpo**: el monto sale de la base, el teléfono del contacto de la oportunidad. Es **idempotente**: si la solicitud ya no es borrador, responde `200` con su estado actual sin volver a llamar a pey. Errores: `401` (sin sesión o vencida), `403` (no es miembro), `404` (no existe o no es de este negocio), `422` `amount_over_limit` o `invalid_phone`, `502` `provider_error` (pey la rechazó; queda `failed`), `503` `payments_unavailable` con `reason`.
+- **Liga pública de la cotización (2026-12-04).** `POST /api/v1/public/quote` con `{"token"}` devuelve `{business, service, total, deposit, expiresAt, pushPhoneLast4, canPay, payment}`; `payment` es `null` o `{status, method, expiresAt, paidAt, qrImage}`. `POST /api/v1/public/quote/charge` con `{"token", "method": "push" | "qr"}` cobra el anticipo de la liga (ignora cualquier monto o teléfono del cuerpo) y responde lo mismo. Errores: `400` método inválido, `404` liga no disponible (mismo mensaje para todos los casos), `409` `charge_in_progress`, `422` `invalid_phone`, `429` `too_many_charges` (10 por liga en 24 h), `502` `provider_error`, `503` `payments_unavailable`. Repetir la petición no manda otro cobro.
 - `POST /api/v1/webhooks/pey`: avisos `codi.pn.payment_received` y `codi.qr.payment_received`. Cabeceras `webhook-id`, `webhook-timestamp`, `webhook-signature`. Un aviso válido se aplica una sola vez (`apply_pey_payment`); repetido, de otro tipo o que no liga con una solicitud → `200` sin cambios. Si la base falla → `500` y pey reintenta.
 
 Cualquier otra ruta o método bajo `/api/*` responde el `404` de §2.2, incluidos `POST /api/v1/health`, `OPTIONS /api/v1/health`, `/api/x` y `/api/v2/...`: nunca cae en `index.html`.
@@ -316,6 +319,15 @@ Calculadas (solo lectura): `display_name`, `email_normalized`, `search_text`. Du
 | `payments` | insert / update / delete | — | Nadie | Solo `apply_pey_payment` (llave secreta). |
 
 `payment_webhook_events` no es accesible por la API. `apply_pey_payment` tampoco (solo `service_role`).
+
+#### `quote_links` (liga pública de la cotización, 2026-12-04)
+
+| Op. | Columnas | Quién | Notas |
+| --- | --- | --- | --- |
+| select | Todas menos `token_hash` | Miembros que ven la oportunidad | |
+| insert | `organization_id`, `lead_id`, `token_hash`, `deposit_amount` | Miembros | Mejor con la RPC `create_quote_link(p_lead_id, p_deposit_amount)`, que devuelve el token una vez. |
+| update | `revoked_at` | Miembros | Cancelar; filtrar por `revoked_at is null` (una cancelada no se vuelve a tocar). |
+| delete | — | Nadie | |
 
 ### 3.5 Vistas (solo lectura)
 

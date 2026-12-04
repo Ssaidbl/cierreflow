@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(41);
+select plan(42);
 
 -- Tablas del esquema public en esta etapa.
 select tables_are('public', array[
@@ -10,7 +10,7 @@ select tables_are('public', array[
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
   'tasks', 'task_assignments', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads',
   'account_deletions', 'business_sectors', 'sector_message_templates', 'message_templates', 'contact_imports',
-  'terms_versions', 'terms_acceptances', 'payment_requests', 'payments', 'payment_webhook_events'
+  'terms_versions', 'terms_acceptances', 'payment_requests', 'payments', 'payment_webhook_events', 'quote_links'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.
@@ -57,6 +57,7 @@ select policies_are('public', 'payment_requests', array[
   'payment_requests_select', 'payment_requests_insert', 'payment_requests_delete']);
 select policies_are('public', 'payments', array['payments_select']);
 select policies_are('public', 'payment_webhook_events', array[]::text[]);
+select policies_are('public', 'quote_links', array['quote_links_select', 'quote_links_insert', 'quote_links_update']);
 
 -- Todas las políticas son solo para `authenticated`.
 select is(
@@ -148,7 +149,7 @@ select is(
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')),
   array['accept_invitation', 'accept_terms', 'add_pipeline_stage', 'apply_sector_template', 'change_member_role',
-        'create_invitation', 'create_organization', 'create_task', 'dashboard_pipeline_value',
+        'create_invitation', 'create_organization', 'create_quote_link', 'create_task', 'dashboard_pipeline_value',
         'dashboard_recent_activity', 'dashboard_summary', 'export_activities', 'export_contacts', 'export_leads',
         'export_tasks', 'find_contact_duplicates', 'get_invitation', 'get_terms_status', 'import_contacts',
         'quick_add_lead', 'reorder_pipeline_stages', 'search_contacts', 'search_leads', 'start_data_export',

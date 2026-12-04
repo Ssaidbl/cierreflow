@@ -1895,3 +1895,66 @@ del usuario). Debería decir "El cobro con CoDi todavía no está conectado en C
 una versión sin el Durable Object (la migración `v1` ya se aplicó en Cloudflare); lo seguro es corregir y volver a
 desplegar. La migración de la base no se revierte sola (las tablas nuevas están vacías y no afectan lo demás).
 
+## Liga pública de la cotización (2026-12-04)
+
+Rama `hackaton/liga-cotizacion` (desde `hackaton/cobro-codi`; sin push ni despliegue). Pieza 1 del plan del
+hackatón ("cotización pública → anticipo"); avance y saldo quedan para después.
+
+**Decisiones del usuario (2026-12-04):** la liga muestra lo que ya existe (negocio, servicio, total más IVA y
+anticipo; sin partidas); el cliente paga con una solicitud a su celular **registrado por el negocio** (se muestran
+solo los últimos 4 dígitos) o con QR, y no puede escribir otro número; la liga dura 7 días y se puede cancelar.
+
+**Hecho**
+- Base (`20261205100000_quote_links.sql`, pgTAP `998`, escrito primero): `quote_links` con el sha256 del token,
+  una liga abierta por oportunidad, anticipo y vigencia inmutables, cancelar una sola vez; `create_quote_link`
+  (invoker); `payment_requests.quote_link_id` (solo el Worker). `DATABASE.md` §3.24.
+- Worker: `POST /api/v1/public/quote` y `/quote/charge` (`worker/routes/public-quote.ts`). El envío a pey pasó a
+  `worker/services/charges.ts`, compartido con la ficha. `API.md` §2.1, `SECURITY.md` §4 y §5.
+- Interfaz: página pública `/cotizacion#<token>` (sin cuenta; se actualiza sola mientras espera el pago) y la
+  tarjeta «Liga para tu cliente» en la ficha (generar, copiar, enviar por WhatsApp con `wa.me`, generar otra,
+  cancelar). Si el cobro con CoDi no está disponible, la tarjeta no aparece (la de «Anticipo» ya lo explica).
+
+**Decisiones técnicas (para confirmar)**
+- El token va en el **fragmento** de la dirección y en el **cuerpo** de los `POST`: nunca en una URL que llegue a un
+  servidor o a un registro. Por eso las rutas públicas son `POST` aunque solo lean.
+- La liga **se muestra una sola vez** (la base guarda la huella): si el negocio la pierde, genera otra y la anterior
+  deja de funcionar.
+- La página pública no muestra el nombre del contacto ni su teléfono completo.
+- Máximo 10 cobros por liga en 24 h, además del cobro en curso único por oportunidad: evita mandar solicitudes sin
+  fin al celular del cliente.
+
+**Errores encontrados**
+- La prueba del Worker detectó que cancelar "todas las ligas de la oportunidad" fallaba cuando ya había una
+  cancelada (la base, a propósito, no deja tocarla). La interfaz cancela solo la abierta (`revoked_at is null`).
+- La E2E detectó el mensaje "todavía no está conectado" repetido en dos tarjetas; la de la liga ya no aparece en ese
+  caso.
+
+**Verificación (2026-12-04, en local)**
+- `pnpm typecheck` y `pnpm lint` → exit 0.
+- `pnpm test` → **763 pruebas** (nuevas: `tests/unit/quotes.test.ts` 5, `tests/integration/worker/public-quote.test.ts` 15).
+- `pnpm exec supabase test db` → 33 archivos, **1643 pruebas**, `Result: PASS` (`998`: 37).
+- `pnpm build` → exit 0. `pnpm check:secrets` → sin secretos (188 archivos).
+- `pnpm test:e2e` → **134 de 134**, seed intacta (nuevas en `tests/e2e/payments.spec.ts`: la liga de punta a punta
+  con el cliente en otro navegador sin sesión, accesibilidad de la página pública con axe, y el pago con QR).
+
+**No se hizo:** push, despliegue ni migración en producción (`20261205100000` está solo en local).
+
+**Despliegue a producción (2026-12-04, autorizado por el usuario: "Subir y desplegar")**
+1. `git push -u origin hackaton/liga-cotizacion` (antes, `check:repo-secrets`: sin secretos en 195 commits).
+2. Respaldo cifrado a mano: run `47375999046`, éxito, artefacto `cierreflow-2026-12-04T1628Z`.
+3. `db push --remote --dry-run` → solo `20261205100000_quote_links.sql`; `db push --remote --yes` → aplicada;
+   `migration list --remote` → **28 de 28**.
+4. Solo lectura en producción: `quote_links` existe, 0 tablas de `public` sin RLS, `authenticated` no lee
+   `token_hash`, anon sin acceso a la tabla ni a `create_quote_link`, y `payment_requests.quote_link_id` existe.
+   Advisors: los mismos 10 avisos y 2 notas de antes (nada nuevo).
+5. Build de producción con el piloto cerrado: sin secretos (188 archivos), `connect-src` al Supabase de producción,
+   0 referencias a local. `pnpm deploy:worker` → versión **`b1ab935a-caf6-4812-b160-a6f8ceba034b`**,
+   observability 4 de 4 OK.
+6. Humo con `curl`: `/`, `/login`, `/terminos`, `/privacidad` y `/cotizacion` → `200`; `/api/v1/health` ok;
+   `POST /api/v1/public/quote` con un token inventado o mal formado → `404` "Esta liga ya no está disponible";
+   `/quote/charge` con token inventado → `404`; `GET /api/v1/public/quote` → `404`.
+
+**En producción la liga todavía no funciona de punta a punta:** sin `SUPABASE_SECRET_KEY` el Worker no puede buscar
+ninguna liga (responde "no disponible") y sin las llaves de pey la tarjeta «Liga para tu cliente» no aparece. Se
+activa junto con el cobro, cuando estén los secrets (`DEPLOYMENT.md` §6).
+

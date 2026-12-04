@@ -852,6 +852,7 @@ export type Database = {
           provider: string
           provider_reference: string | null
           qr_image: string | null
+          quote_link_id: string | null
           sent_at: string | null
           status: string
           updated_at: string
@@ -871,6 +872,7 @@ export type Database = {
           provider?: string
           provider_reference?: string | null
           qr_image?: string | null
+          quote_link_id?: string | null
           sent_at?: string | null
           status?: string
           updated_at?: string
@@ -889,6 +891,7 @@ export type Database = {
           provider?: string
           provider_reference?: string | null
           qr_image?: string | null
+          quote_link_id?: string | null
           sent_at?: string | null
           status?: string
           updated_at?: string
@@ -921,6 +924,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: 'organizations'
             referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'payment_requests_quote_link_fk'
+            columns: ['organization_id', 'quote_link_id']
+            isOneToOne: false
+            referencedRelation: 'quote_links'
+            referencedColumns: ['organization_id', 'id']
           },
         ]
       }
@@ -1231,6 +1241,82 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      quote_links: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          deposit_amount: number
+          expires_at: string
+          id: string
+          lead_id: string
+          organization_id: string
+          revoked_at: string | null
+          revoked_by: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          deposit_amount: number
+          expires_at?: string
+          id?: string
+          lead_id: string
+          organization_id: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          deposit_amount?: number
+          expires_at?: string
+          id?: string
+          lead_id?: string
+          organization_id?: string
+          revoked_at?: string | null
+          revoked_by?: string | null
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'quote_links_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quote_links_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'lead_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'quote_links_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'quote_links_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'quote_links_revoked_by_fkey'
+            columns: ['revoked_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
       }
       sector_message_templates: {
         Row: {
@@ -1728,6 +1814,7 @@ export type Database = {
         Args: { p_name: string; p_request_id?: string; p_sector?: string }
         Returns: string
       }
+      create_quote_link: { Args: { p_deposit_amount: number; p_lead_id: string }; Returns: string }
       create_task: {
         Args: {
           p_assignee_ids?: string[]
