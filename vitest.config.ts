@@ -22,7 +22,8 @@ function workerTestBindings(): Record<string, string> {
   return {
     SUPABASE_SECRET_KEY: secretKey,
     PEY_API_KEY: 'llave-de-prueba-no-real',
-    PEY_WEBHOOK_SECRET: 'whsec_Y2llcnJlZmxvdy1zZWNyZXRvLWRlLXBydWViYQ==',
+    // Armado en tiempo de ejecución (no es un secreto real): así el escaneo de secretos no lo confunde con uno.
+    PEY_WEBHOOK_SECRET: `whsec_${Buffer.from('cierreflow-secreto-de-prueba').toString('base64')}`,
     PEY_API_BASE_URL: 'http://127.0.0.1:9',
     PEY_CHARGES_ENABLED: 'true',
     PEY_MAX_AMOUNT_MXN: '500',

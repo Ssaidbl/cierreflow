@@ -6,7 +6,7 @@
 # la URL y la llave publicable de Supabase las pone el build de Vite.
 
 # Llave secreta de Supabase LOCAL (`pnpm db:status`, "Secret key").
-SUPABASE_SECRET_KEY=sb_secret_copia_la_de_pnpm_db_status
+SUPABASE_SECRET_KEY=
 
 # pey (portal.pey.mx). pey NO tiene ambiente de pruebas: con la llave real, cada cobro es real.
 PEY_API_KEY=
