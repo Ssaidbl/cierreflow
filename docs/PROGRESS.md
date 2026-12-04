@@ -1891,6 +1891,7 @@ Autorizado por el usuario: "Autorizo el despliegue" y, ante la pregunta de si mi
 **No comprobado:** la tarjeta «Anticipo» con una sesión real en producción (requiere iniciar sesión con la cuenta
 del usuario). Debería decir "El cobro con CoDi todavía no está conectado en CierreFlow" y no ofrecer cobrar.
 
-**Para revertir el Worker:** `pnpm exec wrangler rollback` a la versión anterior (`7d1be424`). La migración no se
-revierte sola (las tablas nuevas están vacías y no afectan lo demás).
+**Para revertir el Worker:** la versión anterior es `7d1be424`. No se probó si `wrangler rollback` acepta volver a
+una versión sin el Durable Object (la migración `v1` ya se aplicó en Cloudflare); lo seguro es corregir y volver a
+desplegar. La migración de la base no se revierte sola (las tablas nuevas están vacías y no afectan lo demás).
 
