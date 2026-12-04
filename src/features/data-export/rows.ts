@@ -75,6 +75,7 @@ const phone = (value: string | null): string => (value ? formatPhone(value) : ''
 export const EXPORT_ACTIVITY_TYPES: Readonly<Record<string, string>> = {
   ...ACTIVITY_TYPES,
   stage_change: 'Cambio de etapa',
+  payment: 'Pago recibido',
 }
 
 export const CONTACT_COLUMNS: ExportColumn<ContactExportRow>[] = [

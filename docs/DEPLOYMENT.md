@@ -16,9 +16,9 @@
 | Supabase | Proyecto "CierreFlow", ref `dpqcnkhzsamtifyxiaux`, región `us-west-2`, Postgres 17, plan Free |
 | URL de la API de Supabase | `https://dpqcnkhzsamtifyxiaux.supabase.co` |
 | Llave del frontend | La **publicable** (`sb_publishable_…`), que es pública por diseño. Se lee con `supabase projects api-keys`. |
-| Secrets del Worker | **Ninguno.** El Worker solo sirve la app, `/api/v1/health` y el rate limiting; no usa la llave secreta. No se sube hasta que una ruta la necesite (§6). |
+| Secrets del Worker | **Ninguno todavía.** Desde el 2026-12-04 el Worker tiene las rutas del cobro con CoDi, pero sin `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` ni `SUPABASE_SECRET_KEY` responden "no configurado" y los cobros están apagados (`PEY_CHARGES_ENABLED: "false"`). Se suben cuando el usuario tenga la cuenta de pey activa (§6). |
 | Modo | **Piloto cerrado** (sesión 9B): `enable_signup = false` en `[auth]` (el proveedor de correo sigue encendido) y la app compilada con `VITE_PILOT_MODE=closed`. Contacto publicado: `cierreflow.contacto@gmail.com`. |
-| Migraciones | **26 de 26** (2026-11-21: `20261121100000_terms_version_3`, Términos versión 3 `2026-11-21.1`, sin garantía ni reembolsos. 2026-11-19: `20261119200000_terms_founder_plan_export` y `20261119210000_terms_version_2`: Términos con aceptación registrada, Plan Fundador, exportación de datos). Antes, sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC. |
+| Migraciones | **27 de 27** (2026-12-04: `20261204100000_codi_payments`, tablas del cobro con CoDi, vacías. 2026-11-21: `20261121100000_terms_version_3`, Términos versión 3 `2026-11-21.1`, sin garantía ni reembolsos. 2026-11-19: `20261119200000_terms_founder_plan_export` y `20261119210000_terms_version_2`: Términos con aceptación registrada, Plan Fundador, exportación de datos). Antes, sesión 9B: `20261118100000_audit_log_retention`, con el trabajo `pg_cron` `cierreflow-purge-audit-logs` diario a las 09:17 UTC. |
 | Seed | **No se cargó.** `db push` no la incluye (`"seeds": []` en el dry-run) y nunca se usa `--include-seed`. |
 
 `supabase/config.toml` solo aplica a Supabase local. Las migraciones viajan con `db push`. La configuración de Auth de la nube está en `deploy/supabase-production/supabase/config.toml` (§3).
@@ -127,7 +127,9 @@ Reglas:
 
 `wrangler tail` mostró 121 peticiones de la misma IP en la misma ubicación (ATL) en 25 s, todas `ok` y sin errores: el binding no falla, responde "permitido". La documentación (consultada el 2026-11-18) no dice si el binding funciona en el plan Free; solo que es aproximado y por ubicación.
 
-Riesgo hoy: bajo. La API del Worker solo tiene `/api/v1/health`, y los datos van directo del navegador a Supabase, que aplica sus propios límites. **Hay que resolverlo antes de agregar rutas reales al Worker (webhooks, integraciones):** Durable Objects o una regla de rate limiting del WAF, que requiere dominio propio. Decisión del usuario en la 9B.
+**Resuelto y comprobado en producción el 2026-12-04** (versión `5acece3f`): el límite lo lleva un Durable Object (`ARCHITECTURE.md` §5.3). El despliegue creó la clase `RateLimiter` (migración `v1` de `wrangler.jsonc`; plan Free, sin cargo). Prueba con `curl` desde una misma IP: 70 peticiones seguidas a `/api/v1/health` (más una previa) → las primeras 60 respondieron `200` y desde la 61.ª, `429` con `Retry-After: 44` y el mensaje en español; al terminar el minuto volvió a responder `200`. `POST /api/v1/webhooks/pey` no se frenó con la IP agotada (conteo aparte).
+
+Riesgo antes del 2026-12-04: bajo. La API del Worker solo tenía `/api/v1/health`, y los datos van directo del navegador a Supabase, que aplica sus propios límites. **Hay que resolverlo antes de agregar rutas reales al Worker (webhooks, integraciones):** Durable Objects o una regla de rate limiting del WAF, que requiere dominio propio. Decisión del usuario en la 9B.
 
 ### Registros (Workers Logs)
 
@@ -142,11 +144,12 @@ Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan grat
 | **Plantillas de correo: no se pueden cambiar** en el plan Free con el correo incluido. `config push` respondió `400 entitlement_required: auth.email_templates`. | Los correos (confirmación, recuperación, código de verificación, aviso de contraseña cambiada) llegan **en inglés**, con las plantillas de fábrica. Las plantillas en español (`supabase/templates/`) solo se usan en local. | Con SMTP propio se agregan las secciones `[auth.email.template.*]` a `deploy/supabase-production/supabase/config.toml`. |
 | Base de datos de 500 MB, pausa del proyecto tras 1 semana sin actividad, sin respaldos automáticos descargables | Por ahora nada (2 negocios de prueba). | Ver `ARCHITECTURE.md` §5.2. Plan Pro antes de tener clientes que dependan de la app. |
 | Workers Free: 100,000 peticiones por día | Las peticiones a los estáticos no cuentan (`run_worker_first` solo para `/api/*`). | — |
-| Rate limiting del Worker | No se aplica (§4). | Decisión en la 9B. |
+| Rate limiting del Worker | El binding no se aplicaba (§4). | Durable Object desde el 2026-12-04, comprobado en producción. |
 
 ## 6. Secretos
 
-- **Hoy no hay ningún secret en el Worker**: no usa la llave secreta de Supabase. Cuando una ruta la necesite: `pnpm exec wrangler secret put SUPABASE_SECRET_KEY`, pegando el valor en la terminal del usuario, nunca en el chat. Nunca en `VITE_*`, en `wrangler.jsonc` ni en Git.
+- **En producción todavía no hay ningún secret en el Worker** (lo desplegado no usa la llave secreta de Supabase). Para ponerla: `pnpm exec wrangler secret put SUPABASE_SECRET_KEY`, pegando el valor en la terminal del usuario, nunca en el chat. Nunca en `VITE_*`, en `wrangler.jsonc` ni en Git.
+- **Cobro con CoDi (desplegado el 2026-12-04 sin secretos, apagado):** tres secrets, cada uno con `pnpm exec wrangler secret put NOMBRE` pegando el valor en la terminal: `SUPABASE_SECRET_KEY`, `PEY_API_KEY` y `PEY_WEBHOOK_SECRET`. Las variables no secretas están en `wrangler.jsonc` (`vars`): `PEY_CHARGES_ENABLED` (`"false"` por omisión), `PEY_MAX_AMOUNT_MXN` (`"0.01"`) y `PEY_ALLOWED_ORG_IDS` (vacío). Orden para el primer cobro real: aplicar la migración `20261204100000`, poner los tres secrets, registrar en el portal de pey el webhook `https://<dominio de producción>/api/v1/webhooks/pey`, poner el id del negocio dueño de la cuenta en `PEY_ALLOWED_ORG_IDS` y `PEY_CHARGES_ENABLED` en `"true"`, y desplegar. En local: `.dev.vars` (plantilla en `.dev.vars.example`).
 - Antes de cada despliegue: `pnpm build` (con las variables de producción) y `pnpm check:secrets`. Antes de cada push: `pnpm check:repo-secrets` (gitleaks sobre todo el historial; GitHub Actions lo repite en cada push con `.github/workflows/secretos.yml`).
 - La sesión de las CLIs (`supabase login`, `wrangler login`) vive en la máquina del usuario (`~/.config/.wrangler/`, llavero del sistema) y no en el repo.
 

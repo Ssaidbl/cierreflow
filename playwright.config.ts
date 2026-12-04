@@ -49,7 +49,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm env:local && pnpm build && pnpm preview --port ${PORT} --strictPort`,
+      // write-e2e-worker-vars: el Worker de las E2E usa SIEMPRE valores de prueba (Supabase local y un doble local de
+      // pey), aunque .dev.vars tenga llaves reales. Ninguna E2E puede llamar a api.pey.mx.
+      command: `pnpm env:local && pnpm build && node scripts/write-e2e-worker-vars.mjs && pnpm preview --port ${PORT} --strictPort`,
       url: BASE_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

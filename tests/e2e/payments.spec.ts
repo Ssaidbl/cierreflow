@@ -1,0 +1,229 @@
+import { createHmac } from 'node:crypto'
+import { createServer, type Server } from 'node:http'
+
+import type { APIRequestContext, Page } from '@playwright/test'
+
+import { expect, test } from './support/fixtures'
+import { signIn } from './support/helpers'
+import { localSql, type Tenant } from './support/local-db'
+import { E2E_PEY } from './support/pey-double.config'
+
+// Cobro del anticipo con CoDi, de punta a punta en la app real (Worker en workerd + Supabase local). El proveedor
+// está sustituido SOLO aquí: el Worker de las E2E apunta a un doble local de pey (scripts/write-e2e-worker-vars.mjs)
+// que levanta esta misma prueba, y el aviso del banco lo firma la prueba con el secreto de prueba. Nada sale hacia
+// api.pey.mx. Un solo worker: el doble usa un puerto fijo.
+test.describe.configure({ mode: 'serial' })
+
+type PeyCall = { path: string; authorization: string | undefined; body: Record<string, unknown> }
+
+let server: Server
+let calls: PeyCall[] = []
+
+test.beforeAll(async () => {
+  server = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (chunk: Buffer) => (raw += chunk.toString()))
+    req.on('end', () => {
+      calls.push({
+        path: req.url ?? '',
+        authorization: req.headers.authorization,
+        body: JSON.parse(raw) as Record<string, unknown>,
+      })
+      const qr = req.url === '/codi/qr'
+      res.writeHead(qr ? 201 : 200, { 'content-type': 'application/json' })
+      res.end(
+        JSON.stringify(
+          qr
+            ? { id: 'E2EQR00001', qrString: '{"TYP":1}', qrImage: ONE_PIXEL_PNG }
+            : { transactionId: '01E2EPUSH00000000000000000', codiId: '1'.repeat(20) },
+        ),
+      )
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(E2E_PEY.port, '127.0.0.1', resolve))
+})
+
+test.afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve))
+})
+
+test.beforeEach(() => {
+  calls = []
+})
+
+// PNG de 1×1 (no es un QR real): basta para comprobar que la imagen que devuelve el proveedor se muestra.
+const ONE_PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+const LEAD = 'Afinación mayor (demo)' // $3,500, de José (+52 55 1111 0002), en «Nuevo»
+
+/** El embudo por defecto no trae «Autorizado»: el owner la agrega, como lo haría en Configuración. */
+function addAuthorizedStage(tenant: Tenant) {
+  localSql(`
+    begin;
+    select set_config('request.jwt.claims', json_build_object('sub', '${tenant.owner.id}', 'role', 'authenticated')::text, true);
+    select public.add_pipeline_stage(p.id, 'Autorizado') from public.pipelines p
+    where p.organization_id = '${tenant.organizationId}' and p.is_default;
+    commit;`)
+}
+
+async function openLead(page: Page, tenant: Tenant) {
+  const id = localSql(
+    `select id from public.leads where organization_id = '${tenant.organizationId}' and title = '${LEAD}';`,
+  )
+  await signIn(page, tenant.owner.email)
+  await page.goto(`/app/${tenant.organizationId}/oportunidades/${id}`)
+  await expect(page.getByRole('heading', { name: LEAD })).toBeVisible()
+  return id
+}
+
+async function prepare(page: Page, amount: string, method: 'Solicitud al celular' | 'Código QR') {
+  await page.getByRole('button', { name: 'Cobrar anticipo' }).click()
+  await page.getByLabel('Monto del anticipo').fill(amount)
+  await page.getByRole('radio', { name: method }).check()
+  await page.getByRole('button', { name: 'Preparar cobro' }).click()
+  await expect(page.getByText('Revisa el cobro antes de enviarlo.')).toBeVisible()
+}
+
+/** Aviso de pago como el de pey, firmado (Standard Webhooks) con el secreto de prueba. */
+function bankNotice(request: APIRequestContext, call: PeyCall, id: string, transactionId: string) {
+  const body = JSON.stringify({
+    amount: call.body.amount,
+    apiKeyId: '01M3QMMR6X9CBVDY1SF3G8QWNW',
+    concept: call.body.concept,
+    datePaid: Math.floor(Date.now() / 1000),
+    metadata: {
+      clabe: '000000000000000000',
+      trackingKey: '0192191042',
+      externalMetadata: call.body.metadata,
+    },
+    numRef: '0',
+    transactionId,
+    type: 'codi.pn.payment_received',
+  })
+  const timestamp = Math.floor(Date.now() / 1000)
+  const key = Buffer.from(E2E_PEY.webhookSecret.replace('whsec_', ''), 'base64')
+  const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64')
+  return request.post('/api/v1/webhooks/pey', {
+    headers: {
+      'content-type': 'application/json',
+      'webhook-id': id,
+      'webhook-timestamp': String(timestamp),
+      'webhook-signature': `v1,${signature}`,
+    },
+    data: body,
+  })
+}
+
+test('cobrar el anticipo: preparar, confirmar, esperar y pagado; la oportunidad pasa a «Autorizado»', async ({
+  page,
+  request,
+  tenant,
+}) => {
+  addAuthorizedStage(tenant)
+  await openLead(page, tenant)
+  const card = page.locator('[data-slot="card"]', {
+    has: page.getByRole('heading', { name: 'Anticipo' }),
+  })
+
+  // Validación en línea: el tope de las pruebas es $500 y la oportunidad vale $3,500.
+  await card.getByRole('button', { name: 'Cobrar anticipo' }).click()
+  await card.getByLabel('Monto del anticipo').fill('600')
+  await card.getByRole('button', { name: 'Preparar cobro' }).click()
+  await expect(card.getByText('Por ahora el monto máximo por cobro es de $500.00.')).toBeVisible()
+  await card.getByRole('button', { name: 'Cancelar' }).click()
+
+  // Preparar: todavía no sale nada hacia el banco.
+  await prepare(page, '350', 'Solicitud al celular')
+  await expect(card.getByText('$350.00')).toBeVisible()
+  expect(calls).toHaveLength(0)
+
+  // Confirmar: el Worker manda a pey el monto guardado y el celular del contacto.
+  await card.getByRole('button', { name: 'Confirmar y enviar' }).click()
+  await expect(card.getByText('Esperando el pago de $350.00')).toBeVisible()
+  expect(calls).toHaveLength(1)
+  const call = calls[0]
+  expect(call).toMatchObject({
+    path: '/codi/pn',
+    authorization: `Bearer ${E2E_PEY.apiKey}`,
+    body: { amount: 350, phoneNumber: '5511110002', expiration: 600 },
+  })
+  await expect(page.getByText('Nuevo', { exact: true }).first()).toBeVisible()
+
+  // Un aviso con firma inválida no cambia nada.
+  const forged = await request.post('/api/v1/webhooks/pey', {
+    headers: { 'webhook-id': 'x', 'webhook-timestamp': '1', 'webhook-signature': 'v1,AAAA' },
+    data: '{}',
+  })
+  expect(forged.status()).toBe(401)
+  await expect(card.getByText('Esperando el pago de $350.00')).toBeVisible()
+
+  // El banco confirma: la pantalla cambia sola a pagado, la etapa a «Autorizado» y queda en el historial.
+  expect((await bankNotice(request, call, 'msg_e2e_1', 'TXN-E2E-1')).status()).toBe(200)
+  await expect(card.getByText('Anticipo pagado')).toBeVisible({ timeout: 15_000 })
+  await expect(card.getByText('$350.00')).toBeVisible()
+  await expect(page.getByText('Pago recibido')).toBeVisible()
+  await expect(page.getByText('Autorizado').first()).toBeVisible()
+  await expect(card.getByRole('button', { name: /Cobrar/ })).toHaveCount(0)
+
+  // El mismo aviso repetido no duplica el pago.
+  expect((await bankNotice(request, call, 'msg_e2e_1', 'TXN-E2E-1')).status()).toBe(200)
+  expect((await bankNotice(request, call, 'msg_e2e_2', 'TXN-E2E-1')).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByText('Pago recibido')).toHaveCount(1)
+  expect(
+    localSql(
+      `select count(*) || '|' || (select status from public.leads where organization_id = '${tenant.organizationId}' and title = '${LEAD}')
+       from public.payments where organization_id = '${tenant.organizationId}';`,
+    ),
+  ).toBe('1|open')
+})
+
+test('código QR, cancelar un cobro preparado y cobro vencido', async ({ page, tenant }) => {
+  await openLead(page, tenant)
+  const card = page.locator('[data-slot="card"]', {
+    has: page.getByRole('heading', { name: 'Anticipo' }),
+  })
+
+  // Cancelar un cobro preparado: no se envía nada.
+  await prepare(page, '100', 'Código QR')
+  await card.getByRole('button', { name: 'Cancelar cobro' }).click()
+  await expect(card.getByRole('button', { name: 'Cobrar anticipo' })).toBeVisible()
+  expect(calls).toHaveLength(0)
+
+  // QR: se muestra la imagen que devolvió el proveedor.
+  await prepare(page, '100', 'Código QR')
+  await card.getByRole('button', { name: 'Confirmar y enviar' }).click()
+  await expect(
+    card.getByRole('img', { name: 'Código QR de CoDi para pagar el anticipo' }),
+  ).toBeVisible()
+  expect(calls[0]).toMatchObject({ path: '/codi/qr', body: { amount: 100, generateImage: true } })
+
+  // Pasa la vigencia sin pago: la sección lo dice y deja cobrar de nuevo.
+  localSql(
+    `update public.payment_requests set expires_at = now() - interval '1 minute' where organization_id = '${tenant.organizationId}';
+     select private.expire_payment_requests();`,
+  )
+  await expect(card.getByText('El último cobro venció sin pagarse. No se cobró nada.')).toBeVisible(
+    {
+      timeout: 15_000,
+    },
+  )
+  await expect(card.getByRole('button', { name: 'Cobrar de nuevo' })).toBeVisible()
+})
+
+test('si el cobro no está configurado, la ficha lo dice y no ofrece cobrar', async ({
+  page,
+  tenant,
+}) => {
+  // Lo que responde el Worker cuando faltan los secretos (worker/routes/payments.ts, probado en
+  // tests/integration/worker/codi-charge.test.ts).
+  await page.route('**/api/v1/organizations/*/payments/config', (route) =>
+    route.fulfill({ json: { available: false, reason: 'not_configured', maxAmount: 0.01 } }),
+  )
+  await openLead(page, tenant)
+  await expect(
+    page.getByText('El cobro con CoDi todavía no está conectado en CierreFlow.'),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /Cobrar/ })).toHaveCount(0)
+})

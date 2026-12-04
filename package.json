@@ -20,7 +20,7 @@
     "test:e2e": "playwright test",
     "docs:screenshots": "playwright test --config playwright.guide.config.ts",
     "demo:video": "node scripts/demo-video.mjs",
-    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings --strict-vars=false",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:status": "supabase status",

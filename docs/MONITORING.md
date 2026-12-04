@@ -117,7 +117,7 @@ No se envía: id de usuario, correo, id de organización, contenido de formulari
 - No registra la IP (`cf-connecting-ip`) ni las cabeceras.
 - No requiere sesión, porque hay errores antes del inicio de sesión.
 
-**Riesgo de abuso:** cualquiera puede llamar a esta ruta, y el rate limiting del Worker **no se aplica en la cuenta Free** (`DEPLOYMENT.md` §4). Un abuso consumiría las 100,000 peticiones diarias del Worker y los 200,000 logs diarios. Mitigaciones:
+**Riesgo de abuso:** cualquiera puede llamar a esta ruta, y el rate limiting del Worker **no se aplicaba en la cuenta Free** (`DEPLOYMENT.md` §4; desde el 2026-12-04 lo lleva un Durable Object, comprobado en producción). Un abuso consumiría las 100,000 peticiones diarias del Worker y los 200,000 logs diarios. Mitigaciones:
 - respuesta corta, sin acceso a la base;
 - variable `CLIENT_ERRORS_ENABLED` en `wrangler.jsonc` para apagar la ruta con un despliegue;
 - resolver el rate limiting real antes del lanzamiento abierto, como ya está previsto.

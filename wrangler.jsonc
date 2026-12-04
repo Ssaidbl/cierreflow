@@ -11,9 +11,14 @@
     "run_worker_first": ["/api/*"],
     "binding": "ASSETS",
   },
-  // Rate limiting de todo /api/* (sesión 8; desde la sesión 9 en la raíz, S9-2; ver docs/ARCHITECTURE.md §7 y docs/SECURITY.md §5). Aproximado y por
-  // ubicación de Cloudflare: frena abusos, no es un contador exacto. namespace_id es un número elegido por
-  // nosotros, único en la cuenta; no crea ningún recurso. period solo admite 10 o 60 segundos.
+  // Límite de peticiones de todo /api/* con un Durable Object (worker/durable-objects/rate-limiter.ts;
+  // docs/ARCHITECTURE.md §5.3). Sustituye al binding de Rate Limiting, que no se aplicaba en la cuenta Free
+  // (docs/DEPLOYMENT.md §4). En la cuenta Free solo existen Durable Objects con SQLite (new_sqlite_classes).
+  // Una vez desplegada, esta migración no se cambia ni se borra: las siguientes se agregan con otro "tag".
+  "durable_objects": {
+    "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
   // Workers Logs (plan gratuito: 200,000 registros al día, 3 días). Sin "invocation logs" (traerían IP,
   // cabeceras y URL de cada petición) y sin query string: solo se guarda lo que escribe worker/services/log.ts,
   // ya sin datos personales. docs/MONITORING.md §2.3.
@@ -30,11 +35,17 @@
       "enabled": false,
     },
   },
-  "ratelimits": [
-    {
-      "name": "API_RATE_LIMITER",
-      "namespace_id": "1001",
-      "simple": { "limit": 60, "period": 60 },
-    },
-  ],
+  // Cobro con CoDi por el API de pey (docs/INTEGRATIONS.md §2.7). Valores NO secretos; los secretos
+  // (PEY_API_KEY, PEY_WEBHOOK_SECRET, SUPABASE_SECRET_KEY) van con `wrangler secret put`, nunca aquí.
+  //   PEY_CHARGES_ENABLED: "true" permite cobros nuevos; cualquier otro valor los pausa (los avisos de pagos en
+  //     curso se siguen procesando).
+  //   PEY_MAX_AMOUNT_MXN: tope por cobro, en pesos.
+  //   PEY_ALLOWED_ORG_IDS: ids de los negocios que pueden cobrar, separados por comas. Vacío: ninguno. Mientras no
+  //     exista la cuenta bancaria por negocio, pey deposita en la cuenta de la API key: solo va aquí el negocio
+  //     dueño de esa cuenta.
+  "vars": {
+    "PEY_CHARGES_ENABLED": "false",
+    "PEY_MAX_AMOUNT_MXN": "0.01",
+    "PEY_ALLOWED_ORG_IDS": "",
+  },
 }

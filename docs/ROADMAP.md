@@ -220,7 +220,7 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 4. **Plantillas de correo en español** (`supabase/templates/`) y el aviso "Tu contraseña de CierreFlow cambió": agregar `[auth.email.template.*]` y `[auth.email.notification.password_changed]` al `config.toml` de producción. Con SMTP propio, Supabase ya permite cambiarlas en el plan Free.
 5. **Cloudflare Turnstile** (gratis) en registro, inicio de sesión y recuperación: CAPTCHA de Supabase Auth (`[auth.captcha]`) y el widget en la app. Ampliar la CSP solo con el origen de Turnstile.
 6. **HSTS** en el dominio: `Strict-Transport-Security: max-age=31536000` en `public/_headers` o en Cloudflare. Decidir `includeSubDomains` y `preload` según los subdominios (`DEPLOYMENT.md` §4).
-7. **Rate limiting real del Worker**, antes de agregarle rutas: el binding no se aplica en la cuenta Free (`DEPLOYMENT.md` §4). Opciones: regla de rate limiting del WAF en la zona del dominio, o Durable Objects. Prueba: 61 peticiones seguidas → `429`.
+7. ~~**Rate limiting real del Worker**~~ ✅ en el código desde el 2026-12-04 (Durable Object, `ARCHITECTURE.md` §5.3); comprobado en producción el mismo día: la 61.ª petición seguida recibió `429`.
 8. **Reabrir el registro:**
    - `enable_signup = true` en `[auth]` del `config.toml` de producción, `config push` y `pnpm check:prod-auth` (ajustado para esperar el registro abierto);
    - compilar **sin** `VITE_PILOT_MODE`: vuelven "Crea una gratis", "¿Olvidaste tu contraseña?" y la recuperación por correo;
@@ -253,6 +253,8 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 ## Fase 4 — Integraciones comerciales (prompt original §14; fuera del MVP)
 
 **Estado: pendiente. El usuario la decide después del piloto (decisión del 2026-11-18).** No se empieza nada de esta fase antes de esa decisión. Diseño, requisitos, permisos, webhooks, costos y riesgos de cada proveedor: `INTEGRATIONS.md`. Cada paso requiere autorización del usuario (crear cuentas, posibles cargos).
+
+**Adelantado para el Hackatón México 2026 (2026-12-04, autorizado por el usuario):** cobro del anticipo de una oportunidad con CoDi por el API de pey, con webhook firmado, `payment_webhook_events` con `unique (provider, event_id)` y **`organization_id` no nulo** (el aviso se liga a su solicitud antes de guardarse). Implementado y probado en local; falta conectarlo a la cuenta real. Detalle: `INTEGRATIONS.md` §2.7. No cambia el resto de esta fase (cobro de la suscripción, WhatsApp).
 
 **Ya preparado en el MVP:**
 - Contrato `PaymentProvider` y la regla `confirmsActivation` (`worker/integrations/payments.ts`, con pruebas), sin implementación.

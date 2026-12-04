@@ -34,8 +34,17 @@ Un solo Worker de Cloudflare (`wrangler.jsonc`, `main: worker/index.ts`) sirve l
 | Método | Ruta | Autenticación | Respuesta |
 | --- | --- | --- | --- |
 | `GET` (y `HEAD`) | `/api/v1/health` | Ninguna | `200` `{"status":"ok"}` |
+| `GET` | `/api/v1/organizations/:orgId/payments/config` | JWT + miembro del negocio | `200` `{"available": bool, "reason": null \| "not_configured" \| "paused" \| "not_enabled", "maxAmount": number}` |
+| `POST` | `/api/v1/organizations/:orgId/payment-requests/:id/send` | JWT + miembro del negocio | `200` `{"id", "status"}`; ver abajo |
+| `POST` | `/api/v1/webhooks/pey` | Firma Standard Webhooks (sin JWT) | `200` `{"received":true}`; `401` firma inválida; `413`; `503` sin configurar |
 
-Es la única ruta. Cualquier otra ruta o método bajo `/api/*` responde el `404` de §2.2, incluidos `POST /api/v1/health`, `OPTIONS /api/v1/health`, `/api/x` y `/api/v2/...`: nunca cae en `index.html`.
+**Cobro del anticipo con CoDi (2026-12-04).** El borrador se crea con `supabase-js` (tabla `payment_requests`, §3.4); estas rutas solo hacen lo que necesita secretos.
+
+- `GET …/payments/config`: dice si este negocio puede cobrar y el tope por cobro. `not_configured`: faltan secretos; `paused`: `PEY_CHARGES_ENABLED` no es `"true"`; `not_enabled`: el negocio no está en `PEY_ALLOWED_ORG_IDS`. La interfaz muestra el motivo en lugar de un botón.
+- `POST …/payment-requests/:id/send`: envía a pey un borrador. **No lee nada del cuerpo**: el monto sale de la base, el teléfono del contacto de la oportunidad. Es **idempotente**: si la solicitud ya no es borrador, responde `200` con su estado actual sin volver a llamar a pey. Errores: `401` (sin sesión o vencida), `403` (no es miembro), `404` (no existe o no es de este negocio), `422` `amount_over_limit` o `invalid_phone`, `502` `provider_error` (pey la rechazó; queda `failed`), `503` `payments_unavailable` con `reason`.
+- `POST /api/v1/webhooks/pey`: avisos `codi.pn.payment_received` y `codi.qr.payment_received`. Cabeceras `webhook-id`, `webhook-timestamp`, `webhook-signature`. Un aviso válido se aplica una sola vez (`apply_pey_payment`); repetido, de otro tipo o que no liga con una solicitud → `200` sin cambios. Si la base falla → `500` y pey reintenta.
+
+Cualquier otra ruta o método bajo `/api/*` responde el `404` de §2.2, incluidos `POST /api/v1/health`, `OPTIONS /api/v1/health`, `/api/x` y `/api/v2/...`: nunca cae en `index.html`.
 
 ```http
 GET /api/v1/health
@@ -84,19 +93,25 @@ Las cabeceras de la SPA (CSP, `X-Frame-Options: DENY`, `Permissions-Policy`…) 
 
 ### 2.4 Rate limiting
 
-`worker/middleware/rate-limit.ts` con el binding `API_RATE_LIMITER` de `wrangler.jsonc`: **60 peticiones por 60 s por IP** (`cf-connecting-ip`; sin esa cabecera, todas comparten la llave `ip:desconocida`). Cuenta todo `/api/*`, también las rutas inexistentes. Al pasarlo: `429` de §2.2. Si el binding lanza un error, la petición **sigue** y el error queda en los logs.
+`worker/middleware/rate-limit.ts` con un Durable Object por llave (`worker/durable-objects/rate-limiter.ts`, binding `RATE_LIMITER`), desde el 2026-12-04:
 
-> **En producción no se aplica.** En la cuenta Free de Cloudflare el binding se acepta pero siempre responde "permitido" (más de 250 peticiones de la misma IP, todas `200`; `DEPLOYMENT.md` §4). Solo funciona en local y en las pruebas (`tests/integration/worker/rate-limit.test.ts`, workerd). Antes de agregar una ruta real hay que decidir entre Durable Objects o una regla del WAF (`ARCHITECTURE.md` §5.3).
+- **API:** 60 peticiones por 60 s por IP (`cf-connecting-ip`; sin esa cabecera, todas comparten la llave `ip:desconocida`). Cuenta todo `/api/*`, también las rutas inexistentes.
+- **Avisos de proveedores** (`/api/v1/webhooks/*`): 600 por 60 s por IP, en un conteo aparte, para no frenar las ráfagas legítimas de un proveedor.
+- Al pasarlo: `429` de §2.2 con `Retry-After` en segundos (lo que falta para que termine el minuto).
+- El conteo es **exacto** (una instancia por llave) y se guarda en el almacenamiento SQLite del objeto, así que no se reinicia cuando Cloudflare lo saca de memoria. Una petición rechazada no escribe.
+- Si el objeto falla o no responde en 2 s, la petición **sigue** y el evento queda en los logs (`rate_limiter_unavailable`).
+
+Sustituye al binding `API_RATE_LIMITER`, que en la cuenta Free se aceptaba pero siempre respondía "permitido" (`DEPLOYMENT.md` §4). Pruebas: `tests/integration/worker/rate-limit.test.ts` (workerd). **Comprobado en producción el 2026-12-04** (`DEPLOYMENT.md` §4).
 
 Tampoco protege el tráfico del navegador a Supabase (otro dominio, límites de Supabase).
 
 ### 2.4b Integraciones (contratos, sin rutas)
 
-`worker/integrations/payments.ts` define el contrato `PaymentProvider` (crear cobro, verificar webhook, consultar, cancelar) y la regla `confirmsActivation`. **No hay implementación ni rutas de webhooks todavía**; el diseño de las rutas `/api/v1/webhooks/<proveedor>` está en `INTEGRATIONS.md`. Ningún plan se activa desde el navegador (pgTAP `950`).
+`worker/integrations/payments.ts` define el contrato `PaymentProvider` (crear cobro, verificar webhook, consultar, cancelar) y la regla `confirmsActivation`. **Ese contrato (cobro de la suscripción) sigue sin implementación.** El cobro del anticipo con CoDi usa otra integración, angosta, en `worker/integrations/pey.ts` (§2.1); el diseño de las rutas `/api/v1/webhooks/<proveedor>` está en `INTEGRATIONS.md`. Ningún plan se activa desde el navegador (pgTAP `950`).
 
 ### 2.5 Autenticación
 
-**Hoy no hay ninguna ruta autenticada ni middleware de autenticación.** El diseño aprobado para la primera ruta que lo necesite está en `SECURITY.md` §5: `Authorization: Bearer <JWT de Supabase>`, verificado con `supabase.auth.getClaims`, membresía y rol consultados con el JWT del usuario (sujeto a RLS) y la llave secreta solo después de verificar el rol. Los únicos bindings del Worker hoy son `API_RATE_LIMITER`, `ASSETS`, `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (`worker-configuration.d.ts`); no hay secrets.
+Las rutas bajo `/api/v1/organizations/:orgId/…` (§2.1) están autenticadas, con el diseño de `SECURITY.md` §5: `Authorization: Bearer <JWT de Supabase>`, verificado con `supabase.auth.getClaims`, membresía y rol consultados con el JWT del usuario (sujeto a RLS) y la llave secreta solo después de verificar el rol. Los únicos bindings del Worker hoy son `API_RATE_LIMITER`, `ASSETS`, `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (`worker-configuration.d.ts`); no hay secrets.
 
 ## 3. API de datos de Supabase: tablas y vistas
 
@@ -288,6 +303,19 @@ Calculadas (solo lectura): `display_name`, `email_normalized`, `search_text`. Du
 | `terms_acceptances` | select | Todas | Cada quien, solo las suyas | |
 | `terms_acceptances` | insert | `terms_version` | Cualquier usuario con sesión | Solo la versión vigente, a su nombre; mejor con `accept_terms`. |
 | `terms_acceptances` | update / delete | — | Nadie | Ni el administrador; se borran solo con la cuenta. |
+
+#### `payment_requests`, `payments` (cobro del anticipo con CoDi, 2026-12-04)
+
+| Tabla | Op. | Columnas | Quién | Notas |
+| --- | --- | --- | --- | --- |
+| `payment_requests` | select | Todas | Miembros que ven la oportunidad | `status`: `draft`, `sending`, `pending`, `paid`, `expired`, `failed`. |
+| `payment_requests` | insert | `organization_id`, `lead_id`, `method`, `amount` | Miembros | Siempre nace `draft`. Un cobro en curso por oportunidad (`23505`); monto ≤ valor de la oportunidad. |
+| `payment_requests` | update | — | Nadie | El estado lo cambia el Worker. |
+| `payment_requests` | delete | — | Miembros | Solo borradores (cancelar). |
+| `payments` | select | Todas | Miembros que ven la oportunidad | Pagos confirmados por el banco. |
+| `payments` | insert / update / delete | — | Nadie | Solo `apply_pey_payment` (llave secreta). |
+
+`payment_webhook_events` no es accesible por la API. `apply_pey_payment` tampoco (solo `service_role`).
 
 ### 3.5 Vistas (solo lectura)
 

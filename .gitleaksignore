@@ -10,3 +10,9 @@ d2aaedd528779c1280f1ebc7cd088f87a9aa408d:tests/e2e/security-review.spec.ts:gener
 # Llave INVENTADA (con formato real, no sirve para nada) que sustituyó a la local por defecto en una
 # prueba; desde el commit siguiente se arma en tiempo de ejecución.
 b45ed13e588b4d96e34ece3751dc6e7ef78cf4de:tests/integration/worker/log.test.ts:supabase-secret-key:19
+# Valores de PRUEBA del cobro con CoDi (2026-12-04): un marcador sin llave en .dev.vars.example y dos secretos de
+# webhook inventados para las pruebas (base64 de un texto que dice "secreto de prueba"). Desde el commit siguiente
+# se arman en tiempo de ejecución o se dejan vacíos.
+bda42c6e4dbfafe13b8d424c7be752ca7202c1ab:.dev.vars.example:supabase-secret-key:9
+09381f3c3355526cd65b272c0ffe32c52bb919a6:vitest.config.ts:generic-api-key:25
+bda42c6e4dbfafe13b8d424c7be752ca7202c1ab:tests/e2e/support/pey-double.config.ts:generic-api-key:6

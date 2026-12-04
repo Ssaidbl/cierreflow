@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(38);
+select plan(41);
 
 -- Tablas del esquema public en esta etapa.
 select tables_are('public', array[
@@ -10,7 +10,7 @@ select tables_are('public', array[
   'organization_settings', 'organization_subscriptions', 'pipelines', 'pipeline_stages',
   'tasks', 'task_assignments', 'audit_logs', 'usage_events', 'contacts', 'activities', 'leads',
   'account_deletions', 'business_sectors', 'sector_message_templates', 'message_templates', 'contact_imports',
-  'terms_versions', 'terms_acceptances'
+  'terms_versions', 'terms_acceptances', 'payment_requests', 'payments', 'payment_webhook_events'
 ], 'public contiene exactamente las tablas del diseño');
 
 -- 1. RLS activada en todas las tablas de public.
@@ -53,6 +53,10 @@ select policies_are('public', 'message_templates', array[
 select policies_are('public', 'contact_imports', array['contact_imports_select']);
 select policies_are('public', 'terms_versions', array['terms_versions_select']);
 select policies_are('public', 'terms_acceptances', array['terms_acceptances_select', 'terms_acceptances_insert']);
+select policies_are('public', 'payment_requests', array[
+  'payment_requests_select', 'payment_requests_insert', 'payment_requests_delete']);
+select policies_are('public', 'payments', array['payments_select']);
+select policies_are('public', 'payment_webhook_events', array[]::text[]);
 
 -- Todas las políticas son solo para `authenticated`.
 select is(
