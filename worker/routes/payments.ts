@@ -1,15 +1,14 @@
 import { Hono } from 'hono'
 
+import { peyPhoneNumber } from '../integrations/pey'
 import {
-  createPeyClient,
-  peyBaseUrl,
-  PeyError,
-  peyConcept,
-  peyPhoneNumber,
-} from '../integrations/pey'
-import { logEvent } from '../services/log'
+  maxAmount,
+  PROVIDER_ERROR_MESSAGE,
+  sendCharge,
+  unavailable,
+  type Unavailable,
+} from '../services/charges'
 import { serviceClient, userClient } from '../services/supabase'
-import type { Database } from '../../src/types/database'
 import type { AppEnv } from '../types'
 
 // Cobro del anticipo con CoDi (docs/API.md §2.1, docs/INTEGRATIONS.md §2.7). Rutas bajo
@@ -21,39 +20,12 @@ import type { AppEnv } from '../types'
 // El navegador nunca manda monto, teléfono ni estado: solo el id del borrador. Todo lo demás lo lee el Worker de
 // la base con el JWT de la persona (RLS = membresía). La llave secreta se usa solo después de eso.
 
-/** Vigencia que se le pide a pey para el cobro, en segundos (su mínimo es 360). */
-const EXPIRATION_SECONDS = 600
-const DEFAULT_MAX_AMOUNT = 0.01
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-type Env = AppEnv['Bindings']
-type Unavailable = 'not_configured' | 'paused' | 'not_enabled'
 
 const UNAVAILABLE_MESSAGES: Record<Unavailable, string> = {
   not_configured: 'Los cobros con CoDi todavía no están configurados.',
   paused: 'Los cobros con CoDi están en pausa por el momento.',
   not_enabled: 'Los cobros con CoDi todavía no están activos para este negocio.',
-}
-
-function maxAmount(env: Env): number {
-  const value = Number(env.PEY_MAX_AMOUNT_MXN)
-  return Number.isFinite(value) && value > 0 ? value : DEFAULT_MAX_AMOUNT
-}
-
-/**
- * Por qué no se puede cobrar, o null si sí. `not_enabled`: mientras no exista la cuenta bancaria por negocio,
- * pey deposita en la cuenta ligada a la API key, así que solo cobran los negocios listados a mano
- * (PEY_ALLOWED_ORG_IDS). Sin lista, ninguno: nadie cobra por accidente a la cuenta de otro.
- */
-function unavailable(env: Env, organizationId: string): Unavailable | null {
-  if (!env.PEY_API_KEY || !env.PEY_WEBHOOK_SECRET || !env.SUPABASE_SECRET_KEY)
-    return 'not_configured'
-  if (env.PEY_CHARGES_ENABLED !== 'true') return 'paused'
-  const allowed = (env.PEY_ALLOWED_ORG_IDS ?? '').split(',').map((id) => id.trim().toLowerCase())
-  // "*" (todos) solo vale con el doble local de pey de las pruebas: con el API real nunca hay comodín.
-  const everyone =
-    allowed.includes('*') && peyBaseUrl(env.PEY_API_BASE_URL) !== peyBaseUrl(undefined)
-  return everyone || allowed.includes(organizationId.toLowerCase()) ? null : 'not_enabled'
 }
 
 type Variables = { jwt: string; userId: string }
@@ -177,70 +149,16 @@ payments.post('/:orgId/payment-requests/:id/send', async (c) => {
     }
   }
 
-  // Reclamo atómico: solo una petición pasa el borrador a "sending"; las demás no llaman a pey.
-  const claimed = await service
-    .from('payment_requests')
-    .update({ status: 'sending' })
-    .eq('id', id)
-    .eq('organization_id', orgId)
-    .eq('status', 'draft')
-    .gt('expires_at', new Date().toISOString())
-    .select('id')
-  if (claimed.error) throw new Error(`claim: ${claimed.error.code}`)
-  if (claimed.data.length === 0) {
-    const current = await service
-      .from('payment_requests')
-      .select('status')
-      .eq('id', id)
-      .maybeSingle()
-    return c.json({ id, status: current.data?.status ?? 'expired' })
-  }
-
-  const pey = createPeyClient(c.env.PEY_API_KEY, c.env.PEY_API_BASE_URL)
-  const charge = {
-    amount,
-    concept: peyConcept(lead.data.title),
-    expiration: EXPIRATION_SECONDS,
-    metadata: { payment_request_id: id, organization_id: orgId },
-  }
-  const sentAt = new Date()
-  let update: Database['public']['Tables']['payment_requests']['Update']
-  try {
-    const reference =
-      method === 'push' && phoneNumber
-        ? { provider_reference: (await pey.createPush({ ...charge, phoneNumber })).transactionId }
-        : await pey
-            .createQr(charge)
-            .then((qr) => ({ provider_reference: qr.id, qr_image: qr.qrImage }))
-    update = {
-      status: 'pending',
-      sent_at: sentAt.toISOString(),
-      expires_at: new Date(sentAt.getTime() + EXPIRATION_SECONDS * 1000).toISOString(),
-      ...reference,
-    }
-  } catch (error) {
-    if (!(error instanceof PeyError)) throw error
-    // Si pey sí alcanzó a crear el cobro (p. ej. se cortó la respuesta) y el cliente paga, el aviso firmado lo
-    // registra de todos modos: apply_pey_payment acepta pagos de una solicitud fallida.
-    logEvent(c, 'pey_charge_failed', error.type)
-    update = { status: 'failed', failure_code: error.type }
-  }
-
-  const saved = await service
-    .from('payment_requests')
-    .update(update)
-    .eq('id', id)
-    .eq('status', 'sending')
-  if (saved.error) throw new Error(`save: ${saved.error.code}`)
-  if (update.status === 'failed') {
-    return c.json(
-      {
-        error: 'provider_error',
-        message:
-          'El banco no aceptó la solicitud de cobro. No se cobró nada; intenta de nuevo en unos minutos.',
-      },
-      502,
-    )
+  const outcome = await sendCharge(
+    c,
+    { ...c.env, PEY_API_KEY: c.env.PEY_API_KEY },
+    service,
+    { id, organizationId: orgId, method, amount },
+    { title: lead.data.title, phoneNumber },
+  )
+  if (outcome.kind === 'not_claimed') return c.json({ id, status: outcome.status })
+  if (outcome.kind === 'failed') {
+    return c.json({ error: 'provider_error', message: PROVIDER_ERROR_MESSAGE }, 502)
   }
   return c.json({ id, status: 'pending' })
 })

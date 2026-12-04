@@ -4,6 +4,7 @@ import { secureHeaders } from 'hono/secure-headers'
 import { rateLimit } from './middleware/rate-limit'
 import { payments } from './routes/payments'
 import { peyWebhook } from './routes/pey-webhook'
+import { publicQuote } from './routes/public-quote'
 import { logError } from './services/log'
 import type { AppEnv } from './types'
 
@@ -24,6 +25,7 @@ const v1 = new Hono<AppEnv>()
 v1.get('/health', (c) => c.json({ status: 'ok' }))
 v1.route('/webhooks/pey', peyWebhook)
 v1.route('/organizations', payments)
+v1.route('/public/quote', publicQuote)
 app.route('/api/v1', v1)
 
 app.notFound((c) => c.json({ error: 'not_found', message: 'La ruta solicitada no existe.' }, 404))
