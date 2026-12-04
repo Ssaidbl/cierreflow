@@ -166,6 +166,22 @@ describe('GET …/payments/config', () => {
   })
 })
 
+describe('comodín de negocios habilitados', () => {
+  it('"*" solo vale con el doble local de pey, nunca con el API real', async () => {
+    const config = async (overrides: Record<string, string | undefined>) => {
+      const url = `${base(a.organizationId)}/payments/config`
+      return (await app.request(url, { headers: auth(a) }, env(overrides))).json()
+    }
+    expect(await config({ PEY_ALLOWED_ORG_IDS: '*' })).toMatchObject({ available: true })
+    expect(await config({ PEY_ALLOWED_ORG_IDS: '*', PEY_API_BASE_URL: undefined })).toMatchObject({
+      reason: 'not_enabled',
+    })
+    expect(
+      await config({ PEY_ALLOWED_ORG_IDS: '*', PEY_API_BASE_URL: 'https://api.pey.mx' }),
+    ).toMatchObject({ reason: 'not_enabled' })
+  })
+})
+
 describe('POST …/payment-requests/:id/send', () => {
   it('push: manda a pey el monto de la base y el celular del contacto, y deja la solicitud esperando el pago', async () => {
     const draft = await createDraft(a, 'push', 250.5)

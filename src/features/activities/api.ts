@@ -17,12 +17,13 @@ export type StageChangeMetadata = {
   to_stage_type?: 'open' | 'won' | 'lost'
 }
 
-/** stage_change: etapas (trigger). whatsapp por enlace: {via: 'wa_link', template_name?}. Las demás: {}. */
-export type ActivityMetadata = StageChangeMetadata & Partial<WhatsAppLinkMetadata>
+/** stage_change: etapas (trigger). whatsapp por enlace: {via: 'wa_link', template_name?}. payment: {amount} (lo escribe la base al confirmarse un pago). Las demás: {}. */
+export type ActivityMetadata = StageChangeMetadata &
+  Partial<WhatsAppLinkMetadata> & { amount?: string }
 
 export type Activity = {
   id: string
-  type: ActivityType | 'stage_change'
+  type: ActivityType | 'stage_change' | 'payment'
   body: string | null
   occurred_at: string
   metadata: ActivityMetadata

@@ -1,0 +1,18 @@
+# Secretos LOCALES del Worker. Copia este archivo a .dev.vars (ignorado por Git) y llena los valores.
+# Nunca pongas aquí valores reales: este archivo de ejemplo sí se sube a Git.
+# En producción: `pnpm exec wrangler secret put NOMBRE`, pegando el valor en tu terminal (nunca en el chat).
+#
+# Ojo: cuando existe .dev.vars, el Worker local deja de leer .env.local. No hace falta repetir ahí las VITE_*:
+# la URL y la llave publicable de Supabase las pone el build de Vite.
+
+# Llave secreta de Supabase LOCAL (`pnpm db:status`, "Secret key").
+SUPABASE_SECRET_KEY=sb_secret_copia_la_de_pnpm_db_status
+
+# pey (portal.pey.mx). pey NO tiene ambiente de pruebas: con la llave real, cada cobro es real.
+PEY_API_KEY=
+PEY_WEBHOOK_SECRET=
+
+# Interruptor, tope por cobro (MXN) y negocios que pueden cobrar (ids separados por comas).
+PEY_CHARGES_ENABLED=false
+PEY_MAX_AMOUNT_MXN=0.01
+PEY_ALLOWED_ORG_IDS=

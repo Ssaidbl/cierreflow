@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRightLeftIcon,
+  BanknoteIcon,
   CalendarIcon,
   MailIcon,
   MapPinIcon,
@@ -67,9 +68,9 @@ import {
 import { useIsOwnerOrAdmin } from '@/features/organizations/hooks'
 import { authorName, type TeamMember } from '@/features/organizations/team'
 import { toDateTimeInputValue } from '@/lib/datetime'
-import { formatDateTime } from '@/lib/format'
+import { formatCurrency, formatDateTime } from '@/lib/format'
 
-const ICONS: Record<ActivityType | 'stage_change', LucideIcon> = {
+const ICONS: Record<ActivityType | 'stage_change' | 'payment', LucideIcon> = {
   note: StickyNoteIcon,
   call: PhoneIcon,
   email: MailIcon,
@@ -77,6 +78,7 @@ const ICONS: Record<ActivityType | 'stage_change', LucideIcon> = {
   whatsapp: MessageCircleIcon,
   visit: MapPinIcon,
   stage_change: ArrowRightLeftIcon,
+  payment: BanknoteIcon,
 }
 
 const BODY_PLACEHOLDERS: Record<ActivityType, string> = {
@@ -266,7 +268,8 @@ function ActivityItem({
   const id = useId()
   const [editing, setEditing] = useState(false)
   const isAuthor = activity.created_by !== null && activity.created_by === user?.id
-  const isManual = activity.type !== 'stage_change'
+  // Los cambios de etapa y los pagos los escribe la base: nadie los edita ni los borra.
+  const isManual = activity.type !== 'stage_change' && activity.type !== 'payment'
   const canEdit = isManual && isAuthor && subject.isActive
   const canDelete = isManual && (isAuthor || canManage)
   const Icon = ICONS[activity.type]
@@ -276,9 +279,11 @@ function ActivityItem({
   const label =
     activity.type === 'stage_change'
       ? 'Cambio de etapa'
-      : viaLink
-        ? WHATSAPP_LINK_TITLE
-        : ACTIVITY_TYPES[activity.type]
+      : activity.type === 'payment'
+        ? 'Pago recibido'
+        : viaLink
+          ? WHATSAPP_LINK_TITLE
+          : ACTIVITY_TYPES[activity.type]
   // Todo el negocio: el registro también aparece en el historial combinado del contacto (o de la oportunidad).
   const activitiesKey = activityKeys.all(subject.organizationId)
   const fromLead = subject.target.kind === 'contact' && activity.lead_id !== null
@@ -286,7 +291,7 @@ function ActivityItem({
   const form = useForm<ActivityFormValues>({
     resolver: zodResolver(activityFormSchema),
     defaultValues: {
-      type: activity.type === 'stage_change' ? 'note' : activity.type,
+      type: isManual ? (activity.type as ActivityType) : 'note',
       body: activity.body ?? '',
       occurredAt: toDateTimeInputValue(new Date(activity.occurred_at)),
     },
@@ -365,6 +370,16 @@ function ActivityItem({
           </form>
         ) : activity.type === 'stage_change' ? (
           <StageChangeBody activity={activity} />
+        ) : activity.type === 'payment' ? (
+          <p className="text-sm">
+            {activity.body}
+            {activity.metadata.amount && (
+              <span className="numeric font-medium">
+                {' '}
+                {formatCurrency(Number(activity.metadata.amount))}
+              </span>
+            )}
+          </p>
         ) : (
           activity.body && (
             <p className="text-sm whitespace-pre-wrap break-words">{activity.body}</p>

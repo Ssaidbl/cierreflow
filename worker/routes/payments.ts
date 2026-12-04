@@ -1,6 +1,12 @@
 import { Hono } from 'hono'
 
-import { createPeyClient, PeyError, peyConcept, peyPhoneNumber } from '../integrations/pey'
+import {
+  createPeyClient,
+  peyBaseUrl,
+  PeyError,
+  peyConcept,
+  peyPhoneNumber,
+} from '../integrations/pey'
 import { logEvent } from '../services/log'
 import { serviceClient, userClient } from '../services/supabase'
 import type { Database } from '../../src/types/database'
@@ -44,7 +50,10 @@ function unavailable(env: Env, organizationId: string): Unavailable | null {
     return 'not_configured'
   if (env.PEY_CHARGES_ENABLED !== 'true') return 'paused'
   const allowed = (env.PEY_ALLOWED_ORG_IDS ?? '').split(',').map((id) => id.trim().toLowerCase())
-  return allowed.includes(organizationId.toLowerCase()) ? null : 'not_enabled'
+  // "*" (todos) solo vale con el doble local de pey de las pruebas: con el API real nunca hay comodín.
+  const everyone =
+    allowed.includes('*') && peyBaseUrl(env.PEY_API_BASE_URL) !== peyBaseUrl(undefined)
+  return everyone || allowed.includes(organizationId.toLowerCase()) ? null : 'not_enabled'
 }
 
 type Variables = { jwt: string; userId: string }

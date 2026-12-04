@@ -30,6 +30,19 @@
       "enabled": false,
     },
   },
+  // Cobro con CoDi por el API de pey (docs/INTEGRATIONS.md §2.7). Valores NO secretos; los secretos
+  // (PEY_API_KEY, PEY_WEBHOOK_SECRET, SUPABASE_SECRET_KEY) van con `wrangler secret put`, nunca aquí.
+  //   PEY_CHARGES_ENABLED: "true" permite cobros nuevos; cualquier otro valor los pausa (los avisos de pagos en
+  //     curso se siguen procesando).
+  //   PEY_MAX_AMOUNT_MXN: tope por cobro, en pesos.
+  //   PEY_ALLOWED_ORG_IDS: ids de los negocios que pueden cobrar, separados por comas. Vacío: ninguno. Mientras no
+  //     exista la cuenta bancaria por negocio, pey deposita en la cuenta de la API key: solo va aquí el negocio
+  //     dueño de esa cuenta.
+  "vars": {
+    "PEY_CHARGES_ENABLED": "false",
+    "PEY_MAX_AMOUNT_MXN": "0.01",
+    "PEY_ALLOWED_ORG_IDS": "",
+  },
   "ratelimits": [
     {
       "name": "API_RATE_LIMITER",

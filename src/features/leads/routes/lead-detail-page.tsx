@@ -28,6 +28,7 @@ import { useDeleteLead, useRestoreLead } from '@/features/leads/mutations'
 import { isPendingLead } from '@/features/leads/rules'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { memberLabel, useTeamMembers } from '@/features/organizations/team'
+import { DepositCard } from '@/features/payments/components/deposit-card'
 import { TargetTasks } from '@/features/tasks/components/target-tasks'
 import { WhatsAppButton } from '@/features/whatsapp/components/whatsapp-button'
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
@@ -239,6 +240,7 @@ export function LeadDetailPage() {
           </CardContent>
         </Card>
         <div className="space-y-6 lg:col-span-2">
+          {!inTrash && <DepositCard lead={data} />}
           <TargetTasks
             organizationId={organization.id}
             target={{ kind: 'lead', id: data.id }}
