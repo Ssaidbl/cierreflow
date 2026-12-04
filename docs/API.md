@@ -93,9 +93,15 @@ Las cabeceras de la SPA (CSP, `X-Frame-Options: DENY`, `Permissions-Policy`…) 
 
 ### 2.4 Rate limiting
 
-`worker/middleware/rate-limit.ts` con el binding `API_RATE_LIMITER` de `wrangler.jsonc`: **60 peticiones por 60 s por IP** (`cf-connecting-ip`; sin esa cabecera, todas comparten la llave `ip:desconocida`). Cuenta todo `/api/*`, también las rutas inexistentes. Al pasarlo: `429` de §2.2. Si el binding lanza un error, la petición **sigue** y el error queda en los logs.
+`worker/middleware/rate-limit.ts` con un Durable Object por llave (`worker/durable-objects/rate-limiter.ts`, binding `RATE_LIMITER`), desde el 2026-12-04:
 
-> **En producción no se aplica.** En la cuenta Free de Cloudflare el binding se acepta pero siempre responde "permitido" (más de 250 peticiones de la misma IP, todas `200`; `DEPLOYMENT.md` §4). Solo funciona en local y en las pruebas (`tests/integration/worker/rate-limit.test.ts`, workerd). Antes de agregar una ruta real hay que decidir entre Durable Objects o una regla del WAF (`ARCHITECTURE.md` §5.3).
+- **API:** 60 peticiones por 60 s por IP (`cf-connecting-ip`; sin esa cabecera, todas comparten la llave `ip:desconocida`). Cuenta todo `/api/*`, también las rutas inexistentes.
+- **Avisos de proveedores** (`/api/v1/webhooks/*`): 600 por 60 s por IP, en un conteo aparte, para no frenar las ráfagas legítimas de un proveedor.
+- Al pasarlo: `429` de §2.2 con `Retry-After` en segundos (lo que falta para que termine el minuto).
+- El conteo es **exacto** (una instancia por llave) y se guarda en el almacenamiento SQLite del objeto, así que no se reinicia cuando Cloudflare lo saca de memoria. Una petición rechazada no escribe.
+- Si el objeto falla o no responde en 2 s, la petición **sigue** y el evento queda en los logs (`rate_limiter_unavailable`).
+
+Sustituye al binding `API_RATE_LIMITER`, que en la cuenta Free se aceptaba pero siempre respondía "permitido" (`DEPLOYMENT.md` §4). Pruebas: `tests/integration/worker/rate-limit.test.ts` (workerd). **Todavía no se comprueba en producción** (no se ha desplegado).
 
 Tampoco protege el tráfico del navegador a Supabase (otro dominio, límites de Supabase).
 

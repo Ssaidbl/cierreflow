@@ -12,6 +12,9 @@ const json = raw
   .join('\n')
   .replace(/,(\s*[}\]])/g, '$1')
 const config = JSON.parse(json) as {
+  ratelimits?: unknown
+  durable_objects?: { bindings?: { name?: string; class_name?: string; script_name?: string }[] }
+  migrations?: { tag?: string; new_sqlite_classes?: string[]; new_classes?: string[] }[]
   observability?: {
     enabled?: boolean
     redact_query_string?: boolean
@@ -30,5 +33,26 @@ describe('wrangler.jsonc: observability', () => {
     expect(config.observability?.logs?.invocation_logs).toBe(false)
     expect(config.observability?.redact_query_string).toBe(true)
     expect(config.observability?.traces?.enabled).toBe(false)
+  })
+})
+
+// Límite de peticiones (docs/ARCHITECTURE.md §5.3): un Durable Object de este mismo Worker. En la cuenta Free
+// solo existen los de SQLite, y un objeto ya desplegado no puede cambiar a SQLite después.
+describe('wrangler.jsonc: límite de peticiones', () => {
+  it('usa el Durable Object RateLimiter de este Worker', () => {
+    expect(config.durable_objects?.bindings).toEqual([
+      { name: 'RATE_LIMITER', class_name: 'RateLimiter' },
+    ])
+  })
+
+  it('la clase se crea con almacenamiento SQLite (lo único disponible en la cuenta Free)', () => {
+    const classes = config.migrations?.flatMap((migration) => migration.new_sqlite_classes ?? [])
+    const kvClasses = config.migrations?.flatMap((migration) => migration.new_classes ?? [])
+    expect(classes).toContain('RateLimiter')
+    expect(kvClasses ?? []).not.toContain('RateLimiter')
+  })
+
+  it('ya no usa el binding de Rate Limiting, que no se aplicaba en la cuenta Free', () => {
+    expect(config.ratelimits).toBeUndefined()
   })
 })

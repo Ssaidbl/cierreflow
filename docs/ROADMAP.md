@@ -220,7 +220,7 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 4. **Plantillas de correo en español** (`supabase/templates/`) y el aviso "Tu contraseña de CierreFlow cambió": agregar `[auth.email.template.*]` y `[auth.email.notification.password_changed]` al `config.toml` de producción. Con SMTP propio, Supabase ya permite cambiarlas en el plan Free.
 5. **Cloudflare Turnstile** (gratis) en registro, inicio de sesión y recuperación: CAPTCHA de Supabase Auth (`[auth.captcha]`) y el widget en la app. Ampliar la CSP solo con el origen de Turnstile.
 6. **HSTS** en el dominio: `Strict-Transport-Security: max-age=31536000` en `public/_headers` o en Cloudflare. Decidir `includeSubDomains` y `preload` según los subdominios (`DEPLOYMENT.md` §4).
-7. **Rate limiting real del Worker**, antes de agregarle rutas: el binding no se aplica en la cuenta Free (`DEPLOYMENT.md` §4). Opciones: regla de rate limiting del WAF en la zona del dominio, o Durable Objects. Prueba: 61 peticiones seguidas → `429`.
+7. ~~**Rate limiting real del Worker**~~ ✅ en el código desde el 2026-12-04 (Durable Object, `ARCHITECTURE.md` §5.3); falta comprobarlo en producción después del siguiente despliegue: 61 peticiones seguidas → `429`.
 8. **Reabrir el registro:**
    - `enable_signup = true` en `[auth]` del `config.toml` de producción, `config push` y `pnpm check:prod-auth` (ajustado para esperar el registro abierto);
    - compilar **sin** `VITE_PILOT_MODE`: vuelven "Crea una gratis", "¿Olvidaste tu contraseña?" y la recuperación por correo;

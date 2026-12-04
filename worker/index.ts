@@ -8,6 +8,8 @@ import { logError } from './services/log'
 import type { AppEnv } from './types'
 
 export type { AppEnv } from './types'
+// Clase del Durable Object del límite de peticiones: debe exportarse desde el módulo principal.
+export { RateLimiter } from './durable-objects/rate-limiter'
 
 // wrangler.jsonc manda TODO /api/* al Worker (run_worker_first), no solo /api/v1/*. Por eso las cabeceras y el
 // rate limiting se aplican en la raíz: una ruta como /api/v2/x o /api/x también los lleva (revisión de

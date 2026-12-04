@@ -1824,3 +1824,42 @@ la cuenta real de pey** (faltan la API key y el secreto del webhook) ni desplega
 3. Permiso para aplicar la migración `20261204100000` en producción y desplegar, con `PEY_CHARGES_ENABLED: "true"`
    y el id de su negocio en `PEY_ALLOWED_ORG_IDS`.
 4. Actualizar el aviso de privacidad (decisión 7).
+
+## Límite de peticiones real del Worker con un Durable Object (2026-12-04)
+
+Pedido por el usuario antes de desplegar el cobro con CoDi. El binding de Rate Limiting se aceptaba en la cuenta Free
+pero no limitaba nada (`DEPLOYMENT.md` §4); `SECURITY.md` §5 exigía resolverlo antes de publicar rutas reales.
+
+**Hecho**
+- `worker/durable-objects/rate-limiter.ts`: un Durable Object por llave, clase SQLite (lo único disponible en Free),
+  ventana fija de 60 s guardada en el almacenamiento del objeto (no en memoria: Cloudflare lo hiberna a los 10 s sin
+  peticiones y un contador en memoria se reiniciaría). Una petición rechazada no escribe.
+- `worker/middleware/rate-limit.ts`: 60 por minuto por IP en todo `/api/*` (igual que antes) y, en un conteo
+  aparte, 600 por minuto por IP en `/api/v1/webhooks/*`, para no frenar las ráfagas de pey. `Retry-After` real
+  (segundos que faltan). Si el objeto falla o no responde en 2 s, deja pasar y lo registra.
+- `wrangler.jsonc`: binding `RATE_LIMITER` y migración `v1` con `new_sqlite_classes`; se quitó `ratelimits`.
+  `pnpm cf-typegen` ahora usa `--strict-vars=false` (con las `vars` nuevas generaba tipos literales que no compilan).
+- Documentación consultada el 2026-12-04: precios, límites y estado en memoria de Durable Objects
+  (`ARCHITECTURE.md` §5.3).
+
+**Verificación**
+- `tests/integration/worker/rate-limit.test.ts` (11): 60 pasan y la 61.ª da `429`; por IP; rutas inexistentes
+  cuentan; el conteo sobrevive a sacar el objeto de memoria (`evictDurableObject`); la ventana se reinicia al pasar
+  el minuto; una petición rechazada no escribe; los avisos cuentan aparte y aguantan 600; `/api/v1/webhooksx` no usa
+  ese límite; si el objeto falla o se cuelga, la API responde `200` (en menos de 3 s).
+- `tests/config/wrangler-config.test.ts` (+3): binding correcto, clase SQLite y sin `ratelimits`.
+- `pnpm typecheck` y `pnpm lint` → exit 0. `pnpm test` → **743 pruebas**. `pnpm exec supabase test db` → 1605,
+  `Result: PASS`. `pnpm build` → exit 0. `pnpm check:secrets` → sin secretos (184 archivos).
+  `pnpm test:e2e` → **132 de 132**, seed intacta (el Worker de `vite preview` corrió con el Durable Object).
+- `pnpm exec wrangler deploy --dry-run --config dist/cierreflow/wrangler.json` → reconoce
+  `env.RATE_LIMITER (RateLimiter) Durable Object`; no subió nada.
+
+**No se hizo:** desplegar. **Pendiente después del despliegue:** comprobar en producción que la 61.ª petición
+seguida desde una IP recibe `429` (`DEPLOYMENT.md` §4).
+
+**Riesgos**
+- Si se agotan los topes diarios de Durable Objects en Free (100,000 peticiones o filas escritas), el limitador
+  deja pasar todo hasta las 00:00 UTC; el evento queda en los logs. Es el mismo tope diario que Workers Free.
+- Las IP compartidas (una oficina, una red móvil) comparten el límite de 60 por minuto.
+- Cada IP deja guardada su última ventana (unos bytes); no se borra (anotado en el código).
+

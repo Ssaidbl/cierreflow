@@ -99,7 +99,7 @@ Tres interruptores independientes, del más general al más particular:
 
 ### 1.6 Requisitos del Worker antes del primer webhook
 
-- **Rate limiting real**: el binding no se aplica en la cuenta Free (`DEPLOYMENT.md` §4). Se resuelve antes de publicar cualquier ruta nueva (regla de WAF con dominio propio, o Durable Objects). Ojo: el límite no debe bloquear las ráfagas legítimas de los proveedores.
+- **Rate limiting real** (resuelto en el código el 2026-12-04): Durable Object en todo `/api/*`; los webhooks tienen su propio conteo de 600 por minuto por IP para no bloquear las ráfagas de los proveedores (`ARCHITECTURE.md` §5.3).
 - **Llave secreta de Supabase en el Worker** (`SUPABASE_SECRET_KEY`), solo cuando la primera ruta la necesite (`DEPLOYMENT.md` §6).
 - **10 ms de CPU por petición** en Workers Free (`ARCHITECTURE.md` §5.1): verificar un HMAC con WebCrypto cabe; procesar lotes grandes no. Si un webhook necesita más, se pasa a Workers Paid (desde 5 USD/mes) con autorización.
 - Pruebas de integración (Vitest + workerd) para cada webhook: firma válida, firma inválida, firma vieja, evento duplicado y evento desconocido.
@@ -278,7 +278,7 @@ sequenceDiagram
 
 **Para el primer cobro real:** secrets `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `SUPABASE_SECRET_KEY`; en el portal de pey, el webhook `https://<dominio de producción>/api/v1/webhooks/pey`; migración `20261204100000` aplicada; y en `wrangler.jsonc`, `PEY_CHARGES_ENABLED: "true"` y el id del negocio en `PEY_ALLOWED_ORG_IDS`. Pasos en `DEPLOYMENT.md` §6.
 
-**Riesgos:** el rate limiting del Worker no se aplica en la cuenta Free (§1.6); sin evento de rechazo, un cobro rechazado por el cliente solo se ve como vencido; el tope de CoDi por operación no está confirmado; pey es un proveedor único.
+**Riesgos:** el límite de peticiones del Worker (Durable Object, §1.6) todavía no se comprueba en producción; sin evento de rechazo, un cobro rechazado por el cliente solo se ve como vencido; el tope de CoDi por operación no está confirmado; pey es un proveedor único.
 
 ## 3. WhatsApp Cloud API (Meta)
 

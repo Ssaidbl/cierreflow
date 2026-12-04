@@ -127,7 +127,9 @@ Reglas:
 
 `wrangler tail` mostró 121 peticiones de la misma IP en la misma ubicación (ATL) en 25 s, todas `ok` y sin errores: el binding no falla, responde "permitido". La documentación (consultada el 2026-11-18) no dice si el binding funciona en el plan Free; solo que es aproximado y por ubicación.
 
-Riesgo hoy: bajo. La API del Worker solo tiene `/api/v1/health`, y los datos van directo del navegador a Supabase, que aplica sus propios límites. **Hay que resolverlo antes de agregar rutas reales al Worker (webhooks, integraciones):** Durable Objects o una regla de rate limiting del WAF, que requiere dominio propio. Decisión del usuario en la 9B.
+**Resuelto en el código el 2026-12-04, sin desplegar todavía:** el límite ahora lo lleva un Durable Object (`ARCHITECTURE.md` §5.3). El siguiente despliegue crea la clase `RateLimiter` (migración `v1` de `wrangler.jsonc`, sin cargo en Free). Después de desplegar, comprobar: 61 peticiones seguidas a `/api/v1/health` desde la misma IP → la 61.ª responde `429`; y en el panel, Workers & Pages → cierreflow → Durable Objects, que aparece `RateLimiter`.
+
+Riesgo antes del 2026-12-04: bajo. La API del Worker solo tenía `/api/v1/health`, y los datos van directo del navegador a Supabase, que aplica sus propios límites. **Hay que resolverlo antes de agregar rutas reales al Worker (webhooks, integraciones):** Durable Objects o una regla de rate limiting del WAF, que requiere dominio propio. Decisión del usuario en la 9B.
 
 ### Registros (Workers Logs)
 
@@ -142,7 +144,7 @@ Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan grat
 | **Plantillas de correo: no se pueden cambiar** en el plan Free con el correo incluido. `config push` respondió `400 entitlement_required: auth.email_templates`. | Los correos (confirmación, recuperación, código de verificación, aviso de contraseña cambiada) llegan **en inglés**, con las plantillas de fábrica. Las plantillas en español (`supabase/templates/`) solo se usan en local. | Con SMTP propio se agregan las secciones `[auth.email.template.*]` a `deploy/supabase-production/supabase/config.toml`. |
 | Base de datos de 500 MB, pausa del proyecto tras 1 semana sin actividad, sin respaldos automáticos descargables | Por ahora nada (2 negocios de prueba). | Ver `ARCHITECTURE.md` §5.2. Plan Pro antes de tener clientes que dependan de la app. |
 | Workers Free: 100,000 peticiones por día | Las peticiones a los estáticos no cuentan (`run_worker_first` solo para `/api/*`). | — |
-| Rate limiting del Worker | No se aplica (§4). | Decisión en la 9B. |
+| Rate limiting del Worker | El binding no se aplicaba (§4). | Durable Object desde el 2026-12-04 (sin desplegar). |
 
 ## 6. Secretos
 

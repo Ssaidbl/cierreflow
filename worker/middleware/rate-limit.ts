@@ -1,43 +1,63 @@
 import type { MiddlewareHandler } from 'hono'
 
+import type { RateLimitResult } from '../durable-objects/rate-limiter'
 import { logEvent } from '../services/log'
 import type { AppEnv } from '../types'
 
-// Rate limiting de todo /api/* (sesión 9, S9-2) con el binding de Cloudflare (docs/ARCHITECTURE.md §7, docs/SECURITY.md §5).
+// Límite de peticiones de todo /api/* (docs/ARCHITECTURE.md §5.3, docs/SECURITY.md §5), con un Durable Object por
+// llave (worker/durable-objects/rate-limiter.ts). Exacto y persistente; corre igual en local y en la cuenta Free.
 //
-// Qué protege: las rutas del Worker (hoy /api/v1/health; mañana webhooks e integraciones) contra ráfagas desde
-// una misma IP: 60 peticiones por minuto. Qué NO protege: el tráfico directo del navegador a Supabase (Auth y
-// la API de datos), que va a otro dominio y usa los límites de Supabase.
+// - API: 60 peticiones por minuto por IP, también las rutas inexistentes (no se esquiva con URLs al azar).
+// - Avisos de proveedores (/api/v1/webhooks/*): 600 por minuto por IP, en un conteo aparte. Su protección es la
+//   firma; el límite solo frena abusos sin bloquear las ráfagas legítimas de un proveedor (INTEGRATIONS.md §1.6).
 //
-// El binding es aproximado (cada ubicación de Cloudflare cuenta por su lado y los conteos se sincronizan
-// después): sirve para frenar abusos, no como contador exacto. Si el binding falla, la petición sigue
-// (preferimos que la API responda a que se caiga por el limitador); el error queda en los logs.
+// Qué NO protege: el tráfico directo del navegador a Supabase (otro dominio, con sus propios límites).
+// Si el objeto falla o no responde en 2 s, la petición sigue (preferimos una API disponible a una caída por el
+// limitador); el evento queda en los logs.
 
 export const RATE_LIMIT_MESSAGE =
   'Hiciste demasiadas solicitudes seguidas. Espera un minuto e intenta de nuevo.'
 
+const WINDOW_MS = 60_000
+const API_LIMIT = 60
+const WEBHOOK_LIMIT = 600
+const TIMEOUT_MS = 2_000
+
+const WEBHOOK_PATH = /^\/api\/v1\/webhooks(?:\/|$)/
+
 /** IP del cliente según Cloudflare. En local (sin Cloudflare enfrente) todas comparten la misma llave. */
-function clientKey(header: string | undefined): string {
-  return `ip:${header?.trim() || 'desconocida'}`
+function clientIp(header: string | undefined): string {
+  return header?.trim() || 'desconocida'
 }
 
 export function rateLimit(): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    let allowed = true
+    const ip = clientIp(c.req.header('cf-connecting-ip'))
+    const webhook = WEBHOOK_PATH.test(new URL(c.req.url).pathname)
+    const key = webhook ? `webhook:${ip}` : `ip:${ip}`
+    const limit = webhook ? WEBHOOK_LIMIT : API_LIMIT
+
+    let outcome: RateLimitResult | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      const outcome = await c.env.API_RATE_LIMITER.limit({
-        key: clientKey(c.req.header('cf-connecting-ip')),
-      })
-      allowed = outcome.success
+      outcome = await Promise.race([
+        c.env.RATE_LIMITER.getByName(key).hit(limit, WINDOW_MS),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)
+        }),
+      ])
     } catch (error) {
       logEvent(
         c,
         'rate_limiter_unavailable',
         error instanceof Error ? error.message : String(error),
       )
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
     }
-    if (!allowed) {
-      c.header('Retry-After', '60')
+
+    if (outcome && !outcome.allowed) {
+      c.header('Retry-After', String(outcome.retryAfterSeconds))
       return c.json({ error: 'rate_limited', message: RATE_LIMIT_MESSAGE }, 429)
     }
     await next()
