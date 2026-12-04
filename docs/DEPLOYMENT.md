@@ -146,7 +146,8 @@ Desde el 2026-11-18, `observability` está activo en `wrangler.jsonc` (plan grat
 
 ## 6. Secretos
 
-- **Hoy no hay ningún secret en el Worker**: no usa la llave secreta de Supabase. Cuando una ruta la necesite: `pnpm exec wrangler secret put SUPABASE_SECRET_KEY`, pegando el valor en la terminal del usuario, nunca en el chat. Nunca en `VITE_*`, en `wrangler.jsonc` ni en Git.
+- **En producción todavía no hay ningún secret en el Worker** (lo desplegado no usa la llave secreta de Supabase). Para ponerla: `pnpm exec wrangler secret put SUPABASE_SECRET_KEY`, pegando el valor en la terminal del usuario, nunca en el chat. Nunca en `VITE_*`, en `wrangler.jsonc` ni en Git.
+- **Cobro con CoDi (2026-12-04, todavía sin desplegar):** tres secrets, cada uno con `pnpm exec wrangler secret put NOMBRE` pegando el valor en la terminal: `SUPABASE_SECRET_KEY`, `PEY_API_KEY` y `PEY_WEBHOOK_SECRET`. Las variables no secretas están en `wrangler.jsonc` (`vars`): `PEY_CHARGES_ENABLED` (`"false"` por omisión), `PEY_MAX_AMOUNT_MXN` (`"0.01"`) y `PEY_ALLOWED_ORG_IDS` (vacío). Orden para el primer cobro real: aplicar la migración `20261204100000`, poner los tres secrets, registrar en el portal de pey el webhook `https://<dominio de producción>/api/v1/webhooks/pey`, poner el id del negocio dueño de la cuenta en `PEY_ALLOWED_ORG_IDS` y `PEY_CHARGES_ENABLED` en `"true"`, y desplegar. En local: `.dev.vars` (plantilla en `.dev.vars.example`).
 - Antes de cada despliegue: `pnpm build` (con las variables de producción) y `pnpm check:secrets`. Antes de cada push: `pnpm check:repo-secrets` (gitleaks sobre todo el historial; GitHub Actions lo repite en cada push con `.github/workflows/secretos.yml`).
 - La sesión de las CLIs (`supabase login`, `wrangler login`) vive en la máquina del usuario (`~/.config/.wrangler/`, llavero del sistema) y no en el repo.
 

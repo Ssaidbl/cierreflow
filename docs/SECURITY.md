@@ -252,9 +252,29 @@ La pantalla de aceptación está en la app (`RequireTermsAccepted`): no deja usa
 - **Sin API ni envío automático.** La app arma un enlace `https://wa.me/<número>?text=<mensaje>` y lo abre en una pestaña nueva (`rel="noopener noreferrer"`); la persona envía el mensaje desde su WhatsApp. Es la función oficial "click to chat" de WhatsApp. Es lo que permite la regla 6 de `CLAUDE.md` (cambiada por el usuario el 2026-11-19): en el MVP solo enlaces `wa.me`; la API oficial es Fase 4; nunca integraciones no oficiales ni envíos automáticos sin consentimiento.
 - **Nada falso:** CierreFlow no sabe si el mensaje se envió. Pregunta "¿Enviaste el mensaje?" y, solo si la persona dice que sí, guarda una actividad `whatsapp` con `metadata = {"via": "wa_link"}`, mostrada como "Registrado por {autor}. CierreFlow no puede confirmar que se envió.". Nadie puede escribir otra metadata (check `activities_metadata_shape_check` y privilegio solo de `insert (metadata)`).
 
+### `payment_requests`, `payments`, `payment_webhook_events` (cobro con CoDi, 2026-12-04)
+
+| Tabla | select | insert | update | delete |
+| --- | --- | --- | --- | --- |
+| `payment_requests` | Miembros que ven la oportunidad | Miembros: solo borradores, a su nombre, 4 columnas | **Nadie** por la API | Miembros: solo borradores |
+| `payments` | Miembros que ven la oportunidad | **Nadie** | **Nadie** | **Nadie** |
+| `payment_webhook_events` | **Nadie** | **Nadie** | **Nadie** | **Nadie** |
+
+- **Un usuario no puede marcar un pago como pagado.** `authenticated` no tiene `UPDATE` sobre ninguna columna de `payment_requests` ni escritura alguna en `payments`; `apply_pey_payment` solo la ejecuta `service_role`; y ninguna función que la API pueda ejecutar escribe esas tablas (pgTAP `997` 1.1–1.7, 2.9–2.13, 3.1).
+- **El historial no se falsifica:** las actividades `payment` solo las inserta `apply_pey_payment`; nadie las crea, edita ni borra a mano, ni el Owner (`997` 5.1–5.2).
+- **Aislamiento:** un aviso de pago solo escribe en el negocio de su solicitud. Si el `organization_id` del aviso no es el de la solicitud, no liga y no cambia nada en ningún negocio (`997` 4.3, 4.9; Worker: "de otra organización").
+- **Sin cobro doble:** un cobro en curso por oportunidad (índice único parcial); el Worker reclama el borrador con un `update … where status = 'draft'` antes de llamar a pey, así que dos peticiones simultáneas mandan un solo cobro; y cada transacción del banco se registra una vez (`unique (provider, provider_transaction_id)` y `unique (provider, event_id)`).
+- **Datos del pagador:** no se guarda su teléfono en estas tablas ni su CLABE en ningún lado. El aviso de pey trae `metadata.clabe`: el Worker no lo lee, no lo guarda y nunca registra el cuerpo del aviso.
+- `apply_pey_payment` es **invoker** (no necesita justificación de `definer`): corre con los privilegios de `service_role`.
+
 ## 5. Worker (`/api/v1/...`)
 
-> **Estado (2026-11-18):** el Worker solo expone `GET /api/v1/health` y **todavía no tiene** middleware de autenticación, cliente de Supabase ni CORS explícito. Lo que sigue en "Autenticación", "Autorización" y "CORS" es el diseño obligatorio para la primera ruta que lo necesite (`API.md` §6), no algo que ya exista.
+> **Estado (2026-12-04):** además de `GET /api/v1/health`, el Worker tiene las rutas del cobro con CoDi (`API.md` §2.1): dos autenticadas bajo `/api/v1/organizations/:orgId/…` y el webhook `POST /api/v1/webhooks/pey`. "Autenticación" y "Autorización" ya están implementadas para esas rutas (`worker/routes/payments.ts`); CORS sigue sin middleware (mismo origen).
+
+- **Webhook de pey (`worker/routes/pey-webhook.ts`):** sin JWT; su única autenticación es la firma Standard Webhooks. Lee el **cuerpo crudo**, rechaza más de 256 KB, verifica el HMAC-SHA256 de `id.timestamp.cuerpo` con `crypto.subtle.verify` (comparación en tiempo constante) contra cada firma `v1`, y exige una marca de tiempo a **no más de 5 minutos**, hacia atrás o hacia adelante. Firma inválida → `401` sin procesar ni registrar el contenido. Sin el secreto configurado → `503` (pey reintenta). Pruebas: `tests/integration/worker/pey-webhook.test.ts` (válida, inválida, cuerpo alterado, fuera de tolerancia, repetida, de otra organización).
+- **Secretos del cobro:** `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `SUPABASE_SECRET_KEY`, solo como secrets del Worker. La URL del API de pey solo se puede cambiar por una dirección local (doble de pruebas): una variable mal puesta no manda la llave a otro servidor.
+- **Frenos:** `PEY_CHARGES_ENABLED` (pausa cobros nuevos; los avisos se siguen procesando), `PEY_MAX_AMOUNT_MXN` (tope por cobro, $0.01 por omisión) y `PEY_ALLOWED_ORG_IDS` (negocios que pueden cobrar; vacío = ninguno). Este último existe porque, sin cuenta bancaria por negocio, pey deposita en la cuenta de la API key: evita cobrar a favor de una cuenta que no es del negocio.
+- **Lo que el navegador no decide:** monto, teléfono y estado. La ruta de envío solo recibe el id del borrador; lo demás lo lee de la base con el JWT de la persona.
 
 - **Autenticación (diseño):** el frontend enviará `Authorization: Bearer <JWT de Supabase>`. El Worker lo verificará con `supabase.auth.getClaims(jwt)`:
   - con llaves asimétricas, valida localmente contra el JWKS (`/auth/v1/.well-known/jwks.json`);

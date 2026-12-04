@@ -535,6 +535,61 @@ Aprobada por el usuario el 2026-11-17. "Invitar miembros" la necesita: el invita
 - La aceptación del **Owner** cuenta como la del negocio (`private.organization_terms_status`, §4.8). `admin_set_plan` no asigna un plan de pago si el Owner no aceptó la versión vigente.
 - Se conserva mientras exista la cuenta.
 
+### 3.23 Cobro del anticipo con CoDi: `payment_requests`, `payments`, `payment_webhook_events` (2026-12-04)
+
+Migración `20261204100000_codi_payments.sql`, pruebas pgTAP `997`. Quién escribe qué: el navegador solo **prepara** el cobro (borrador) y lo cancela; el Worker, con la llave secreta, lo envía a pey y aplica el pago cuando llega el aviso firmado del banco. Nadie marca un pago como pagado desde el navegador (mismo criterio que `organization_subscriptions`, §3.14).
+
+`payment_requests` (solicitudes de cobro):
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | uuid | PK |
+| `organization_id` | uuid | NN, FK → `organizations on delete cascade` |
+| `lead_id` | uuid | NN, FK compuesta `(organization_id, lead_id)` → `leads on delete cascade` |
+| `provider` | text | NN, solo `'pey'` |
+| `method` | text | NN, `push` (solicitud al celular) o `qr` |
+| `amount` | numeric(14,2) | NN, `> 0` y `<= 1000000` (MXN). No mayor que el valor de la oportunidad (trigger) |
+| `status` | text | NN, `draft` → `sending` → `pending` → `paid` / `expired` / `failed` |
+| `expires_at` | timestamptz | NN. Borrador: 10 minutos. Al enviarlo, la vigencia que se le pidió a pey (10 minutos) |
+| `sent_at`, `paid_at` | timestamptz | `paid_at` no nulo ⇔ `status = 'paid'` (check) |
+| `provider_reference` | text | Id que devolvió pey (`transactionId` del push o id del QR), ≤ 100 |
+| `qr_image` | text | PNG en base64 que devuelve pey para el QR, ≤ 200,000 |
+| `failure_code` | text | Tipo de error de pey si no aceptó la solicitud (sin datos personales) |
+| `created_by`, `created_at`, `updated_at` | | Como el resto del esquema |
+
+- Índice único parcial `payment_requests_one_active_idx (lead_id) where status in ('draft','sending','pending')`: **una oportunidad tiene, como mucho, un cobro en curso**.
+- Trigger `private.check_payment_request` (invoker, `before insert`): la oportunidad debe estar abierta y fuera de la papelera, y el anticipo no supera su valor.
+- `prevent_immutable_changes`: ni la llave secreta cambia negocio, oportunidad, método o monto de una solicitud.
+- RLS: quien es del negocio y ve la oportunidad **lee**; **inserta** solo borradores a su nombre (`INSERT` solo sobre `organization_id`, `lead_id`, `method`, `amount`); **borra** solo borradores (cancelar). **Sin `UPDATE`**: ni política ni privilegio.
+- No se guarda el teléfono del pagador: el Worker lo lee del contacto al enviar.
+
+`payments` (pagos confirmados por el banco):
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | uuid | PK |
+| `organization_id`, `lead_id`, `payment_request_id` | uuid | NN, FK compuestas con `organization_id` (`on delete cascade`) |
+| `provider_transaction_id` | text | NN. UQ `(provider, provider_transaction_id)`: una transacción se registra una sola vez |
+| `amount` | numeric(14,2) | NN, `> 0` |
+| `paid_at` | timestamptz | NN (fecha del banco) |
+| `tracking_key` | text | Clave de rastreo de la transferencia. **Nunca la CLABE ni otros datos bancarios del pagador** |
+
+- RLS: lectura para quien es del negocio y ve la oportunidad. **Sin privilegios de escritura para la API**: solo `apply_pey_payment`.
+- Un QR pagado dos veces genera dos filas (dos transacciones reales); la solicitud y la oportunidad solo cambian con la primera.
+
+`payment_webhook_events` (avisos ya vistos): `provider`, `event_id` (cabecera `webhook-id`), `event_type`, **`organization_id` NN**, `payment_request_id`, `status` (`processed` / `ignored`), `detail`, `received_at`. UQ `(provider, event_id)`. RLS activada **sin políticas y sin privilegios** para `anon` ni `authenticated`. No guarda el cuerpo del aviso.
+
+- **`organization_id` nunca es nulo** (cierra el pendiente de `ROADMAP.md` fase 4 sin la excepción a `CLAUDE.md`): al crear el cobro, CierreFlow manda a pey `metadata = { payment_request_id, organization_id }`, que vuelve en cada aviso. El aviso solo se guarda después de encontrar esa solicitud en ese negocio; uno que no liga con nada responde `200` y no deja fila.
+
+`activities` admite el tipo **`payment`** ("Pago recibido"), con `metadata = { amount, method, payment_id, payment_request_id }`. Igual que `stage_change`, solo lo escribe la base: las políticas de insert, update y delete lo excluyen.
+
+**Funciones:**
+- `public.apply_pey_payment(event_id, event_type, organization_id, payment_request_id, transaction_id, amount, paid_at, tracking_key) → text`. **Invoker; `EXECUTE` solo para `service_role`.** En una transacción: bloquea la solicitud, registra el aviso (si ya existía → `duplicate`), valida que no sea un borrador y que el monto coincida (si no → `ignored`), inserta el pago (si la transacción ya existía → `duplicate`), agrega la actividad y, con el primer pago, marca la solicitud como pagada y mueve la oportunidad a la etapa abierta llamada «Autorizado» si el embudo la tiene y está más adelante. Nunca a «Ganado». Acepta el pago tardío de una solicitud vencida o fallida (el dinero llegó). Devuelve `applied`, `duplicate`, `unknown_request` o `ignored`.
+- `private.expire_payment_requests()` (invoker, solo `postgres`): marca `expired` lo que pasó de su vigencia. `pg_cron` `cierreflow-expire-payment-requests`, cada minuto.
+- `private.is_org_member` ahora también es ejecutable por `service_role`: el trigger `prepare_lead_row` la llama al mover una oportunidad. Con la llave secreta no hay usuario y devuelve `false`.
+
+**Borrado:** todo cuelga de la oportunidad con `on delete cascade`. Cuando la purga de la papelera (§4.4) borra definitivamente una oportunidad a los 30 días, se van también sus solicitudes y pagos. Pendiente de decidir si los pagos deben conservarse más tiempo (riesgo anotado en `PROGRESS.md`).
+
 ## 4. Funciones
 
 ### 4.1 Auxiliares de RLS (esquema `private`, `security definer`, `stable`, `set search_path = ''`)

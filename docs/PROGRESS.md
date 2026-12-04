@@ -1740,3 +1740,87 @@ devolvemos").
 **No se hizo:** `git push` (el usuario no lo pidió), así que GitHub Actions no corrió sobre este commit.
 
 **Pendiente (del usuario):** que el abogado revise la cláusula de "sin reembolsos" junto con el resto del borrador.
+
+## Hackatón México 2026 — cobro del anticipo con CoDi por el API de pey (2026-12-04)
+
+Rama `hackaton/cobro-codi` (desde `main`, sin push). Primera rebanada del plan del hackatón: desde la ficha de una
+oportunidad se cobra el anticipo con CoDi; cuando el banco confirma, CierreFlow registra el pago una sola vez, deja
+la actividad en el historial y mueve la oportunidad. **Implementado y probado en local; todavía no está conectado a
+la cuenta real de pey** (faltan la API key y el secreto del webhook) ni desplegado.
+
+**Hecho**
+- **Base** (`20261204100000_codi_payments.sql`, pgTAP `997`, escrito primero): `payment_requests`, `payments` y
+  `payment_webhook_events`; tipo de actividad `payment`; `apply_pey_payment` (solo `service_role`, una transacción);
+  solicitudes vencidas con `pg_cron` cada minuto. `DATABASE.md` §3.23.
+- **Worker:** `worker/integrations/pey.ts` (push, QR, firma Standard Webhooks; no usa `PaymentProvider`),
+  `POST /api/v1/webhooks/pey`, y las rutas autenticadas `GET …/payments/config` y
+  `POST …/payment-requests/:id/send`. Primer middleware de JWT y primer uso de la llave secreta en el Worker.
+  `API.md` §2.1, `SECURITY.md` §5.
+- **Interfaz:** tarjeta «Anticipo» en la ficha de la oportunidad: preparar → confirmar → esperando pago → pagado o
+  vencido. Si faltan los secretos, el cobro está en pausa o el negocio no está habilitado, lo dice y no muestra
+  botón. "Pago recibido" en el historial de la oportunidad y del contacto.
+- **Frenos:** `PEY_MAX_AMOUNT_MXN` ($0.01 por omisión), `PEY_CHARGES_ENABLED` (pausa cobros nuevos) y
+  `PEY_ALLOWED_ORG_IDS` (negocios que pueden cobrar; vacío por omisión).
+
+**Decisiones tomadas en esta sesión (para que el usuario las confirme o las cambie)**
+1. **Etapa al entrar el anticipo:** la oportunidad pasa a la etapa abierta llamada «Autorizado» si el embudo la tiene
+   y está más adelante (plantilla de taller). Nunca a «Ganado»: un anticipo no es una venta registrada. Con el embudo
+   por defecto (sin «Autorizado») no se mueve; solo queda la actividad. Se busca por nombre: si el negocio renombra
+   la etapa, deja de moverse.
+2. **Aviso de pey ↔ organización, sin `organization_id` nulo:** al crear el cobro se manda
+   `metadata = { payment_request_id, organization_id }`, que pey devuelve en cada aviso. El aviso solo se guarda
+   después de ligarlo con esa solicitud en ese negocio; uno que no liga responde `200` y no deja fila.
+3. **"Monto del servidor":** la persona escribe el monto al preparar el borrador (RLS; no mayor que el valor de la
+   oportunidad) y el Worker lo lee de la base. La ruta de envío no acepta monto, teléfono ni estado.
+4. **Quién cobra:** cualquier miembro, igual que editar oportunidades. No se cambió la tabla de roles.
+5. **Negocios habilitados (`PEY_ALLOWED_ORG_IDS`), no pedido en el encargo:** sin cuenta bancaria por negocio, pey
+   deposita en la cuenta ligada a la API key. Para no cobrar a favor de una cuenta que no es del negocio (regla 7 del
+   hackatón), solo cobran los negocios listados; por omisión, ninguno.
+6. **Un pago tardío sí se registra:** si el banco confirma después de que la solicitud venció o falló, el pago se
+   aplica igual (el dinero llegó).
+7. **Aviso de privacidad (no se editó):** habrá que nombrar a pey como encargado que recibe el celular del pagador,
+   el monto y el concepto, y que los pasa a Banxico/CoDi.
+
+**Verificación (2026-12-04, todo en local)**
+- `pnpm typecheck` → exit 0. `pnpm lint` → exit 0.
+- `pnpm test` → 55 archivos, **732 pruebas** (antes 52 y 687). Nuevas: `tests/unit/payments.test.ts` (6),
+  `tests/integration/worker/pey-webhook.test.ts` (22) y `codi-charge.test.ts` (17), estas dos contra Supabase local.
+- `pnpm exec supabase test db` → 32 archivos, **1605 pruebas**, `Result: PASS` (`997`: 63; `001`: +3).
+- `pnpm build` → exit 0. `pnpm check:secrets` → "Sin secretos en dist/client (184 archivos revisados)".
+- `pnpm test:e2e` → **132 de 132**, "Seed intacta: 27 tablas". Nuevas: `tests/e2e/payments.spec.ts` (3).
+- El proveedor está sustituido **solo en las pruebas**: las del Worker interceptan `fetch` hacia un puerto local
+  cerrado y las E2E apuntan el Worker a un doble local (`scripts/write-e2e-worker-vars.mjs`). Ninguna prueba llamó a
+  `api.pey.mx`, y nunca se hizo un cobro real.
+
+**Errores encontrados**
+- `service_role` no podía mover una oportunidad: el trigger `prepare_lead_row` llama a `private.is_org_member` y ese
+  rol no tenía `EXECUTE`. pgTAP no lo detectó (pasaba); lo detectó la prueba del Worker contra PostgREST. Se agregó
+  el `GRANT` en la migración.
+- `supabase.auth.getClaims` lanza una excepción con un token mal formado en lugar de devolver error: la ruta
+  respondía `500`. Ahora cualquier fallo de verificación es `401`.
+
+**No se hizo:** `git push`, despliegue, migración en producción ni llamadas al API real de pey.
+
+**Riesgos y pendientes**
+- **Sin probar contra pey real.** La documentación de pey no detalla la firma (solo "Standard Webhooks"), la
+  tolerancia, los reintentos ni los códigos que espera; se implementó el estándar. El primer aviso real puede obligar
+  a ajustar algo.
+- **Rate limiting del Worker:** no se aplica en la cuenta Free (`DEPLOYMENT.md` §4) y `SECURITY.md` §5 pedía
+  resolverlo antes de publicar rutas reales. Sigue pendiente.
+- **Cuenta bancaria por negocio (`bankAccountId`):** fuera de esta rebanada. Hasta entonces, solo el negocio dueño de
+  la cuenta de la API key debe estar en `PEY_ALLOWED_ORG_IDS`.
+- **Pagos y papelera:** los pagos cuelgan de la oportunidad (`on delete cascade`); la purga de la papelera a 30 días
+  borra también sus pagos. Falta decidir si deben conservarse.
+- pey no manda evento de rechazo: un cobro que el cliente rechaza solo se ve como vencido a los 10 minutos.
+- Sin QR legible si pey no devuelve la imagen (`qrImage: null`): la tarjeta lo dice; no se genera el QR en el
+  navegador para no agregar una dependencia.
+- 10 ms de CPU por petición en Workers Free: no se midió con estas rutas.
+- Las pruebas del Worker ahora necesitan Supabase local encendido.
+
+**Pendiente del usuario para el cobro real de $0.01**
+1. API key de pey y secreto del webhook, como secrets del Worker (más `SUPABASE_SECRET_KEY`), con
+   `pnpm exec wrangler secret put NOMBRE` en su terminal.
+2. Registrar en el portal de pey el webhook `https://<dominio de producción>/api/v1/webhooks/pey`.
+3. Permiso para aplicar la migración `20261204100000` en producción y desplegar, con `PEY_CHARGES_ENABLED: "true"`
+   y el id de su negocio en `PEY_ALLOWED_ORG_IDS`.
+4. Actualizar el aviso de privacidad (decisión 7).

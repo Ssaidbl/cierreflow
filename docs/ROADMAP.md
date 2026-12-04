@@ -254,6 +254,8 @@ Hoy la app corre como **piloto cerrado** (sesión 9B, `OPERACION-PILOTO.md`): si
 
 **Estado: pendiente. El usuario la decide después del piloto (decisión del 2026-11-18).** No se empieza nada de esta fase antes de esa decisión. Diseño, requisitos, permisos, webhooks, costos y riesgos de cada proveedor: `INTEGRATIONS.md`. Cada paso requiere autorización del usuario (crear cuentas, posibles cargos).
 
+**Adelantado para el Hackatón México 2026 (2026-12-04, autorizado por el usuario):** cobro del anticipo de una oportunidad con CoDi por el API de pey, con webhook firmado, `payment_webhook_events` con `unique (provider, event_id)` y **`organization_id` no nulo** (el aviso se liga a su solicitud antes de guardarse). Implementado y probado en local; falta conectarlo a la cuenta real. Detalle: `INTEGRATIONS.md` §2.7. No cambia el resto de esta fase (cobro de la suscripción, WhatsApp).
+
 **Ya preparado en el MVP:**
 - Contrato `PaymentProvider` y la regla `confirmsActivation` (`worker/integrations/payments.ts`, con pruebas), sin implementación.
 - Ningún plan se activa desde el navegador (pgTAP `950`).

@@ -1,6 +1,6 @@
 # Integraciones futuras
 
-> Estado: **documentación de diseño. Ninguna integración está implementada ni conectada.** En la app, la página "Integraciones" las muestra como "Próximamente", sin botones (`src/features/settings/routes/integrations-page.tsx`).
+> Estado: **documentación de diseño, salvo §2.7.** El cobro del anticipo con CoDi por el API de pey (§2.7) está implementado y probado en local desde el 2026-12-04, **sin conectar todavía a la cuenta real** (faltan los secretos). Las demás integraciones no están implementadas ni conectadas. En la app, la página "Integraciones" las muestra como "Próximamente", sin botones (`src/features/settings/routes/integrations-page.tsx`).
 >
 > Fuentes oficiales consultadas el **2026-11-18** (lista completa en §7). **Los precios y límites cambian:** antes de activar cualquier integración se vuelven a consultar y se actualiza este documento. Las cifras que no pude confirmar en una fuente oficial están marcadas como **"sin verificar"**.
 >
@@ -234,6 +234,51 @@ Cálculo propio con las tarifas anteriores, **asumiendo IVA de 16 % sobre las co
 | Profesional, $2,999 | ≈ $153.07 (5.1 %) | ≈ $107.27 (3.6 %) | ≈ $126.05 (4.2 %) |
 
 Si el cobro recurrente de Mercado Pago tiene otra comisión, esta tabla cambia (sin verificar).
+
+### 2.7 Cobro del anticipo con CoDi (pey) — implementado, sin conectar (2026-12-04)
+
+No es el cobro de la suscripción de CierreFlow (§2.1–2.6) ni usa `PaymentProvider`: aquí **el negocio le cobra a su cliente** el anticipo de una oportunidad, y el dinero va directo a la cuenta del negocio. CierreFlow nunca lo toca; solo pide el cobro y registra lo que confirma el banco. Hecho para el Hackatón México 2026 (regla 6.2: generar un cobro CoDi por el API de pey y reaccionar a su resultado).
+
+**Fuente:** https://docs.pey.mx (OpenAPI `2026-10-20`), leída el 2026-12-04. Volver a leerla antes de cambiar algo.
+
+| Tema | Lo que dice pey | Qué hace CierreFlow |
+| --- | --- | --- |
+| Ambiente | Solo producción (`https://api.pey.mx`), sin ambiente de pruebas; recomienda probar con $0.01 | Tope por cobro configurable, $0.01 por omisión. Las pruebas usan un doble local, nunca el API real |
+| Autenticación | `Authorization: Bearer <API key>` | `PEY_API_KEY`, secret del Worker |
+| Push | `POST /codi/pn`: `amount` (> 0, ≤ 1,000,000), `phoneNumber` (10 dígitos), `concept`, `expiration` (≥ 360 s), `metadata`. Responde `transactionId`, `codiId` | Monto de la base, celular del contacto (+52), vigencia de 600 s |
+| QR | `POST /codi/qr` (responde `201`): `amount`, `concept` (≤ 40), `expiration`, `generateImage`, `metadata`. Responde `id`, `qrString`, `qrImage` | Pide la imagen (`generateImage: true`) y la muestra. Un QR se puede pagar más de una vez: cada pago se registra, la oportunidad solo se mueve con el primero |
+| Avisos | Standard Webhooks; un webhook por API key; `webhook-id` es la llave de idempotencia. Eventos `codi.pn.payment_received` y `codi.qr.payment_received` | `POST /api/v1/webhooks/pey` (§1.2 completo). `PEY_WEBHOOK_SECRET`, secret del Worker |
+| Lo que **no** documenta | Tolerancia de la marca de tiempo, calendario de reintentos, códigos que espera, eventos de rechazo o vencimiento, llaves de idempotencia del API, y si el `transactionId` del push es el mismo del aviso | 5 minutos de tolerancia (recomendación del estándar); vencimiento por tiempo propio (`pg_cron`); el aviso se liga por `metadata`, no por `transactionId` |
+
+**Flujo:**
+
+```mermaid
+sequenceDiagram
+  participant N as Navegador (miembro)
+  participant DB as Supabase
+  participant W as Worker /api/v1
+  participant P as pey
+  N->>DB: insert payment_requests (borrador: método y monto) — RLS
+  N->>W: POST …/payment-requests/:id/send + JWT
+  W->>DB: ¿miembro? leer borrador, oportunidad y celular (JWT, RLS)
+  W->>DB: reclamar borrador → sending (llave secreta)
+  W->>P: POST /codi/pn o /codi/qr (monto de la base, metadata con ids)
+  W->>DB: pending + referencia (o failed)
+  N->>DB: sondeo del estado cada 3 s
+  P->>W: POST /api/v1/webhooks/pey (firmado)
+  W->>W: cuerpo crudo, firma, marca de tiempo
+  W->>DB: apply_pey_payment (una vez): pago, actividad, etapa
+```
+
+**Reglas comunes de §1 y cómo se cumplen:** cuerpo crudo, límite de 256 KB, firma en tiempo constante, tolerancia de marca de tiempo, deduplicación por `webhook-id` y por transacción, proceso idempotente, `5xx` si la base falla (nada queda a medias: una sola transacción). Interruptor global `PEY_CHARGES_ENABLED`: a diferencia de §1.3, **pausa solo los cobros nuevos**; los avisos se siguen procesando, porque un pago ya en camino es dinero real del negocio.
+
+**Cada negocio cobra en su propia cuenta (regla 7 del hackatón).** pey permite registrar la cuenta de cada negocio (`POST /bank-account`, hasta 5 días hábiles para quedar `ACTIVE`) y mandar su `bankAccountId` en cada cobro. **Eso todavía no está implementado.** Mientras tanto pey deposita en la cuenta ligada a la API key, así que solo pueden cobrar los negocios listados en `PEY_ALLOWED_ORG_IDS` (vacío por omisión): ahí solo debe ir el negocio dueño de esa cuenta.
+
+**Datos personales (§1.5):** al cobrar por push se envía a pey el celular del pagador (10 dígitos), el monto y un concepto con el nombre del servicio; pey lo pasa a Banxico/CoDi. **Antes de activar en producción el aviso de privacidad debe nombrar a pey como encargado** (pendiente del usuario; el texto legal no se tocó). CierreFlow no guarda ese teléfono en las tablas de pagos ni la CLABE del pagador que viene en el aviso.
+
+**Para el primer cobro real:** secrets `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `SUPABASE_SECRET_KEY`; en el portal de pey, el webhook `https://<dominio de producción>/api/v1/webhooks/pey`; migración `20261204100000` aplicada; y en `wrangler.jsonc`, `PEY_CHARGES_ENABLED: "true"` y el id del negocio en `PEY_ALLOWED_ORG_IDS`. Pasos en `DEPLOYMENT.md` §6.
+
+**Riesgos:** el rate limiting del Worker no se aplica en la cuenta Free (§1.6); sin evento de rechazo, un cobro rechazado por el cliente solo se ve como vencido; el tope de CoDi por operación no está confirmado; pey es un proveedor único.
 
 ## 3. WhatsApp Cloud API (Meta)
 
