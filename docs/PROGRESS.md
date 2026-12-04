@@ -1938,3 +1938,23 @@ solo los últimos 4 dígitos) o con QR, y no puede escribir otro número; la lig
   con el cliente en otro navegador sin sesión, accesibilidad de la página pública con axe, y el pago con QR).
 
 **No se hizo:** push, despliegue ni migración en producción (`20261205100000` está solo en local).
+
+**Despliegue a producción (2026-12-04, autorizado por el usuario: "Subir y desplegar")**
+1. `git push -u origin hackaton/liga-cotizacion` (antes, `check:repo-secrets`: sin secretos en 195 commits).
+2. Respaldo cifrado a mano: run `47375999046`, éxito, artefacto `cierreflow-2026-12-04T1628Z`.
+3. `db push --remote --dry-run` → solo `20261205100000_quote_links.sql`; `db push --remote --yes` → aplicada;
+   `migration list --remote` → **28 de 28**.
+4. Solo lectura en producción: `quote_links` existe, 0 tablas de `public` sin RLS, `authenticated` no lee
+   `token_hash`, anon sin acceso a la tabla ni a `create_quote_link`, y `payment_requests.quote_link_id` existe.
+   Advisors: los mismos 10 avisos y 2 notas de antes (nada nuevo).
+5. Build de producción con el piloto cerrado: sin secretos (188 archivos), `connect-src` al Supabase de producción,
+   0 referencias a local. `pnpm deploy:worker` → versión **`b1ab935a-caf6-4812-b160-a6f8ceba034b`**,
+   observability 4 de 4 OK.
+6. Humo con `curl`: `/`, `/login`, `/terminos`, `/privacidad` y `/cotizacion` → `200`; `/api/v1/health` ok;
+   `POST /api/v1/public/quote` con un token inventado o mal formado → `404` "Esta liga ya no está disponible";
+   `/quote/charge` con token inventado → `404`; `GET /api/v1/public/quote` → `404`.
+
+**En producción la liga todavía no funciona de punta a punta:** sin `SUPABASE_SECRET_KEY` el Worker no puede buscar
+ninguna liga (responde "no disponible") y sin las llaves de pey la tarjeta «Liga para tu cliente» no aparece. Se
+activa junto con el cobro, cuando estén los secrets (`DEPLOYMENT.md` §6).
+
