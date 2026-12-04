@@ -837,6 +837,214 @@ export type Database = {
           },
         ]
       }
+      payment_requests: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          failure_code: string | null
+          id: string
+          lead_id: string
+          method: string
+          organization_id: string
+          paid_at: string | null
+          provider: string
+          provider_reference: string | null
+          qr_image: string | null
+          sent_at: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          failure_code?: string | null
+          id?: string
+          lead_id: string
+          method: string
+          organization_id: string
+          paid_at?: string | null
+          provider?: string
+          provider_reference?: string | null
+          qr_image?: string | null
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          failure_code?: string | null
+          id?: string
+          lead_id?: string
+          method?: string
+          organization_id?: string
+          paid_at?: string | null
+          provider?: string
+          provider_reference?: string | null
+          qr_image?: string | null
+          sent_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'payment_requests_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'payment_requests_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'lead_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'payment_requests_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'payment_requests_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      payment_webhook_events: {
+        Row: {
+          detail: string | null
+          event_id: string
+          event_type: string
+          id: number
+          organization_id: string
+          payment_request_id: string
+          provider: string
+          received_at: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          detail?: string | null
+          event_id: string
+          event_type: string
+          id?: never
+          organization_id: string
+          payment_request_id: string
+          provider?: string
+          received_at?: string
+          status?: string
+        }
+        Update: {
+          detail?: string | null
+          event_id?: string
+          event_type?: string
+          id?: never
+          organization_id?: string
+          payment_request_id?: string
+          provider?: string
+          received_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'payment_webhook_events_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'payment_webhook_events_request_fk'
+            columns: ['organization_id', 'payment_request_id']
+            isOneToOne: false
+            referencedRelation: 'payment_requests'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          lead_id: string
+          organization_id: string
+          paid_at: string
+          payment_request_id: string
+          provider: string
+          provider_transaction_id: string
+          tracking_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          lead_id: string
+          organization_id: string
+          paid_at: string
+          payment_request_id: string
+          provider?: string
+          provider_transaction_id: string
+          tracking_key?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          lead_id?: string
+          organization_id?: string
+          paid_at?: string
+          payment_request_id?: string
+          provider?: string
+          provider_transaction_id?: string
+          tracking_key?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'payments_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'lead_list'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'payments_lead_fk'
+            columns: ['organization_id', 'lead_id']
+            isOneToOne: false
+            referencedRelation: 'leads'
+            referencedColumns: ['organization_id', 'id']
+          },
+          {
+            foreignKeyName: 'payments_organization_id_fkey'
+            columns: ['organization_id']
+            isOneToOne: false
+            referencedRelation: 'organizations'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'payments_request_fk'
+            columns: ['organization_id', 'payment_request_id']
+            isOneToOne: false
+            referencedRelation: 'payment_requests'
+            referencedColumns: ['organization_id', 'id']
+          },
+        ]
+      }
       pipeline_stages: {
         Row: {
           color: string | null
@@ -1494,6 +1702,19 @@ export type Database = {
       accept_invitation: { Args: { p_token: string }; Returns: string }
       accept_terms: { Args: { p_version: string }; Returns: string }
       add_pipeline_stage: { Args: { p_name: string; p_pipeline_id: string }; Returns: string }
+      apply_pey_payment: {
+        Args: {
+          p_amount: number
+          p_event_id: string
+          p_event_type: string
+          p_organization_id: string
+          p_paid_at: string
+          p_payment_request_id: string
+          p_tracking_key: string
+          p_transaction_id: string
+        }
+        Returns: string
+      }
       apply_sector_template: { Args: { p_organization_id: string }; Returns: Json }
       change_member_role: {
         Args: { p_organization_id: string; p_role: string; p_user_id: string }
