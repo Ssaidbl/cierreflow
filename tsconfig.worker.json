@@ -6,7 +6,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "moduleDetection": "force",
-    "types": ["@cloudflare/vitest-plugin/types"],
+    "types": ["@cloudflare/vitest-plugin/types", "vite/client"],
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "skipLibCheck": true,

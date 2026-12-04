@@ -348,6 +348,11 @@ revoke all on function public.apply_pey_payment(text, text, uuid, uuid, text, nu
 grant execute on function public.apply_pey_payment(text, text, uuid, uuid, text, numeric, timestamptz, text)
   to service_role;
 
+-- El trigger prepare_lead_row (invoker) llama a private.is_org_member al cambiar la etapa. service_role no tenía
+-- EXECUTE (nunca había movido una oportunidad). La función solo responde si auth.uid() es miembro: con la llave
+-- secreta no hay usuario y devuelve false, así que no abre nada.
+grant execute on function private.is_org_member(uuid) to service_role;
+
 -- ── Solicitudes vencidas ────────────────────────────────────────────────────
 -- Mismo mecanismo que las purgas (20261118210000): invoker, la ejecuta pg_cron como postgres, nadie más.
 create function private.expire_payment_requests(p_now timestamptz default now())

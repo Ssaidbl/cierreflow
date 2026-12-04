@@ -9,7 +9,7 @@
 begin;
 \ir _fixtures.psql
 
-select plan(62);
+select plan(63);
 
 -- ── Preparación ─────────────────────────────────────────────────────────────
 insert into public.contacts (organization_id, first_name, created_by) values
@@ -162,6 +162,7 @@ select throws_ok(format($$select public.apply_pey_payment('evt-x', 'codi.pn.paym
 select pg_temp.logout();
 
 select pg_temp.as_service();
+select is(current_user::text, 'service_role', '3.1b las llamadas siguientes corren como service_role, sin privilegios de postgres');
 select is(public.apply_pey_payment('evt-1', 'codi.pn.payment_received', :'org_a', :'request_a', 'TXN-A-1', 250.50,
                                    now() - interval '5 seconds', '0192191042'),
   'applied', '3.2 la llave secreta aplica el pago confirmado');

@@ -1,7 +1,33 @@
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { cloudflareTest } from '@cloudflare/vitest-plugin'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
+
+// Variables del Worker SOLO para sus pruebas (tests/integration/worker): la llave secreta de Supabase LOCAL
+// (`supabase status`, nunca la de producción) y valores de pey que no son reales. La URL de pey apunta a un
+// puerto local cerrado: aunque una prueba olvide sustituir fetch, nada sale hacia api.pey.mx.
+function workerTestBindings(): Record<string, string> {
+  let secretKey = ''
+  try {
+    const output = execFileSync('pnpm', ['exec', 'supabase', 'status', '-o', 'json'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    secretKey =
+      (JSON.parse(output.slice(output.indexOf('{'))) as { SECRET_KEY?: string }).SECRET_KEY ?? ''
+  } catch {
+    // Sin Supabase local, las pruebas que lo necesitan fallan con su propio mensaje.
+  }
+  return {
+    SUPABASE_SECRET_KEY: secretKey,
+    PEY_API_KEY: 'llave-de-prueba-no-real',
+    PEY_WEBHOOK_SECRET: 'whsec_Y2llcnJlZmxvdy1zZWNyZXRvLWRlLXBydWViYQ==',
+    PEY_API_BASE_URL: 'http://127.0.0.1:9',
+    PEY_CHARGES_ENABLED: 'true',
+    PEY_MAX_AMOUNT_MXN: '500',
+  }
+}
 
 export default defineConfig({
   test: {
@@ -53,10 +79,16 @@ export default defineConfig({
       },
       {
         // Pruebas del Worker dentro del runtime real de Workers (workerd).
-        plugins: [cloudflareTest({ wrangler: { configPath: './wrangler.jsonc' } })],
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: './wrangler.jsonc' },
+            miniflare: { bindings: workerTestBindings() },
+          }),
+        ],
         test: {
           name: 'worker',
           include: ['tests/integration/worker/**/*.test.ts'],
+          testTimeout: 20_000,
         },
       },
     ],
