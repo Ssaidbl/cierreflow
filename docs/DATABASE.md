@@ -590,6 +590,26 @@ Migración `20261204100000_codi_payments.sql`, pruebas pgTAP `997`. Quién escri
 
 **Borrado:** todo cuelga de la oportunidad con `on delete cascade`. Cuando la purga de la papelera (§4.4) borra definitivamente una oportunidad a los 30 días, se van también sus solicitudes y pagos. Pendiente de decidir si los pagos deben conservarse más tiempo (riesgo anotado en `PROGRESS.md`).
 
+### 3.24 `quote_links` — liga pública de la cotización (2026-12-04)
+
+Migración `20261205100000_quote_links.sql`, pruebas pgTAP `998`. Decisiones del usuario (2026-12-04): la liga muestra lo que ya existe (negocio, servicio, total más IVA y anticipo); el cliente paga con una solicitud a su celular registrado o con QR; dura 7 días y se puede cancelar.
+
+| Columna | Tipo | Restricciones |
+| --- | --- | --- |
+| `id` | uuid | PK |
+| `organization_id`, `lead_id` | uuid | NN, FK compuesta → `leads on delete cascade` |
+| `token_hash` | text | NN, UQ, `^[0-9a-f]{64}$`: **sha256 del token**, nunca el token |
+| `deposit_amount` | numeric(14,2) | NN, `> 0` y `<= 1000000`; no mayor que el valor de la oportunidad (trigger) |
+| `expires_at` | timestamptz | NN, default `now() + 7 días`. Inmutable |
+| `revoked_at`, `revoked_by` | | Cancelación; `revoked_by` lo pone la base |
+| `created_by`, `created_at` | | Como el resto |
+
+- Índice único parcial `quote_links_one_open_idx (lead_id) where revoked_at is null`: **una liga abierta por oportunidad**.
+- Trigger `private.check_quote_link` (invoker): al crear, oportunidad abierta y anticipo ≤ valor; al actualizar, solo se cancela una vez (una cancelada no se reabre ni cambia de fecha). `prevent_immutable_changes` protege todo lo demás, también de la llave secreta.
+- RLS: miembros que ven la oportunidad leen (sin `token_hash`: no tienen `SELECT` sobre esa columna), insertan a su nombre y cancelan (`UPDATE` solo de `revoked_at`). Sin `DELETE`: se borran con la oportunidad. **anon no tiene acceso**.
+- `public.create_quote_link(lead_id, deposit) → text` (invoker, `authenticated`): busca la oportunidad con la RLS de quien llama (ajena o inexistente → `42501` "No encontramos esa oportunidad."), cancela la liga abierta anterior, genera 32 bytes aleatorios (`extensions.gen_random_bytes`) y guarda su sha256. Devuelve el token en claro una sola vez.
+- `payment_requests.quote_link_id` (nueva): liga desde la que el cliente pidió el cobro. La escribe solo el Worker; inmutable. FK compuesta sin acción al borrar (liga y cobros se borran juntos con la oportunidad; pgTAP `998` 7.1).
+
 ## 4. Funciones
 
 ### 4.1 Auxiliares de RLS (esquema `private`, `security definer`, `stable`, `set search_path = ''`)

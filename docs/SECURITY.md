@@ -267,6 +267,21 @@ La pantalla de aceptación está en la app (`RequireTermsAccepted`): no deja usa
 - **Datos del pagador:** no se guarda su teléfono en estas tablas ni su CLABE en ningún lado. El aviso de pey trae `metadata.clabe`: el Worker no lo lee, no lo guarda y nunca registra el cuerpo del aviso.
 - `apply_pey_payment` es **invoker** (no necesita justificación de `definer`): corre con los privilegios de `service_role`.
 
+### `quote_links` (liga pública de la cotización, 2026-12-04)
+
+| Op. | Regla | Quién |
+| --- | --- | --- |
+| select | Miembro y ve la oportunidad; **sin la columna `token_hash`** | Todos los roles del negocio |
+| insert | A su nombre, oportunidad visible y fuera de la papelera (mejor con `create_quote_link`) | Todos los roles del negocio |
+| update | Solo `revoked_at`, una vez | Todos los roles del negocio |
+| delete | — | Nadie (se borra con la oportunidad) |
+
+- **anon no tiene ningún privilegio nuevo.** La página pública habla con el Worker, que busca la liga por el sha256 del token con la llave secreta y solo devuelve: nombre del negocio, servicio, total, anticipo, vigencia, los **últimos 4 dígitos** del celular registrado y el estado del cobro. Nunca ids internos, nombre del contacto ni el teléfono completo (pruebas del Worker).
+- **Token:** 256 bits aleatorios. Se guarda solo su sha256 (como `organization_invitations`). Viaja en el **fragmento** de la dirección (`/cotizacion#…`), que el navegador no envía al servidor ni pone en el `Referer`, y en el **cuerpo** de los `POST` al Worker, nunca en una URL: no queda en registros ni en cachés.
+- `token_hash` está en el `INSERT` de `authenticated` porque `create_quote_link` es invoker: quien lo inserte a mano elige el token de una liga de **su** negocio; no abre nada de otro.
+- Una liga cancelada, vencida, de una oportunidad cerrada o en la papelera, o inexistente responde lo mismo (`404`): no se distingue un caso de otro.
+- **El cliente no elige monto ni teléfono:** cobra el anticipo de la liga, al celular que registró el negocio o por QR (decisión del usuario: así nadie puede mandar solicitudes de cobro a números ajenos). Un cobro en curso por oportunidad y como máximo 10 cobros por liga en 24 h.
+
 ## 5. Worker (`/api/v1/...`)
 
 > **Estado (2026-12-04):** además de `GET /api/v1/health`, el Worker tiene las rutas del cobro con CoDi (`API.md` §2.1): dos autenticadas bajo `/api/v1/organizations/:orgId/…` y el webhook `POST /api/v1/webhooks/pey`. "Autenticación" y "Autorización" ya están implementadas para esas rutas (`worker/routes/payments.ts`); CORS sigue sin middleware (mismo origen).
@@ -275,6 +290,7 @@ La pantalla de aceptación está en la app (`RequireTermsAccepted`): no deja usa
 - **Secretos del cobro:** `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `SUPABASE_SECRET_KEY`, solo como secrets del Worker. La URL del API de pey solo se puede cambiar por una dirección local (doble de pruebas): una variable mal puesta no manda la llave a otro servidor.
 - **Frenos:** `PEY_CHARGES_ENABLED` (pausa cobros nuevos; los avisos se siguen procesando), `PEY_MAX_AMOUNT_MXN` (tope por cobro, $0.01 por omisión) y `PEY_ALLOWED_ORG_IDS` (negocios que pueden cobrar; vacío = ninguno). Este último existe porque, sin cuenta bancaria por negocio, pey deposita en la cuenta de la API key: evita cobrar a favor de una cuenta que no es del negocio.
 - **Lo que el navegador no decide:** monto, teléfono y estado. La ruta de envío solo recibe el id del borrador; lo demás lo lee de la base con el JWT de la persona.
+- **Liga pública (`worker/routes/public-quote.ts`, 2026-12-04):** `POST /api/v1/public/quote` y `/quote/charge`, sin JWT; la llave es el token de la liga (§4 `quote_links`). Pasan por el límite de peticiones de toda la API.
 
 - **Autenticación (diseño):** el frontend enviará `Authorization: Bearer <JWT de Supabase>`. El Worker lo verificará con `supabase.auth.getClaims(jwt)`:
   - con llaves asimétricas, valida localmente contra el JWKS (`/auth/v1/.well-known/jwks.json`);

@@ -270,6 +270,8 @@ sequenceDiagram
   W->>DB: apply_pey_payment (una vez): pago, actividad, etapa
 ```
 
+**Liga pública de la cotización (2026-12-04).** El negocio genera en la ficha una liga con el anticipo (`quote_links`); el cliente la abre sin cuenta (`/cotizacion#<token>`) y paga con una solicitud a su celular registrado o con QR. El cobro sigue el mismo camino (`worker/services/charges.ts`, mismos frenos y tope) y queda ligado a la liga (`payment_requests.quote_link_id`). Detalle: `DATABASE.md` §3.24 y `SECURITY.md` §4.
+
 **Reglas comunes de §1 y cómo se cumplen:** cuerpo crudo, límite de 256 KB, firma en tiempo constante, tolerancia de marca de tiempo, deduplicación por `webhook-id` y por transacción, proceso idempotente, `5xx` si la base falla (nada queda a medias: una sola transacción). Interruptor global `PEY_CHARGES_ENABLED`: a diferencia de §1.3, **pausa solo los cobros nuevos**; los avisos se siguen procesando, porque un pago ya en camino es dinero real del negocio.
 
 **Cada negocio cobra en su propia cuenta (regla 7 del hackatón).** pey permite registrar la cuenta de cada negocio (`POST /bank-account`, hasta 5 días hábiles para quedar `ACTIVE`) y mandar su `bankAccountId` en cada cobro. **Eso todavía no está implementado.** Mientras tanto pey deposita en la cuenta ligada a la API key, así que solo pueden cobrar los negocios listados en `PEY_ALLOWED_ORG_IDS` (vacío por omisión): ahí solo debe ir el negocio dueño de esa cuenta.
