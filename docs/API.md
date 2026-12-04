@@ -476,6 +476,8 @@ Las tres verifican primero la membresía: `42501` `No tienes acceso a este negoc
 
 `close_rate` = `round(ganadas / (ganadas + perdidas), 4)`, `null` sin cierres en el periodo.
 
+Desde `20261206100000` también devuelve `collected_amount` (numeric, 0 si no hay) y `collected_count` (integer): pagos con CoDi que el banco confirmó (`public.payments.paid_at`) dentro del periodo, de oportunidades fuera de la papelera. No son ventas registradas: el Inicio los muestra aparte, en la tarjeta «Ventas registradas», solo si hubo alguno. El ejemplo de arriba es anterior a ese cambio.
+
 **`dashboard_pipeline_value(p_organization_id uuid)` → filas `(stage_id, stage_name, stage_position, lead_count, total_value)`**
 Etapas abiertas del embudo por defecto, en orden, con el número y la suma del valor de sus oportunidades no borradas.
 

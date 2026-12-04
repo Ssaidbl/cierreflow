@@ -182,7 +182,12 @@ export function DashboardPage() {
               )}
               aria-busy={summary.isPlaceholderData}
             >
-              <SalesCard amount={data.salesAmount} salesCount={data.salesCount} />
+              <SalesCard
+                amount={data.salesAmount}
+                salesCount={data.salesCount}
+                collectedAmount={data.collectedAmount}
+                collectedCount={data.collectedCount}
+              />
               <ClosingCard won={data.salesCount} lost={data.lostCount} rate={data.closeRate} />
             </div>
           </section>

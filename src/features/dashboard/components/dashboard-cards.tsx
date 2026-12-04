@@ -85,8 +85,21 @@ export function MetricCard({
   )
 }
 
-/** Ventas registradas: solo oportunidades ganadas (una cotización no es venta). */
-export function SalesCard({ amount, salesCount }: { amount: number; salesCount: number }) {
+/**
+ * Ventas registradas: solo oportunidades ganadas (una cotización no es venta). Aparte, los anticipos que el banco
+ * confirmó con CoDi en el periodo: dinero que ya llegó, aunque la oportunidad no esté ganada.
+ */
+export function SalesCard({
+  amount,
+  salesCount,
+  collectedAmount = 0,
+  collectedCount = 0,
+}: {
+  amount: number
+  salesCount: number
+  collectedAmount?: number
+  collectedCount?: number
+}) {
   return (
     <Card data-testid="dashboard-sales">
       <CardHeader>
@@ -104,6 +117,16 @@ export function SalesCard({ amount, salesCount }: { amount: number; salesCount: 
               ? '1 oportunidad ganada'
               : `${count.format(salesCount)} oportunidades ganadas`}
           </KeyValueRow>
+          {collectedCount > 0 && (
+            <KeyValueRow
+              label="Anticipos cobrados con CoDi"
+              valueClassName="numeric"
+              valueTestId="dashboard-collected"
+            >
+              {formatCurrency(collectedAmount)} (
+              {collectedCount === 1 ? '1 pago' : `${count.format(collectedCount)} pagos`})
+            </KeyValueRow>
+          )}
           <KeyValueRow label="Valores">Sin IVA</KeyValueRow>
         </KeyValueList>
         <div className="space-y-1 text-sm text-muted-foreground">

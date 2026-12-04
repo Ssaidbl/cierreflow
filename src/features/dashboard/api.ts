@@ -18,6 +18,9 @@ export type DashboardSummary = {
   /** Ganadas / (ganadas + perdidas) en el periodo; null si no hubo cierres. */
   closeRate: number | null
   hasWon: boolean
+  /** Pagos con CoDi que el banco confirmó en el periodo (no son ventas registradas). */
+  collectedAmount: number
+  collectedCount: number
 }
 
 export async function getDashboardSummary(
@@ -44,6 +47,8 @@ export async function getDashboardSummary(
     lostCount: row.lost_count,
     closeRate: row.close_rate === null ? null : Number(row.close_rate),
     hasWon: row.has_won,
+    collectedAmount: Number(row.collected_amount),
+    collectedCount: row.collected_count,
   }
 }
 
