@@ -101,7 +101,7 @@ Las cabeceras de la SPA (CSP, `X-Frame-Options: DENY`, `Permissions-Policy`…) 
 - El conteo es **exacto** (una instancia por llave) y se guarda en el almacenamiento SQLite del objeto, así que no se reinicia cuando Cloudflare lo saca de memoria. Una petición rechazada no escribe.
 - Si el objeto falla o no responde en 2 s, la petición **sigue** y el evento queda en los logs (`rate_limiter_unavailable`).
 
-Sustituye al binding `API_RATE_LIMITER`, que en la cuenta Free se aceptaba pero siempre respondía "permitido" (`DEPLOYMENT.md` §4). Pruebas: `tests/integration/worker/rate-limit.test.ts` (workerd). **Todavía no se comprueba en producción** (no se ha desplegado).
+Sustituye al binding `API_RATE_LIMITER`, que en la cuenta Free se aceptaba pero siempre respondía "permitido" (`DEPLOYMENT.md` §4). Pruebas: `tests/integration/worker/rate-limit.test.ts` (workerd). **Comprobado en producción el 2026-12-04** (`DEPLOYMENT.md` §4).
 
 Tampoco protege el tráfico del navegador a Supabase (otro dominio, límites de Supabase).
 

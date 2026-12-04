@@ -278,7 +278,7 @@ sequenceDiagram
 
 **Para el primer cobro real:** secrets `PEY_API_KEY`, `PEY_WEBHOOK_SECRET` y `SUPABASE_SECRET_KEY`; en el portal de pey, el webhook `https://<dominio de producción>/api/v1/webhooks/pey`; migración `20261204100000` aplicada; y en `wrangler.jsonc`, `PEY_CHARGES_ENABLED: "true"` y el id del negocio en `PEY_ALLOWED_ORG_IDS`. Pasos en `DEPLOYMENT.md` §6.
 
-**Riesgos:** el límite de peticiones del Worker (Durable Object, §1.6) todavía no se comprueba en producción; sin evento de rechazo, un cobro rechazado por el cliente solo se ve como vencido; el tope de CoDi por operación no está confirmado; pey es un proveedor único.
+**Riesgos:** el límite de peticiones del Worker (Durable Object, §1.6) ya se comprobó en producción, pero el webhook todavía no recibe avisos reales; sin evento de rechazo, un cobro rechazado por el cliente solo se ve como vencido; el tope de CoDi por operación no está confirmado; pey es un proveedor único.
 
 ## 3. WhatsApp Cloud API (Meta)
 

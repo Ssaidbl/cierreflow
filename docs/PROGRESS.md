@@ -1863,3 +1863,34 @@ seguida desde una IP recibe `429` (`DEPLOYMENT.md` §4).
 - Las IP compartidas (una oficina, una red móvil) comparten el límite de 60 por minuto.
 - Cada IP deja guardada su última ventana (unos bytes); no se borra (anotado en el código).
 
+## Despliegue a producción: cobro con CoDi (apagado) y límite de peticiones (2026-12-04)
+
+Autorizado por el usuario: "Autorizo el despliegue" y, ante la pregunta de si migrar, "Migrar y desplegar". Rama
+`hackaton/cobro-codi` (sin push: producción corre código que todavía no está en `main` ni en GitHub).
+
+**Pasos y resultado real**
+1. Respaldo cifrado a mano antes de migrar: `gh workflow run respaldo-diario.yml` → run `47356970829`, éxito,
+   artefacto `cierreflow-2026-12-04T1444Z`.
+2. `supabase db push --remote --dry-run` → solo `20261204100000_codi_payments.sql`. `db push --remote --yes` →
+   aplicada; `migration list --remote` → **27 de 27**.
+3. Comprobación de solo lectura en producción: las 3 tablas existen, 0 tablas de `public` sin RLS, el trabajo
+   `pg_cron` existe, `authenticated` no ejecuta `apply_pey_payment` (`service_role` sí) y no tiene `UPDATE` en
+   `payment_requests`.
+4. Advisors de seguridad: 0 errores, los mismos 10 avisos y 2 notas informativas (`rls_enabled_no_policy` en
+   `account_deletions` y en `payment_webhook_events`, las dos a propósito: nadie las lee por la API).
+5. Build con las variables de producción y el piloto cerrado: `check:secrets` sin secretos (184 archivos),
+   `connect-src` al Supabase de producción, 0 referencias a local. Se borró `dist/cierreflow/.dev.vars` que deja el
+   build (solo trae la URL y la llave publicable; `wrangler deploy` no lo sube).
+6. `pnpm deploy:worker` → versión **`5acece3f-d09c-45b3-845a-668ef4497295`**, bindings `RATE_LIMITER` (Durable
+   Object), `ASSETS` y las 3 variables del cobro; observability 4 de 4 OK.
+7. Humo en producción con `curl`: `/api/v1/health` `{"status":"ok"}`; `/`, `/login`, `/terminos`, `/privacidad`
+   `200`. Límite: 60 `200` y desde la 61.ª `429` con `Retry-After: 44`; al terminar el minuto, `200` otra vez. El
+   webhook no se frenó con la IP agotada y responde `503` "Los avisos de pago no están configurados" (faltan
+   secretos). `…/payments/config` sin sesión → `401`.
+
+**No comprobado:** la tarjeta «Anticipo» con una sesión real en producción (requiere iniciar sesión con la cuenta
+del usuario). Debería decir "El cobro con CoDi todavía no está conectado en CierreFlow" y no ofrecer cobrar.
+
+**Para revertir el Worker:** `pnpm exec wrangler rollback` a la versión anterior (`7d1be424`). La migración no se
+revierte sola (las tablas nuevas están vacías y no afectan lo demás).
+
