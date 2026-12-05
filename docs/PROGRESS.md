@@ -2006,3 +2006,26 @@ envía la persona desde su teléfono (wa.me). Nada se envía solo.
   por conexión. Con `supabase stop` y `supabase start` (los datos se conservan) todo pasó.
 
 **No se hizo:** push, despliegue ni migración en producción (`20261207100000` está solo en local).
+
+## La papelera ya no borra pagos (2026-12-04)
+
+**Problema:** al vaciar la papelera (30 días), `private.purge_trash` borraba la oportunidad y, por las FK `on delete
+cascade`, sus cobros y pagos de CoDi. El negocio perdía el registro de dinero que sí recibió.
+
+**Decisión (la más pequeña y reversible):** la purga se salta las oportunidades con un pago de los últimos 5 años
+(plazo para conservar la contabilidad) y el contacto de esas oportunidades. Siguen en la papelera (restaurables,
+nadie del equipo las ve). Pasados 5 años desde el último pago se borran como lo demás. No se cambiaron las FK.
+
+- `supabase/migrations/20261208100000_purge_keeps_payments.sql`: `purge_trash` con la excepción; misma firma y
+  permisos.
+- Textos: diálogos de eliminar contacto y oportunidad, las dos papeleras (`KEEP_WITH_PAYMENTS_NOTE` en
+  `src/lib/trash.ts`) y el aviso de privacidad (sigue siendo BORRADOR; fecha `2026-12-04`).
+- Pruebas: pgTAP `999_purge_keeps_payments` (9).
+
+**Verificación (en local)**
+- `supabase test db`: la prueba nueva falló sin la migración (la purga borraba los 5 leads y los 3 pagos); con ella
+  → 36 archivos, **1671 pruebas**, `Result: PASS` (la `960` sigue igual).
+- `pnpm typecheck`, `pnpm lint`, `pnpm build` → exit 0. `pnpm test` → 763.
+- E2E de accesibilidad, contactos, oportunidades, inicio, piloto y términos → **42 de 42**, seed intacta.
+
+**No se hizo:** push, despliegue ni migración en producción.

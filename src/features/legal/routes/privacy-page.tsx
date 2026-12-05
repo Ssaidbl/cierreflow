@@ -167,7 +167,9 @@ export function PrivacyPage() {
           <li>
             Lo que un negocio manda a la papelera (contactos y oportunidades){' '}
             <strong>se borra definitivamente a los 30 días</strong>, salvo que el negocio lo
-            restaure antes. Los registros de uso del plan se borran a los 12 meses.
+            restaure antes. Excepción: una oportunidad con pagos recibidos con CoDi, y su contacto,
+            se conservan 5 años desde el último pago, para la contabilidad del negocio. Los
+            registros de uso del plan se borran a los 12 meses.
           </li>
           <li>
             Las copias de seguridad cifradas (una por día) se conservan 90 días y después se borran

@@ -16,7 +16,7 @@ import { useTeamMembers } from '@/features/organizations/team'
 import { useRestoreContact } from '@/features/contacts/mutations'
 import { useCurrentOrganization } from '@/features/organizations/hooks'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { purgeDateOf, TRASH_RETENTION_DAYS } from '@/lib/trash'
+import { KEEP_WITH_PAYMENTS_NOTE, purgeDateOf, TRASH_RETENTION_DAYS } from '@/lib/trash'
 
 function TrashList({ organizationId }: { organizationId: string }) {
   const team = useTeamMembers(organizationId)
@@ -135,7 +135,8 @@ export function ContactsTrashPage() {
           <strong className="font-medium text-foreground">
             Pasados {TRASH_RETENTION_DAYS} días se borran definitivamente
           </strong>
-          , junto con sus oportunidades, notas y tareas, y ya no se pueden recuperar.
+          , junto con sus oportunidades, notas y tareas, y ya no se pueden recuperar.{' '}
+          {KEEP_WITH_PAYMENTS_NOTE}
         </p>
       </div>
       {canManage ? (
