@@ -2029,3 +2029,26 @@ nadie del equipo las ve). Pasados 5 años desde el último pago se borran como l
 - E2E de accesibilidad, contactos, oportunidades, inicio, piloto y términos → **42 de 42**, seed intacta.
 
 **No se hizo:** push, despliegue ni migración en producción.
+
+## Despliegue a producción (2026-12-05, autorizado por el usuario: "Sí, despliega")
+
+Lleva a producción lo unido en los PR #3, #4 y #5 (anticipos cobrados en el Inicio, anticipos sin pagar y la
+papelera que conserva pagos). Desde `main` en `2dbada5`.
+
+1. Respaldo cifrado a mano: run `47581128189`, éxito, artefacto `cierreflow-2026-12-05T2313Z` (el primer intento
+   falló por no poder conectar con GitHub; al reintentar, funcionó).
+2. `db push --remote --dry-run` → solo `20261206100000_dashboard_collected`, `20261207100000_unpaid_charges` y
+   `20261208100000_purge_keeps_payments`; `db push --remote --yes` → aplicadas; `migration list --remote` las muestra.
+3. Solo lectura en producción (`db query --remote --read-only`): `authenticated` ejecuta `unpaid_charges` y
+   `dashboard_summary`, `anon` no; nadie de la API ejecuta `private.purge_trash`; 0 tablas de `public` sin RLS; la
+   `purge_trash` nueva revisa `payments`.
+4. Build de producción con el piloto cerrado (la llave publicable se tomó del sitio desplegado; es pública): sin
+   secretos (189 archivos), `connect-src` al Supabase de producción, 0 referencias a local.
+   `pnpm deploy:worker` → versión **`c5b999af-001c-40b7-96ef-817ca3235fb2`**, observability 4 de 4 OK.
+5. Humo: `/`, `/login`, `/terminos`, `/privacidad` y `/cotizacion` → `200`; `/api/v1/health` → `{"status":"ok"}`;
+   `POST /api/v1/public/quote` con token inventado → `404`. Los archivos servidos de la papelera y del aviso de
+   privacidad ya traen el texto de los pagos que se conservan 5 años.
+
+**Sigue pendiente para cobrar de verdad:** los secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SUPABASE_SECRET_KEY`),
+el webhook en el portal de pey, encender `PEY_CHARGES_ENABLED` con el negocio en `PEY_ALLOWED_ORG_IDS`, y nombrar a pey
+en el aviso de privacidad (`DEPLOYMENT.md` §6).
