@@ -368,6 +368,7 @@ Todas tienen `set search_path = ''`. `EXECUTE` está revocado a `public` y `anon
 | `dashboard_summary` | 1 fila | invoker, `stable` | Todos | `20261118220000` |
 | `dashboard_pipeline_value` | filas | invoker, `stable` | Todos | `240000` |
 | `dashboard_recent_activity` | filas | invoker, `stable` | Todos | `240000` |
+| `unpaid_charges` | filas | invoker, `stable` | Todos | `20261207100000` |
 | `search_contacts` | `setof contacts` | invoker, `stable` | Todos (la RLS decide qué filas) | `20261118010000` |
 | `search_leads` | `setof lead_list` | invoker, `stable` | Todos (la RLS decide qué filas) | `20261118010000` |
 | `find_contact_duplicates` | filas | invoker, `stable` | Todos (la RLS decide qué filas) | `20261118010000` |
@@ -483,6 +484,9 @@ Etapas abiertas del embudo por defecto, en orden, con el número y la suma del v
 
 **`dashboard_recent_activity(p_organization_id uuid, p_limit integer default 8)` → filas `(id, type, body, metadata, occurred_at, author_name, contact_id, contact_name, lead_id, lead_title)`**
 Las últimas actividades visibles, `body` recortado a 200 caracteres; `author_name` es el nombre o, si no tiene, el correo. `p_limit` fuera de 1..50: `22023` `El límite debe estar entre 1 y 50.`
+
+**`unpaid_charges(p_organization_id uuid)` → filas `(lead_id, lead_title, contact_id, contact_name, contact_phone, amount, status, expired_at)`**
+Anticipos sin pagar para el Inicio: oportunidades abiertas y fuera de la papelera cuyo último cobro enviado al cliente quedó `expired` o `failed`, sin ningún pago después. No aparecen borradores que nunca salieron ni oportunidades con un cobro nuevo en curso. Las 20 más recientes por `expired_at`. Sin membresía: `42501`. El Inicio pone junto a cada una el botón de WhatsApp de siempre (wa.me; lo envía la persona).
 
 #### Búsqueda (datos personales en el cuerpo, no en la URL)
 

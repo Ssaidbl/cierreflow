@@ -215,6 +215,14 @@ test('código QR, cancelar un cobro preparado y cobro vencido', async ({ page, t
     },
   )
   await expect(card.getByRole('button', { name: 'Cobrar de nuevo' })).toBeVisible()
+
+  // El Inicio avisa del anticipo sin pagar y deja escribirle al cliente por WhatsApp.
+  await page.getByRole('link', { name: 'Inicio', exact: true }).click()
+  const unpaid = page.getByTestId('dashboard-unpaid-item')
+  await expect(unpaid).toHaveCount(1)
+  await expect(unpaid).toContainText(LEAD)
+  await expect(unpaid).toContainText('$100.00 · Venció el')
+  await expect(unpaid.getByRole('button', { name: 'Enviar WhatsApp' })).toBeVisible()
 })
 
 test('si el cobro no está configurado, la ficha lo dice y no ofrece cobrar', async ({

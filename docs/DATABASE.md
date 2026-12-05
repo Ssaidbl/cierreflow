@@ -640,6 +640,7 @@ Son `security definer` para leer `organization_members` sin volver a disparar su
 | `search_leads(org_id, search)` → setof `lead_list` | **invoker** | Sesión 9 (S9-4). Igual sobre `lead_list` (servicio y datos del contacto). |
 | `find_contact_duplicates(org_id, email, phone, display_name, exclude_id)` | **invoker** | Sesión 9 (S9-4). Contactos activos con el mismo correo (minúsculas), teléfono (E.164) o nombre (sin importar mayúsculas), hasta 3 por razón, cada uno una vez con la primera razón (correo, teléfono, nombre). `exclude_id`: el contacto que se edita. |
 | `dashboard_recent_activity(org_id, limit)` | **invoker** | Sesión 8. Las últimas actividades visibles (1 a 50), con autor, contacto u oportunidad y el texto recortado a 200 caracteres. |
+| `unpaid_charges(org_id)` | **invoker** | `20261207100000` (pgTAP `999_unpaid_charges`). Oportunidades abiertas cuyo último cobro enviado venció o fue rechazado, sin pago después (máx. 20), con su contacto. |
 
 | `create_task(org_id, title, description, due_at, priority, contact_id, lead_id, assignee_ids, request_id)` → uuid | **invoker** | Sesión 6. La tarea y sus responsables en una transacción. Con el mismo `request_id`, devuelve la tarea que quien llama ya creó en ese negocio (también si llegan en paralelo). |
 | `update_task(task_id, title, description, due_at, priority, assignee_ids)` | **invoker** | Sesión 6. Cambia la tarea y deja como responsables exactamente `assignee_ids`. |

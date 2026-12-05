@@ -14,6 +14,7 @@ import {
   PipelineValueCard,
   RecentActivityCard,
   SalesCard,
+  UnpaidChargesCard,
 } from '@/features/dashboard/components/dashboard-cards'
 import {
   DASHBOARD_PERIODS,
@@ -25,6 +26,7 @@ import {
   useDashboardSummary,
   usePipelineValue,
   useRecentActivity,
+  useUnpaidCharges,
 } from '@/features/dashboard/hooks'
 import { gettingStartedSteps, isBrandNew, periodLabel } from '@/features/dashboard/rules'
 import { FollowUpsAlert } from '@/features/follow-ups/components/follow-ups-alert'
@@ -66,6 +68,7 @@ export function DashboardPage() {
   const summary = useDashboardSummary(organization.id, DASHBOARD_PERIODS[period].code)
   const pipeline = usePipelineValue(organization.id)
   const activity = useRecentActivity(organization.id)
+  const unpaid = useUnpaidCharges(organization.id)
 
   const data = summary.data
   const steps = data ? gettingStartedSteps(data) : []
@@ -103,6 +106,10 @@ export function DashboardPage() {
       </div>
 
       <FollowUpsAlert organizationId={organization.id} />
+      {/* Como el aviso de seguimientos: solo aparece si hay algo que atender. */}
+      {unpaid.data && unpaid.data.length > 0 && (
+        <UnpaidChargesCard organizationId={organization.id} items={unpaid.data} />
+      )}
 
       {summary.isError ? (
         <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />

@@ -1,7 +1,12 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 
-import { getDashboardSummary, getPipelineValue, getRecentActivity } from '@/features/dashboard/api'
+import {
+  getDashboardSummary,
+  getPipelineValue,
+  getRecentActivity,
+  getUnpaidCharges,
+} from '@/features/dashboard/api'
 import { RECENT_ACTIVITY_LIMIT, type DashboardPeriodCode } from '@/features/dashboard/catalogs'
 
 // Bajo ['dashboard', orgId]. Se refresca cada minuto, como el contador de seguimientos, y después de cualquier
@@ -45,4 +50,12 @@ export function useRefreshDashboardOnWrites(organizationId: string) {
       }),
     [queryClient, organizationId],
   )
+}
+
+export function useUnpaidCharges(organizationId: string) {
+  return useQuery({
+    queryKey: [...dashboardKey(organizationId), 'unpaid-charges'],
+    queryFn: () => getUnpaidCharges(organizationId),
+    refetchInterval: 60_000,
+  })
 }
