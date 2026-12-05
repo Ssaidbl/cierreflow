@@ -1958,3 +1958,25 @@ solo los últimos 4 dígitos) o con QR, y no puede escribir otro número; la lig
 ninguna liga (responde "no disponible") y sin las llaves de pey la tarjeta «Liga para tu cliente» no aparece. Se
 activa junto con el cobro, cuando estén los secrets (`DEPLOYMENT.md` §6).
 
+
+## Anticipos cobrados con CoDi en el Inicio (2026-12-04)
+
+**Pedido:** "Ventas reales en tablero". La tarjeta «Ventas registradas» muestra aparte el dinero que el banco ya
+confirmó con CoDi en el periodo. Sigue sin contarse como venta: una venta es una oportunidad en etapa `won`.
+
+- `supabase/migrations/20261206100000_dashboard_collected.sql`: `dashboard_summary` devuelve además `collected_amount`
+  y `collected_count` (pagos de `public.payments` con `paid_at` en el periodo, cortado en la zona del negocio; la
+  papelera no cuenta). Cambian las columnas de salida: se borra y se vuelve a crear con los mismos permisos.
+- Interfaz: fila «Anticipos cobrados con CoDi» en `SalesCard`, solo si hubo algún pago en el periodo.
+- Pruebas: pgTAP `999_dashboard_collected` (9: suma, conteo, corte del mes en la zona horaria, papelera, member,
+  aislamiento con la Org B, 0 sin pagos, no es venta, sin membresía `42501`) y E2E: después del pago, el Inicio
+  muestra `$350.00 (1 pago)`.
+
+**Verificación (en local)**
+- `pnpm exec supabase test db`: primero falló sin la migración (`column "collected_amount" does not exist`); con
+  ella → 34 archivos, **1652 pruebas**, `Result: PASS`.
+- `pnpm typecheck`, `pnpm lint`, `pnpm build` → exit 0. `pnpm test` → 763 pruebas.
+- `pnpm test:e2e tests/e2e/payments.spec.ts tests/e2e/dashboard.spec.ts` → 7 de 7, seed intacta. No se corrió la
+  suite E2E completa.
+
+**No se hizo:** push, despliegue ni migración en producción (`20261206100000` está solo en local).

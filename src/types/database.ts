@@ -1859,6 +1859,8 @@ export type Database = {
         Returns: {
           active_leads: number
           close_rate: number
+          collected_amount: number
+          collected_count: number
           has_won: boolean
           lost_count: number
           overdue_tasks: number

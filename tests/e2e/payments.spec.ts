@@ -178,6 +178,10 @@ test('cobrar el anticipo: preparar, confirmar, esperar y pagado; la oportunidad 
        from public.payments where organization_id = '${tenant.organizationId}';`,
     ),
   ).toBe('1|open')
+
+  // El Inicio muestra el anticipo cobrado (que no sea venta lo prueba pgTAP 999).
+  await page.getByRole('link', { name: 'Inicio', exact: true }).click()
+  await expect(page.getByTestId('dashboard-collected')).toHaveText('$350.00 (1 pago)')
 })
 
 test('código QR, cancelar un cobro preparado y cobro vencido', async ({ page, tenant }) => {
