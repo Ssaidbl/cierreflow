@@ -98,6 +98,11 @@ export function PrivacyPage() {
           instrucciones, y no los usa para nada más. Cada negocio solo puede ver los suyos.
         </p>
         <p>
+          <strong>Pagos con CoDi</strong>: si un negocio cobra anticipos con CoDi, guardamos de cada
+          cobro el monto, el estado, las fechas y la clave de rastreo que da el banco (para
+          aclaraciones). Nunca guardamos cuentas bancarias (CLABE) ni datos de tarjetas.
+        </p>
+        <p>
           No pedimos datos personales sensibles (como salud, religión u origen étnico). Pedimos a
           los negocios no capturarlos en las notas.
         </p>
@@ -117,6 +122,10 @@ export function PrivacyPage() {
           <li>
             Proteger la cuenta y los datos: control de acceso, bitácora de cambios y respaldos.
           </li>
+          <li>
+            Si el negocio lo activa, cobrar anticipos a sus clientes con CoDi y registrar los pagos
+            que confirma el banco.
+          </li>
           <li>Darte soporte y atender tus solicitudes, incluidas las de derechos ARCO.</li>
         </ul>
         <p>
@@ -126,7 +135,7 @@ export function PrivacyPage() {
 
       <Section id="encargados" title="4. Dónde se guardan y quién nos ayuda">
         <p>
-          Para operar CierreFlow usamos tres proveedores que tratan los datos por nuestra cuenta y
+          Para operar CierreFlow usamos cuatro proveedores que tratan los datos por nuestra cuenta y
           solo para darnos su servicio (encargados):
         </p>
         <ul className="list-disc space-y-1 pl-6">
@@ -141,6 +150,13 @@ export function PrivacyPage() {
           <li>
             <strong>GitHub</strong>: guarda las copias de seguridad cifradas; no tiene la llave para
             leerlas.
+          </li>
+          <li>
+            <strong>pey</strong>: procesa los cobros con CoDi, solo cuando un negocio cobra un
+            anticipo. Le enviamos el monto, el nombre del servicio (hasta 40 caracteres), los
+            números internos del cobro y del negocio (para saber a quién corresponde cada pago) y,
+            si el cobro se manda al celular del cliente, ese número de celular. El pago va directo
+            de la cuenta del cliente a la del negocio: CierreFlow no recibe el dinero.
           </li>
         </ul>
         <p>
