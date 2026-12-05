@@ -103,3 +103,33 @@ export async function getRecentActivity(
     leadTitle: row.lead_title,
   }))
 }
+
+export type UnpaidCharge = {
+  leadId: string
+  leadTitle: string
+  contactId: string | null
+  contactName: string | null
+  contactPhone: string | null
+  amount: number
+  /** expired: venció sin pagarse. failed: el banco no aceptó la solicitud. */
+  status: 'expired' | 'failed'
+  expiredAt: string
+}
+
+/** Oportunidades abiertas cuyo último cobro enviado venció o fue rechazado, sin pago después (máx. 20). */
+export async function getUnpaidCharges(organizationId: string): Promise<UnpaidCharge[]> {
+  const { data, error } = await supabase.rpc('unpaid_charges', {
+    p_organization_id: organizationId,
+  })
+  if (error) throw error
+  return data.map((row) => ({
+    leadId: row.lead_id,
+    leadTitle: row.lead_title,
+    contactId: row.contact_id,
+    contactName: row.contact_name,
+    contactPhone: row.contact_phone,
+    amount: Number(row.amount),
+    status: row.status === 'failed' ? 'failed' : 'expired',
+    expiredAt: row.expired_at,
+  }))
+}

@@ -2074,6 +2074,19 @@ export type Database = {
         Args: { p_new_owner_id: string; p_organization_id: string }
         Returns: undefined
       }
+      unpaid_charges: {
+        Args: { p_organization_id: string }
+        Returns: {
+          amount: number
+          contact_id: string
+          contact_name: string
+          contact_phone: string
+          expired_at: string
+          lead_id: string
+          lead_title: string
+          status: string
+        }[]
+      }
       update_task: {
         Args: {
           p_assignee_ids: string[]

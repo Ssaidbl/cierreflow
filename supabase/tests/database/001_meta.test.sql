@@ -153,7 +153,7 @@ select is(
         'dashboard_recent_activity', 'dashboard_summary', 'export_activities', 'export_contacts', 'export_leads',
         'export_tasks', 'find_contact_duplicates', 'get_invitation', 'get_terms_status', 'import_contacts',
         'quick_add_lead', 'reorder_pipeline_stages', 'search_contacts', 'search_leads', 'start_data_export',
-        'transfer_ownership', 'update_task'],
+        'transfer_ownership', 'unpaid_charges', 'update_task'],
   'authenticated solo ejecuta las RPC documentadas');
 
 -- En private, authenticated solo ejecuta las funciones auxiliares de RLS; anon no tiene acceso.

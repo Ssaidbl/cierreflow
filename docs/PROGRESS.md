@@ -1980,3 +1980,29 @@ confirmó con CoDi en el periodo. Sigue sin contarse como venta: una venta es un
   suite E2E completa.
 
 **No se hizo:** push, despliegue ni migración en producción (`20261206100000` está solo en local).
+
+## Anticipos sin pagar en el Inicio (2026-12-04)
+
+**Pedido:** "cobros vencidos". El Inicio muestra el aviso «Anticipos sin pagar» solo cuando hay alguno: oportunidades
+abiertas cuyo último cobro enviado al cliente venció o el banco lo rechazó, sin un pago después. Cada una lleva a la
+oportunidad (para cobrar otra vez) y tiene el botón «Enviar WhatsApp» de siempre: abre el panel con el mensaje y lo
+envía la persona desde su teléfono (wa.me). Nada se envía solo.
+
+- `supabase/migrations/20261207100000_unpaid_charges.sql`: `public.unpaid_charges(org)`, invoker, solo
+  `authenticated`, máximo 20 (comentario `shortcut` en la migración: paginar si hiciera falta).
+- Interfaz: `UnpaidChargesCard` en `dashboard-cards.tsx`, `useUnpaidCharges` (se refresca cada minuto, como el resto
+  del Inicio). Reusa `WhatsAppButton`: sin teléfono válido ofrece "Agregar teléfono para WhatsApp".
+- Pruebas: pgTAP `999_unpaid_charges` (10: vencido y rechazado sí; pagado después, borrador nunca enviado, cobro nuevo
+  en curso, oportunidad ganada o en la papelera y otro negocio no; sin membresía `42501`; anon no la ejecuta) y
+  `001_meta` (lista de RPC). E2E: después del cobro vencido, el Inicio lo muestra con el botón de WhatsApp.
+
+**Verificación (en local)**
+- `supabase test db`: falló sin la función (`function "public.unpaid_charges(uuid)" does not exist`); con ella →
+  35 archivos, **1662 pruebas**, `Result: PASS`.
+- `pnpm typecheck`, `pnpm lint`, `pnpm build` → exit 0. `pnpm test` → 763 pruebas.
+- `pnpm test:e2e tests/e2e/payments.spec.ts tests/e2e/dashboard.spec.ts` → 7 de 7, seed intacta. La suite E2E
+  completa la corre la CI.
+- Contratiempo: Docker Desktop estaba cerrado; al abrirlo, Kong no arrancó y 17 archivos de integración fallaron
+  por conexión. Con `supabase stop` y `supabase start` (los datos se conservan) todo pasó.
+
+**No se hizo:** push, despliegue ni migración en producción (`20261207100000` está solo en local).

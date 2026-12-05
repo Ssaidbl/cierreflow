@@ -2,6 +2,7 @@ import {
   ArrowRightIcon,
   CircleCheckIcon,
   CircleIcon,
+  CircleAlertIcon,
   HistoryIcon,
   KanbanIcon,
   type LucideIcon,
@@ -14,7 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { KeyValueList, KeyValueRow } from '@/components/shared/key-value-list'
 import { ProgressBar } from '@/components/shared/progress-bar'
-import type { RecentActivity, StageValue } from '@/features/dashboard/api'
+import type { RecentActivity, StageValue, UnpaidCharge } from '@/features/dashboard/api'
+import { WhatsAppButton } from '@/features/whatsapp/components/whatsapp-button'
 import {
   activityTitle,
   closeRateLabel,
@@ -387,6 +389,72 @@ export function GettingStartedCard({
             </Link>
           </Button>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Anticipos que el cliente no pagó: el cobro venció o el banco no lo aceptó. Solo se muestra si hay alguno. El
+ * mensaje lo manda la persona desde WhatsApp (panel de siempre); para cobrar otra vez, se abre la oportunidad.
+ */
+export function UnpaidChargesCard({
+  organizationId,
+  items,
+}: {
+  organizationId: string
+  items: UnpaidCharge[]
+}) {
+  return (
+    <Card data-testid="dashboard-unpaid">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <CircleAlertIcon className="size-4 text-destructive" aria-hidden="true" />
+            Anticipos sin pagar
+          </h2>
+        </CardTitle>
+        <CardDescription>
+          El cobro venció o el banco no lo aceptó. No se cobró nada: escríbele a tu cliente y, si
+          quiere pagar, cóbrale otra vez desde la oportunidad.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y">
+          {items.map((item) => (
+            <li
+              key={item.leadId}
+              className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+              data-testid="dashboard-unpaid-item"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="text-sm">
+                  <Link
+                    to={`/app/${organizationId}/oportunidades/${item.leadId}`}
+                    className="link font-medium"
+                  >
+                    {item.leadTitle}
+                  </Link>
+                  {item.contactName && ` · ${item.contactName}`}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  <span className="numeric">{formatCurrency(item.amount)}</span> ·{' '}
+                  {item.status === 'failed'
+                    ? 'El banco no aceptó la solicitud'
+                    : `Venció el ${formatDateTime(item.expiredAt)}`}
+                </p>
+              </div>
+              {item.contactId && (
+                <WhatsAppButton
+                  organizationId={organizationId}
+                  contactId={item.contactId}
+                  leadId={item.leadId}
+                  phone={item.contactPhone}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
       </CardContent>
     </Card>
   )
