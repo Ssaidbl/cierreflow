@@ -9,3 +9,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export function purgeDateOf(deletedAt: string | Date): Date {
   return new Date(new Date(deletedAt).getTime() + TRASH_RETENTION_DAYS * DAY_MS)
 }
+
+/** private.purge_trash no borra oportunidades con un pago de CoDi de los últimos 5 años, ni sus contactos. */
+export const KEEP_WITH_PAYMENTS_NOTE =
+  'Las oportunidades con pagos de CoDi (y sus contactos) se conservan 5 años desde el último pago, para tu contabilidad.'

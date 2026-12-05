@@ -13,7 +13,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { TRASH_RETENTION_DAYS } from '@/lib/trash'
+import { KEEP_WITH_PAYMENTS_NOTE, TRASH_RETENTION_DAYS } from '@/lib/trash'
 
 /**
  * Confirmación antes de mandar un contacto a la papelera. Solo se muestra a Owner y Admin.
@@ -54,7 +54,7 @@ export function DeleteContactDialog({
               ? activeLeads === 1
                 ? 'Este contacto tiene 1 oportunidad abierta. Ciérrala (como ganada o perdida) o elimínala antes de eliminar el contacto.'
                 : `Este contacto tiene ${activeLeads} oportunidades abiertas. Ciérralas (como ganadas o perdidas) o elimínalas antes de eliminar el contacto.`
-              : `El contacto se va a la papelera y tu equipo deja de verlo. Tú o un administrador pueden restaurarlo desde la papelera durante ${TRASH_RETENTION_DAYS} días; después se borra definitivamente, junto con sus oportunidades, notas y tareas.`}
+              : `El contacto se va a la papelera y tu equipo deja de verlo. Tú o un administrador pueden restaurarlo desde la papelera durante ${TRASH_RETENTION_DAYS} días; después se borra definitivamente, junto con sus oportunidades, notas y tareas. ${KEEP_WITH_PAYMENTS_NOTE}`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
