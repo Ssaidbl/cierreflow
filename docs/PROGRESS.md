@@ -2052,3 +2052,17 @@ papelera que conserva pagos). Desde `main` en `2dbada5`.
 **Sigue pendiente para cobrar de verdad:** los secrets (`PEY_API_KEY`, `PEY_WEBHOOK_SECRET`, `SUPABASE_SECRET_KEY`),
 el webhook en el portal de pey, encender `PEY_CHARGES_ENABLED` con el negocio en `PEY_ALLOWED_ORG_IDS`, y nombrar a pey
 en el aviso de privacidad (`DEPLOYMENT.md` §6).
+
+## pey en el aviso de privacidad (2026-12-05)
+
+Pendiente del encargo original del cobro con CoDi ("el aviso de privacidad debe nombrar a pey"). El aviso sigue en
+BORRADOR (`PRIVACY_NOTICE_REVIEWED = false`); fecha `2026-12-05`.
+
+- §2 Qué datos tratamos: de cada cobro con CoDi se guardan monto, estado, fechas y la clave de rastreo del banco;
+  nunca CLABE ni tarjetas.
+- §3 Finalidades: cobrar anticipos con CoDi si el negocio lo activa y registrar los pagos que confirma el banco.
+- §4 Encargados: pasan de tres a cuatro; pey procesa los cobros. Se le envía solo lo que manda
+  `worker/services/charges.ts`: monto, nombre del servicio (`peyConcept`, hasta 40 caracteres), los identificadores
+  internos del cobro y del negocio (`metadata`) y, en cobros al celular, el número del cliente. El dinero va directo
+  del cliente al negocio.
+- No se dice dónde están los servidores de pey: no está confirmado.
