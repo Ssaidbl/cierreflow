@@ -11,6 +11,7 @@ import {
   getPublicQuote,
   PublicQuoteError,
   requestPublicCharge,
+  type ChargeKind,
   type PublicQuote,
 } from '@/features/quotes/api'
 import { tokenFromHash } from '@/features/quotes/rules'
@@ -53,7 +54,8 @@ export function PublicQuotePage() {
     },
   })
   const charge = useMutation({
-    mutationFn: (method: 'push' | 'qr') => requestPublicCharge(token ?? '', method),
+    mutationFn: ({ method, kind }: { method: 'push' | 'qr'; kind: ChargeKind }) =>
+      requestPublicCharge(token ?? '', method, kind),
     onSuccess: (data) => queryClient.setQueryData(key, data),
   })
 
@@ -120,6 +122,14 @@ export function PublicQuotePage() {
         </CardHeader>
         <CardContent>
           <dl className="space-y-3">
+            {data.stage && (
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-muted-foreground">Avance del trabajo</dt>
+                <dd className="text-right font-medium" data-testid="quote-stage">
+                  {data.stage}
+                </dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-muted-foreground">Total del servicio</dt>
               <dd className="numeric text-right">
@@ -127,10 +137,25 @@ export function PublicQuotePage() {
                 <span className="text-xs text-muted-foreground">más IVA</span>
               </dd>
             </div>
-            <div className="flex items-baseline justify-between gap-4 border-t pt-3">
-              <dt className="font-medium">Anticipo para autorizar el trabajo</dt>
-              <dd className="numeric text-xl font-semibold">{formatCurrency(data.deposit)}</dd>
-            </div>
+            {data.paid > 0 ? (
+              <>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="text-muted-foreground">Ya pagaste</dt>
+                  <dd className="numeric text-right">{formatCurrency(data.paid)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4 border-t pt-3">
+                  <dt className="font-medium">Saldo pendiente</dt>
+                  <dd className="numeric text-xl font-semibold" data-testid="quote-balance">
+                    {formatCurrency(data.balance)}
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-baseline justify-between gap-4 border-t pt-3">
+                <dt className="font-medium">Anticipo para autorizar el trabajo</dt>
+                <dd className="numeric text-xl font-semibold">{formatCurrency(data.deposit)}</dd>
+              </div>
+            )}
           </dl>
         </CardContent>
       </Card>
@@ -138,7 +163,7 @@ export function PublicQuotePage() {
         quote={data}
         pending={charge.isPending}
         error={charge.error?.message ?? null}
-        onPay={(method) => charge.mutate(method)}
+        onPay={(method, kind) => charge.mutate({ method, kind })}
       />
     </Shell>
   )
@@ -153,11 +178,13 @@ function PaymentSection({
   quote: PublicQuote
   pending: boolean
   error: string | null
-  onPay: (method: 'push' | 'qr') => void
+  onPay: (method: 'push' | 'qr', kind: ChargeKind) => void
 }) {
   const payment = quote.payment
+  const due = quote.due
 
-  if (payment?.status === 'paid') {
+  // Ya no hay nada que cobrar: el trabajo quedó pagado.
+  if (!due) {
     return (
       <Card role="status">
         <CardContent className="space-y-2 pt-6">
@@ -166,9 +193,10 @@ function PaymentSection({
             ¡Pago recibido!
           </p>
           <p className="text-muted-foreground">
-            Tu banco confirmó el anticipo de {formatCurrency(quote.deposit)}
-            {payment.paidAt && ` el ${formatDateTime(payment.paidAt)}`}. {quote.business} ya lo
-            tiene registrado.
+            Tu banco confirmó tu pago
+            {payment?.paidAt && ` del ${formatDateTime(payment.paidAt)}`}. En total pagaste{' '}
+            {formatCurrency(quote.paid)} y no tienes saldo pendiente. {quote.business} ya lo tiene
+            registrado.
           </p>
         </CardContent>
       </Card>
@@ -181,7 +209,7 @@ function PaymentSection({
         <CardContent className="space-y-4 pt-6">
           <p className="flex items-center gap-2 font-medium">
             <Spinner aria-hidden="true" />
-            Esperando tu pago de {formatCurrency(quote.deposit)}
+            Esperando tu pago de {formatCurrency(quote.dueAmount)}
           </p>
           {payment.method === 'qr' && payment.qrImage && (
             <img
@@ -211,10 +239,26 @@ function PaymentSection({
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          <h2>Pagar el anticipo con CoDi</h2>
+          <h2>
+            {due === 'balance'
+              ? `Pagar el saldo de ${formatCurrency(quote.dueAmount)} con CoDi`
+              : 'Pagar el anticipo con CoDi'}
+          </h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {quote.paid > 0 && (
+          <div role="status" className="space-y-1">
+            <p className="flex items-center gap-2 font-semibold">
+              <CircleCheckIcon className="size-5 text-emerald-600" aria-hidden="true" />
+              ¡Pago recibido!
+            </p>
+            <p className="text-sm text-muted-foreground">
+              Tu banco confirmó {formatCurrency(quote.paid)}. {quote.business} ya lo tiene
+              registrado. Cuando quieras, paga aquí el saldo.
+            </p>
+          </div>
+        )}
         {payment?.status === 'expired' && (
           <p role="status" className="text-sm font-medium">
             La solicitud anterior venció sin pagarse. No se cobró nada.
@@ -227,8 +271,9 @@ function PaymentSection({
         )}
         {!quote.canPay ? (
           <p className="text-muted-foreground">
-            Este negocio todavía no puede recibir pagos con CoDi. Contáctalo para pagar de otra
-            forma.
+            {quote.paid > 0
+              ? `Por ahora este monto no se puede pagar en línea. Contacta a ${quote.business} para pagar el saldo de otra forma.`
+              : 'Este negocio todavía no puede recibir pagos con CoDi. Contáctalo para pagar de otra forma.'}
           </p>
         ) : (
           <>
@@ -238,7 +283,7 @@ function PaymentSection({
             </p>
             <div className="flex flex-col gap-2">
               {quote.pushPhoneLast4 && (
-                <Button disabled={pending} aria-busy={pending} onClick={() => onPay('push')}>
+                <Button disabled={pending} aria-busy={pending} onClick={() => onPay('push', due)}>
                   {pending ? <Spinner aria-hidden="true" /> : <SmartphoneIcon aria-hidden="true" />}
                   Recibir la solicitud en mi celular terminado en {quote.pushPhoneLast4}
                 </Button>
@@ -246,7 +291,7 @@ function PaymentSection({
               <Button
                 variant={quote.pushPhoneLast4 ? 'outline' : 'default'}
                 disabled={pending}
-                onClick={() => onPay('qr')}
+                onClick={() => onPay('qr', due)}
               >
                 <QrCodeIcon aria-hidden="true" />
                 Pagar con código QR

@@ -20,6 +20,11 @@ Fechas duras (hora CDMX): **postulación 10-dic 23:59** (tienes que estar ligada
 
 ### Tarea 1 — Liga del trabajo, segunda mitad: avance y saldo (~8 h, 5 a 7 de diciembre)
 
+> **Hecha el 2026-12-05 por Said con Claude** (rama `hackaton/liga-saldo`): no la programes. Decisiones: sin IVA,
+> solo completo y a Ganado al quedar todo pagado. Detalle en `docs/PROGRESS.md` y `docs/DATABASE.md` §3.25. Lo que
+> sigue debajo queda como referencia.
+
+
 **Objetivo:** que la misma liga acompañe al cliente hasta el final: ve en qué va su trabajo y paga el saldo.
 
 - **Avance:** la liga pública muestra la etapa actual del trabajo (p. ej. «Autorizado», «En reparación»), tomada de
@@ -49,6 +54,12 @@ Fechas duras (hora CDMX): **postulación 10-dic 23:59** (tienes que estar ligada
 con las comprobaciones de §5 en verde; PR abierto hacia `main`.
 
 ### Tarea 2 — Dinero real en el Inicio, interfaz (~6 h, 7 y 8 de diciembre)
+
+> **Ya existe (2026-12-04 y 05):** en «Ventas registradas», la fila «Cobrado con CoDi» del periodo
+> (`dashboard_summary.collected_*`), y el aviso «Cobros sin pagar» con botón de WhatsApp (`unpaid_charges`). **Falta:**
+> cotizado contra cobrado, saldos por cobrar, tiempo de la cotización al anticipo y proyección del mes. Usa
+> `payment_requests.kind` y `payments` para separar anticipo y saldo.
+
 
 Con **Ciencia de Datos**, que escribe las consultas SQL (funciones `security invoker` con su pgTAP, como las de
 `supabase/migrations/20261117240000_dashboard.sql`). Tú haces las tarjetas.

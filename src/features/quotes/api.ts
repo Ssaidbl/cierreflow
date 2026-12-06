@@ -50,6 +50,9 @@ export async function cancelQuoteLink(organizationId: string, id: string): Promi
 
 export type PublicPaymentStatus = 'draft' | 'sending' | 'pending' | 'paid' | 'expired' | 'failed'
 
+/** deposit: anticipo. balance: saldo (lo que falta del valor). */
+export type ChargeKind = 'deposit' | 'balance'
+
 export type PublicQuote = {
   business: string
   service: string
@@ -57,10 +60,21 @@ export type PublicQuote = {
   total: number
   deposit: number
   expiresAt: string
+  /** Etapa actual del trabajo (avance), o null si no se pudo leer. */
+  stage: string | null
+  /** Pagos confirmados por el banco (anticipo y saldo, también los cobrados desde la ficha). */
+  paid: number
+  /** Lo que falta: valor − pagado, nunca negativo. */
+  balance: number
+  /** Qué toca cobrar ahora, o null si ya no hay nada que cobrar. */
+  due: ChargeKind | null
+  /** Monto de lo que toca cobrar (lo calcula el servidor). */
+  dueAmount: number
   /** Últimos 4 dígitos del celular registrado por el negocio, o null si no puede recibir la solicitud. */
   pushPhoneLast4: string | null
   canPay: boolean
   payment: {
+    kind: ChargeKind
     status: PublicPaymentStatus
     method: 'push' | 'qr'
     expiresAt: string
@@ -106,6 +120,11 @@ export function getPublicQuote(token: string): Promise<PublicQuote> {
   return call('', { token })
 }
 
-export function requestPublicCharge(token: string, method: 'push' | 'qr'): Promise<PublicQuote> {
-  return call('/charge', { token, method })
+/** `kind` dice qué vio el cliente; el monto lo pone el servidor. */
+export function requestPublicCharge(
+  token: string,
+  method: 'push' | 'qr',
+  kind: ChargeKind,
+): Promise<PublicQuote> {
+  return call('/charge', { token, method, kind })
 }

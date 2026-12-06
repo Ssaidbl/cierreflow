@@ -2066,3 +2066,37 @@ BORRADOR (`PRIVACY_NOTICE_REVIEWED = false`); fecha `2026-12-05`.
   internos del cobro y del negocio (`metadata`) y, en cobros al celular, el número del cliente. El dinero va directo
   del cliente al negocio.
 - No se dice dónde están los servidores de pey: no está confirmado.
+
+## Liga del trabajo: avance y saldo (2026-12-05, tarea 1 del hackatón)
+
+**Decisiones del dueño (2026-12-05, con las recomendaciones):** el saldo se cobra **sin IVA** (sobre el valor, como
+el anticipo), **solo completo**, y al quedar todo pagado la oportunidad pasa sola a **Ganado**. Lo programó Claude en
+lugar de ITC 3 (`docs/hackaton/ITC3.md` actualizado).
+
+- Base (`20261209100000_balance_payments.sql`, `DATABASE.md` §3.25): `payment_requests.kind` (`deposit` | `balance`,
+  solo la llave secreta); el saldo exige un pago previo y ser exactamente valor − pagos; `apply_pey_payment` pasa a
+  Ganado al quedar todo pagado (también si el anticipo cubre todo); `unpaid_charges` ya muestra saldos vencidos.
+- Worker (`worker/routes/public-quote.ts`): la vista agrega etapa, pagado, saldo y qué toca cobrar; `/charge` recibe
+  `kind`, el monto lo pone el servidor y, si ya no toca cobrar eso, no cobra nada. Mismos frenos (tope por cobro,
+  interruptor, negocios habilitados).
+- Interfaz: la liga muestra «Avance del trabajo», «Ya pagaste», «Saldo pendiente» y «Pagar el saldo de $X con
+  CoDi»; si el saldo pasa el tope por cobro, lo dice y pide contactar al negocio. La tarjeta «Anticipo» de la ficha
+  agrega «Saldo pagado». En el Inicio: «Cobrado con CoDi» y «Cobros sin pagar» (ya no solo anticipos).
+
+**Pruebas**
+- pgTAP `999_balance` (17), escrita primero: falló sin la migración (`column "kind" ... does not exist`).
+- Worker: 4 nuevas en `public-quote.test.ts` (sin saldo antes del anticipo; el monto lo pone el servidor aunque el
+  cuerpo traiga otro; al pagar el saldo la venta queda ganada; tope por cobro; tipo inventado `400`) y la de punta a
+  punta ajustada (después del anticipo, la liga ofrece el saldo).
+- E2E: «el cliente ve el avance, paga el saldo y la venta queda ganada», con accesibilidad (axe).
+
+**Verificación (en local)**
+- `supabase test db` → 37 archivos, **1688 pruebas**, `Result: PASS`.
+- `pnpm typecheck`, `pnpm lint`, `pnpm build` → exit 0. `pnpm test` → **767**.
+- `pnpm test:e2e tests/e2e/payments.spec.ts tests/e2e/dashboard.spec.ts` → 8 de 8; suite E2E completa → **135 de 135**,
+  seed intacta.
+
+**Límite conocido:** la liga dura 7 días. Si el cliente paga el saldo después, el negocio genera una liga nueva
+(cancela la anterior); con un anticipo menor o igual a lo ya pagado, la liga nueva ofrece directamente el saldo.
+
+**No se hizo:** push, despliegue ni migración en producción (`20261209100000` está solo en local).

@@ -67,7 +67,10 @@ export function DepositCard({ lead }: { lead: Lead }) {
 
   // "Ahora" es el momento de la última consulta: así el render no depende del reloj y se actualiza con cada sondeo.
   const now = requests.dataUpdatedAt
-  const paid = requests.data?.find((item) => item.status === 'paid')
+  const paid = requests.data?.find((item) => item.status === 'paid' && item.kind === 'deposit')
+  const balancePaid = requests.data?.find(
+    (item) => item.status === 'paid' && item.kind === 'balance',
+  )
   const latest = requests.data?.[0]
   const status = latest ? effectiveStatus(latest, now) : null
 
@@ -110,6 +113,12 @@ export function DepositCard({ lead }: { lead: Lead }) {
           Confirmado por el banco el {formatDateTime(paid.paid_at ?? paid.created_at)}. El dinero
           llegó directo a la cuenta del negocio.
         </p>
+        {balancePaid && (
+          <p className="text-sm font-medium" data-testid="deposit-balance-paid">
+            Saldo pagado: <span className="numeric">{formatCurrency(balancePaid.amount)}</span>. El
+            trabajo quedó pagado completo.
+          </p>
+        )}
       </div>
     )
   } else if (latest && status === 'draft') {

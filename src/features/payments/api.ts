@@ -11,6 +11,8 @@ import { supabase } from '@/lib/supabase'
 
 export type PaymentRequest = {
   id: string
+  /** deposit: anticipo. balance: saldo, que el cliente paga desde la liga. */
+  kind: 'deposit' | 'balance'
   status: PaymentRequestStatus
   method: PaymentMethod
   amount: number
@@ -26,7 +28,7 @@ export type PaymentsConfig = {
   maxAmount: number
 }
 
-const COLUMNS = 'id, status, method, amount, expires_at, paid_at, qr_image, created_at'
+const COLUMNS = 'id, kind, status, method, amount, expires_at, paid_at, qr_image, created_at'
 
 /** Cobros de la oportunidad, del más reciente al más antiguo. */
 export async function listPaymentRequests(

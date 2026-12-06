@@ -327,6 +327,68 @@ test('liga de la cotización: el cliente la abre sin cuenta, paga el anticipo y 
   }
 })
 
+test('liga de la cotización: el cliente ve el avance, paga el saldo y la venta queda ganada', async ({
+  page,
+  browser,
+  request,
+  tenant,
+}) => {
+  // Valor de $400 para que el saldo ($100) quepa en el tope de las pruebas ($500 por cobro).
+  localSql(
+    `update public.leads set value = 400 where organization_id = '${tenant.organizationId}' and title = '${LEAD}';`,
+  )
+  addAuthorizedStage(tenant)
+  await openLead(page, tenant)
+  await page.getByLabel('Anticipo a cobrar').fill('300')
+  await page.getByRole('button', { name: 'Generar liga' }).click()
+  const url = await page.getByLabel('Liga de la cotización').inputValue()
+
+  const client = await browser.newContext({ locale: 'es-MX', timezoneId: 'America/Mexico_City' })
+  try {
+    const quote = await client.newPage()
+    await quote.goto(url)
+    await expect(quote.getByTestId('quote-stage')).toHaveText('Nuevo')
+
+    // Anticipo.
+    await quote
+      .getByRole('button', { name: 'Recibir la solicitud en mi celular terminado en 0002' })
+      .click()
+    await expect(quote.getByText('Esperando tu pago de $300.00')).toBeVisible()
+    expect((await bankNotice(request, calls[0], 'msg_saldo_1', 'TXN-SALDO-1')).status()).toBe(200)
+
+    // La misma liga muestra el avance y ofrece el saldo, calculado por el servidor.
+    await expect(quote.getByText('¡Pago recibido!')).toBeVisible({ timeout: 15_000 })
+    await expect(quote.getByTestId('quote-stage')).toHaveText('Autorizado')
+    await expect(quote.getByTestId('quote-balance')).toHaveText('$100.00')
+    await expect(
+      quote.getByRole('heading', { name: 'Pagar el saldo de $100.00 con CoDi' }),
+    ).toBeVisible()
+    await expectAccessible(quote, 'liga de la cotización con saldo')
+
+    // Saldo.
+    await quote.getByRole('button', { name: 'Pagar con código QR' }).click()
+    await expect(quote.getByText('Esperando tu pago de $100.00')).toBeVisible()
+    expect(calls).toHaveLength(2)
+    expect(calls[1]).toMatchObject({ path: '/codi/qr', body: { amount: 100 } })
+    expect((await bankNotice(request, calls[1], 'msg_saldo_2', 'TXN-SALDO-2')).status()).toBe(200)
+
+    await expect(quote.getByText(/no tienes saldo pendiente/)).toBeVisible({ timeout: 15_000 })
+    await expect(quote.getByTestId('quote-stage')).toHaveText('Ganado')
+    await expect(quote.getByTestId('quote-balance')).toHaveText('$0.00')
+
+    // El negocio lo ve en la ficha, y la oportunidad cuenta como venta registrada.
+    await page.reload()
+    await expect(page.getByTestId('deposit-balance-paid')).toContainText('$100.00')
+    expect(
+      localSql(
+        `select status from public.leads where organization_id = '${tenant.organizationId}' and title = '${LEAD}';`,
+      ),
+    ).toBe('won')
+  } finally {
+    await client.close()
+  }
+})
+
 test('liga de la cotización: QR en la pantalla del cliente', async ({ page, browser, tenant }) => {
   await openLead(page, tenant)
   await page.getByLabel('Anticipo a cobrar').fill('150')
