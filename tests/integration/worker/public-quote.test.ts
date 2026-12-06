@@ -339,9 +339,17 @@ describe('POST /api/v1/public/quote/charge (el cliente paga el anticipo)', () =>
     )
     expect(webhook.status).toBe(200)
 
+    // Pagado el anticipo, la liga muestra el avance y el saldo; pedir otra vez el anticipo no cobra nada.
     const paid = await view(token)
-    expect(paid.body.payment).toMatchObject({ status: 'paid', method: 'push' })
-    expect((await charge(token, 'qr')).body.payment).toMatchObject({ status: 'paid' })
+    expect(paid.body).toMatchObject({
+      stage: 'Autorizado',
+      paid: 300,
+      balance: 700,
+      due: 'balance',
+      dueAmount: 700,
+      payment: null,
+    })
+    expect((await charge(token, 'qr')).body).toMatchObject({ due: 'balance', payment: null })
     expect(peyCalls).toHaveLength(1)
     const { data: lead } = await admin()
       .from('leads')
@@ -361,5 +369,95 @@ describe('POST /api/v1/public/quote/charge (el cliente paga el anticipo)', () =>
       .select('id', { count: 'exact', head: true })
       .eq('organization_id', a.organizationId)
     expect(count).toBe(0)
+  })
+})
+
+describe('POST /api/v1/public/quote/charge (el cliente paga el saldo)', () => {
+  // Tope por cobro suficiente para el saldo de la oportunidad de prueba (vale 1000).
+  const BIG = { PEY_MAX_AMOUNT_MXN: '1000' }
+  const chargeKind = (token: string, method: string, kind: string) =>
+    post('/charge', { token, method, kind }, BIG)
+
+  /** El banco confirma el último cobro de la oportunidad (aviso firmado, como en producción). */
+  async function bankConfirms(amount: number) {
+    const { data: request } = await admin()
+      .from('payment_requests')
+      .select('id')
+      .eq('lead_id', a.leadId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single()
+    const body = paymentEvent({
+      requestId: request?.id ?? '',
+      organizationId: a.organizationId,
+      amount,
+      transactionId: `TXN-SALDO-${request?.id}`,
+    })
+    const res = await app.request(
+      'http://localhost/api/v1/webhooks/pey',
+      { method: 'POST', headers: await signedHeaders(body), body },
+      env(BIG),
+    )
+    expect(res.status).toBe(200)
+  }
+
+  it('no se cobra el saldo antes del anticipo', async () => {
+    const token = await newLink(a, 300)
+    const res = await chargeKind(token, 'qr', 'balance')
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ due: 'deposit', dueAmount: 300, payment: null })
+    expect(peyCalls).toHaveLength(0)
+  })
+
+  it('anticipo y saldo desde la misma liga: el monto lo pone el servidor y al final la venta queda ganada', async () => {
+    const token = await newLink(a, 300)
+    await chargeKind(token, 'push', 'deposit')
+    await bankConfirms(300)
+
+    // El navegador no manda monto: aunque lo mandara, se cobra lo que falta según la base.
+    const res = await post('/charge', { token, method: 'qr', kind: 'balance', amount: 1 }, BIG)
+    expect(res.body).toMatchObject({
+      due: 'balance',
+      payment: { kind: 'balance', status: 'pending' },
+    })
+    expect(peyCalls).toHaveLength(2)
+    expect(peyCalls[1]).toMatchObject({ path: '/codi/qr', body: { amount: 700 } })
+
+    await bankConfirms(700)
+    const done = await view(token, BIG)
+    expect(done.body).toMatchObject({
+      paid: 1000,
+      balance: 0,
+      due: null,
+      canPay: false,
+      payment: { kind: 'balance', status: 'paid' },
+    })
+    expect(done.body.stage).not.toBe('Autorizado')
+    const { data: lead } = await admin().from('leads').select('status').eq('id', a.leadId).single()
+    expect(lead?.status).toBe('won')
+
+    // Ya no hay nada que cobrar.
+    await chargeKind(token, 'qr', 'balance')
+    expect(peyCalls).toHaveLength(2)
+  })
+
+  it('el saldo respeta el tope por cobro', async () => {
+    const token = await newLink(a, 300)
+    await chargeKind(token, 'push', 'deposit')
+    await bankConfirms(300)
+    const res = await post(
+      '/charge',
+      { token, method: 'qr', kind: 'balance' },
+      { PEY_MAX_AMOUNT_MXN: '500' },
+    )
+    expect(res.status).toBe(503)
+    expect((await view(token, { PEY_MAX_AMOUNT_MXN: '500' })).body).toMatchObject({ canPay: false })
+    expect(peyCalls).toHaveLength(1)
+  })
+
+  it('rechaza un tipo de cobro inventado', async () => {
+    const token = await newLink(a, 300)
+    expect((await chargeKind(token, 'qr', 'propina')).status).toBe(400)
+    expect(peyCalls).toHaveLength(0)
   })
 })

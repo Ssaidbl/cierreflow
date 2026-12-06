@@ -610,6 +610,14 @@ Migración `20261205100000_quote_links.sql`, pruebas pgTAP `998`. Decisiones del
 - `public.create_quote_link(lead_id, deposit) → text` (invoker, `authenticated`): busca la oportunidad con la RLS de quien llama (ajena o inexistente → `42501` "No encontramos esa oportunidad."), cancela la liga abierta anterior, genera 32 bytes aleatorios (`extensions.gen_random_bytes`) y guarda su sha256. Devuelve el token en claro una sola vez.
 - `payment_requests.quote_link_id` (nueva): liga desde la que el cliente pidió el cobro. La escribe solo el Worker; inmutable. FK compuesta sin acción al borrar (liga y cobros se borran juntos con la oportunidad; pgTAP `998` 7.1).
 
+### 3.25 Saldo del trabajo (2026-12-05, `20261209100000`)
+
+- `payment_requests.kind`: `deposit` (anticipo, por omisión) o `balance` (saldo). Solo lo escribe la llave secreta (sin grant para `authenticated`) y no cambia después (`prevent_immutable_changes`).
+- `private.check_payment_request`: un `balance` exige al menos un pago previo (`El saldo se cobra después del anticipo.`) y un monto igual a valor − pagos (`El saldo debe ser exactamente lo que falta por pagar.`). Decisiones del dueño: sin IVA, solo completo.
+- `apply_pey_payment`: si con el pago la suma de pagos llega al valor, la oportunidad pasa a la primera etapa `won` de su embudo (venta registrada); si no, un anticipo la mueve a «Autorizado» como antes. La actividad dice «Anticipo recibido» o «Saldo recibido» y lleva `kind` en `metadata`.
+- `unpaid_charges`: ya no exige que la oportunidad no tenga pagos (escondía los saldos vencidos); basta con que el último cobro enviado haya vencido o fallado.
+- pgTAP `999_balance` (17).
+
 ## 4. Funciones
 
 ### 4.1 Auxiliares de RLS (esquema `private`, `security definer`, `stable`, `set search_path = ''`)

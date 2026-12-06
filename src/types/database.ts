@@ -845,6 +845,7 @@ export type Database = {
           expires_at: string
           failure_code: string | null
           id: string
+          kind: string
           lead_id: string
           method: string
           organization_id: string
@@ -865,6 +866,7 @@ export type Database = {
           expires_at?: string
           failure_code?: string | null
           id?: string
+          kind?: string
           lead_id: string
           method: string
           organization_id: string
@@ -884,6 +886,7 @@ export type Database = {
           expires_at?: string
           failure_code?: string | null
           id?: string
+          kind?: string
           lead_id?: string
           method?: string
           organization_id?: string

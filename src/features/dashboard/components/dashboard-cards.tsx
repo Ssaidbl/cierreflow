@@ -121,7 +121,7 @@ export function SalesCard({
           </KeyValueRow>
           {collectedCount > 0 && (
             <KeyValueRow
-              label="Anticipos cobrados con CoDi"
+              label="Cobrado con CoDi"
               valueClassName="numeric"
               valueTestId="dashboard-collected"
             >
@@ -395,7 +395,7 @@ export function GettingStartedCard({
 }
 
 /**
- * Anticipos que el cliente no pagó: el cobro venció o el banco no lo aceptó. Solo se muestra si hay alguno. El
+ * Cobros (anticipo o saldo) que el cliente no pagó: el cobro venció o el banco no lo aceptó. Solo se muestra si hay alguno. El
  * mensaje lo manda la persona desde WhatsApp (panel de siempre); para cobrar otra vez, se abre la oportunidad.
  */
 export function UnpaidChargesCard({
@@ -411,7 +411,7 @@ export function UnpaidChargesCard({
         <CardTitle>
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <CircleAlertIcon className="size-4 text-destructive" aria-hidden="true" />
-            Anticipos sin pagar
+            Cobros sin pagar
           </h2>
         </CardTitle>
         <CardDescription>
