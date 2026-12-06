@@ -302,9 +302,11 @@ function PaymentSection({
                 {error}
               </p>
             )}
-            <p className="text-xs text-muted-foreground">
-              Liga válida hasta el {formatDateTime(quote.expiresAt)}.
-            </p>
+            {quote.paid === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Liga válida hasta el {formatDateTime(quote.expiresAt)}.
+              </p>
+            )}
           </>
         )}
       </CardContent>

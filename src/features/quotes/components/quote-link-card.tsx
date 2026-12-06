@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Lead } from '@/features/leads/api'
+import { listPaymentRequests } from '@/features/payments/api'
 import { paymentKeys, usePaymentsConfig } from '@/features/payments/hooks'
 import { cancelQuoteLink, createQuoteLink, getOpenQuoteLink } from '@/features/quotes/api'
 import {
@@ -37,6 +38,12 @@ export function QuoteLinkCard({ lead, businessName }: { lead: Lead; businessName
   const key = paymentKeys.quoteLink(organizationId, lead.id)
   const config = usePaymentsConfig(organizationId)
   const link = useQuery({ queryKey: key, queryFn: () => getOpenQuoteLink(organizationId, lead.id) })
+  // Los mismos datos que la tarjeta «Anticipo» (misma llave de caché): ¿ya hay algún pago?
+  const requests = useQuery({
+    queryKey: paymentKeys.lead(organizationId, lead.id),
+    queryFn: () => listPaymentRequests(organizationId, lead.id),
+  })
+  const hasPaid = requests.data?.some((item) => item.status === 'paid') ?? false
   const [created, setCreated] = useState<{ url: string; deposit: number } | null>(null)
   const [replacing, setReplacing] = useState(false)
 
@@ -51,7 +58,8 @@ export function QuoteLinkCard({ lead, businessName }: { lead: Lead; businessName
   })
 
   const now = link.dataUpdatedAt
-  const active = link.data && !isLinkExpired(link.data, now) ? link.data : null
+  // Con un pago, la liga sigue abierta aunque pasen los 7 días: el cliente paga el saldo con ella.
+  const active = link.data && (hasPaid || !isLinkExpired(link.data, now)) ? link.data : null
 
   // Sin cobro con CoDi disponible no hay liga que compartir. La tarjeta «Anticipo» ya explica por qué.
   if (config.isError || (config.data && !config.data.available)) return null
@@ -80,8 +88,10 @@ export function QuoteLinkCard({ lead, businessName }: { lead: Lead; businessName
       <div className="space-y-3">
         <p className="text-sm">
           Hay una liga activa para cobrar un anticipo de{' '}
-          <span className="numeric font-medium">{formatCurrency(active.deposit_amount)}</span>.
-          Vence el {formatDateTime(active.expires_at)}.
+          <span className="numeric font-medium">{formatCurrency(active.deposit_amount)}</span>.{' '}
+          {hasPaid
+            ? 'Ya hay un pago: sigue abierta para que tu cliente pague el saldo cuando termine el trabajo.'
+            : `Vence el ${formatDateTime(active.expires_at)}.`}
         </p>
         <p className="text-xs text-muted-foreground">
           Por seguridad no volvemos a mostrar la liga. Si la perdiste, genera una nueva: la anterior
@@ -172,7 +182,8 @@ function LinkForm({
     >
       <p className="text-sm text-muted-foreground">
         Tu cliente abre la liga, ve el servicio y el total, y paga el anticipo con CoDi desde la app
-        de su banco. La liga dura 7 días.
+        de su banco. La liga dura 7 días; si paga el anticipo, sigue abierta para que pague el
+        saldo.
       </p>
       <TextField
         control={form.control}

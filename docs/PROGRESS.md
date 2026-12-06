@@ -2100,3 +2100,15 @@ lugar de ITC 3 (`docs/hackaton/ITC3.md` actualizado).
 (cancela la anterior); con un anticipo menor o igual a lo ya pagado, la liga nueva ofrece directamente el saldo.
 
 **No se hizo:** push, despliegue ni migración en producción (`20261209100000` está solo en local).
+
+## La liga sigue abierta mientras haya saldo (2026-12-05)
+
+**Pedido:** quitar el límite de la tarea 1: la liga vencía a los 7 días y, para cobrar el saldo después, el negocio
+tenía que generar otra.
+
+- Worker (`worker/routes/public-quote.ts`): una liga vencida sigue abriéndose si la oportunidad ya tiene pagos
+  confirmados (para pagar el saldo o ver el comprobante). Sin pagos, vencida sigue siendo `404`; cancelada, siempre
+  `404`. No cambia la base.
+- Ficha: «Liga para tu cliente» la sigue mostrando activa después de un pago («sigue abierta para que tu cliente
+  pague el saldo»). Liga pública: «Liga válida hasta…» solo antes del primer pago. `SECURITY.md` §5 actualizado.
+- Prueba del Worker escrita primero («sigue abierta mientras haya saldo»): falló antes del cambio.

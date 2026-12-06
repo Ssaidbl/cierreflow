@@ -49,8 +49,9 @@ async function loadQuote(env: Env, token: unknown) {
     .eq('token_hash', await sha256Hex(token))
     .maybeSingle()
   if (link.error) throw new Error(`quote_link: ${link.error.code}`)
-  if (!link.data || link.data.revoked_at || new Date(link.data.expires_at) <= new Date())
-    return null
+  if (!link.data || link.data.revoked_at) return null
+  // Vencida: solo sigue abierta si ya hay pagos (saldo por cobrar o comprobante). Se revisa abajo.
+  const linkExpired = new Date(link.data.expires_at) <= new Date()
 
   const [lead, organization, requests, payments] = await Promise.all([
     service
@@ -80,8 +81,9 @@ async function loadQuote(env: Env, token: unknown) {
   if (!lead.data || !organization.data || lead.data.deleted_at) return null
 
   const paidTotal = cents(payments.data.reduce((sum, item) => sum + Number(item.amount), 0))
-  // Una oportunidad cerrada solo se muestra si ya tiene pagos (el cliente ve su comprobante).
-  if (lead.data.status !== 'open' && paidTotal === 0) return null
+  // Una oportunidad cerrada o una liga vencida solo se muestran si ya hay pagos: el cliente paga el saldo cuando
+  // termine el trabajo (aunque pasen más de 7 días) o ve su comprobante.
+  if ((lead.data.status !== 'open' || linkExpired) && paidTotal === 0) return null
 
   const [contact, stage] = await Promise.all([
     service

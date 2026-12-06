@@ -461,3 +461,79 @@ describe('POST /api/v1/public/quote/charge (el cliente paga el saldo)', () => {
     expect(peyCalls).toHaveLength(0)
   })
 })
+
+describe('liga vencida con anticipo pagado', () => {
+  /** Liga ya vencida (la vigencia no se puede cambiar después, ni con la llave secreta). */
+  async function expiredLink(deposit: number): Promise<{ token: string; id: string }> {
+    const token = [...crypto.getRandomValues(new Uint8Array(32))]
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('')
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+    const { data, error } = await admin()
+      .from('quote_links')
+      .insert({
+        organization_id: a.organizationId,
+        lead_id: a.leadId,
+        token_hash: [...new Uint8Array(digest)]
+          .map((byte) => byte.toString(16).padStart(2, '0'))
+          .join(''),
+        deposit_amount: deposit,
+        expires_at: new Date(Date.now() - 1000).toISOString(),
+      })
+      .select('id')
+      .single()
+    if (error) throw new Error(`quote_link: ${error.message}`)
+    return { token, id: data.id }
+  }
+
+  it('sigue abierta mientras haya saldo: muestra el avance y cobra el saldo', async () => {
+    const link = await expiredLink(300)
+    expect((await view(link.token)).status).toBe(404)
+
+    // El anticipo ya se pagó (pago confirmado por el banco, como lo escribe apply_pey_payment).
+    const request = await admin()
+      .from('payment_requests')
+      .insert({
+        organization_id: a.organizationId,
+        lead_id: a.leadId,
+        method: 'push',
+        amount: 300,
+        status: 'paid',
+        paid_at: new Date().toISOString(),
+        sent_at: new Date().toISOString(),
+        quote_link_id: link.id,
+      })
+      .select('id')
+      .single()
+    expect(request.error).toBeNull()
+    const payment = await admin()
+      .from('payments')
+      .insert({
+        organization_id: a.organizationId,
+        lead_id: a.leadId,
+        payment_request_id: request.data?.id ?? '',
+        provider_transaction_id: `TXN-VENCIDA-${request.data?.id}`,
+        amount: 300,
+        paid_at: new Date().toISOString(),
+      })
+    expect(payment.error).toBeNull()
+
+    const res = await view(link.token, { PEY_MAX_AMOUNT_MXN: '1000' })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ due: 'balance', balance: 700, canPay: true })
+    const charged = await post(
+      '/charge',
+      { token: link.token, method: 'qr', kind: 'balance' },
+      { PEY_MAX_AMOUNT_MXN: '1000' },
+    )
+    expect(charged.body).toMatchObject({ payment: { kind: 'balance', status: 'pending' } })
+    expect(peyCalls).toHaveLength(1)
+
+    // Cancelada por el negocio, deja de abrirse aunque haya saldo.
+    await admin()
+      .from('quote_links')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('id', link.id)
+    expect((await view(link.token)).status).toBe(404)
+  })
+})
